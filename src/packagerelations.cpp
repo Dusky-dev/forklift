@@ -10,8 +10,10 @@ void PackageRelations::setName(const QString& name) {
     }
     m_name      = name;
     m_relations = {};
+    m_list      = {};
     emit nameChanged();
     read();
+    readList();
 }
 
 void PackageRelations::setRevision(int revision) {
@@ -22,26 +24,52 @@ void PackageRelations::setRevision(int revision) {
     emit revisionChanged();
     // the old answer stays on screen until the new one is there
     read();
+    readList();
+}
+
+void PackageRelations::setListFiles(bool listFiles) {
+    if (listFiles == m_listFiles) {
+        return;
+    }
+    m_listFiles = listFiles;
+    emit listFilesChanged();
+    readList();
 }
 
 void PackageRelations::componentComplete() {
     m_complete = true;
     read();
+    readList();
 }
 
 void PackageRelations::read() {
     if (!m_complete || m_name.isEmpty()) {
         return;
     }
-    m_loading = true;
+    ++m_loading;
     emit changed();
     QtConcurrent::run(alpmdb::relations, m_name).then(this, [this, generation = ++m_generation](const alpmdb::Relations& result) {
         releaseFreedMemory();  // the databases read for this
-        if (generation != m_generation) {
-            return;
+        --m_loading;
+        if (generation == m_generation) {
+            m_relations = result;
         }
-        m_relations = result;
-        m_loading   = false;
+        emit changed();
+    });
+}
+
+void PackageRelations::readList() {
+    if (!m_complete || !m_listFiles || m_name.isEmpty()) {
+        return;
+    }
+    ++m_loading;
+    emit changed();
+    QtConcurrent::run(alpmdb::fileList, m_name).then(this, [this, generation = ++m_listGeneration](const alpmdb::FileList& result) {
+        releaseFreedMemory();
+        --m_loading;
+        if (generation == m_listGeneration) {
+            m_list = result;
+        }
         emit changed();
     });
 }

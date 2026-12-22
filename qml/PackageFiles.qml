@@ -3,13 +3,19 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
-/// The files an installed package owns, with a filter.
+/// The files a package owns, or for one that is not installed, those pacman's file lists
+/// name for it. With a filter.
 Column {
     id: root
 
     required property bool installed
     required property bool loading
     required property list<string> files
+    required property bool listsDownloaded
+    required property string listedVersion
+    required property string repoVersion
+
+    readonly property bool outdated: !installed && files.length > 0 && listedVersion !== repoVersion
 
     readonly property var shown: {
         const needle = filter.text.toLowerCase()
@@ -19,9 +25,23 @@ Column {
     spacing: 10
 
     Muted {
-        visible: !root.installed || root.files.length === 0
-        text: !root.installed ? qsTr("The files are listed once the package is installed.")
-            : root.loading ? qsTr("Reading the file list…") : qsTr("This package has no files.")
+        id: status
+        visible: root.files.length === 0 || root.outdated
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: root.outdated ? qsTr("These are the files of version %1.").arg(root.listedVersion)
+            : root.loading ? qsTr("Reading the file list…")
+            : root.installed || root.listedVersion.length > 0 ? qsTr("This package has no files.")
+            : root.listsDownloaded ? qsTr("The downloaded file lists do not have this package yet.")
+            : qsTr("To see what this package would install, download pacman’s file lists.")
+    }
+
+    PillButton {
+        id: download
+        visible: !root.installed && !root.loading
+        tone: "soft"
+        text: root.listsDownloaded ? qsTr("Update file lists") : qsTr("Download file lists")
+        onClicked: Backend.refreshFileLists()
     }
 
     SearchField {
@@ -41,6 +61,8 @@ Column {
         visible: root.files.length > 0
         width: parent.width
         height: root.height - filter.height - count.height - 2 * root.spacing
+            - (status.visible ? status.height + root.spacing : 0)
+            - (download.visible ? download.height + root.spacing : 0)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         reuseItems: true

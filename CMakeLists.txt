@@ -17,6 +17,8 @@ find_package(PkgConfig REQUIRED)
 find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 Network Concurrent LinguistTools)
 find_package(AppStreamQt 1.0 REQUIRED)
 pkg_check_modules(LIBALPM REQUIRED IMPORTED_TARGET libalpm>=15.0.0)
+# reads single entries of pacman's file lists; libalpm depends on it anyway
+pkg_check_modules(LIBARCHIVE REQUIRED IMPORTED_TARGET libarchive)
 
 qt_standard_project_setup(REQUIRES 6.10 I18N_SOURCE_LANGUAGE en)
 qt_policy(SET QTP0004 NEW)

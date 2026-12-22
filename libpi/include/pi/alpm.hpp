@@ -127,6 +127,20 @@ struct Relations {
     std::vector<std::string> files;
 };
 
+/// The files of a repository package, as `pacman -Fy` last downloaded them.
+struct FileList {
+    /// The repository that has the package has its file lists here.
+    bool downloaded{};
+    /// The version the lists describe, which can be behind the repository.
+    std::string version;
+    /// Like Relations::files.
+    std::vector<std::string> files;
+};
+
+/// Reads the entry of `name` in the `.files` database of the first repository that has it. Unpacks
+/// that database up to the entry, so not for the GUI thread.
+[[nodiscard]] auto file_list(const pacman_conf::Config& config, const std::string& name) -> FileList;
+
 /// A read-only libalpm handle.
 class Handle final {
  public:
@@ -142,6 +156,9 @@ class Handle final {
 
     /// Dependencies unresolved by installed packages, configured repositories or AssumeInstalled.
     [[nodiscard]] auto unsatisfied(std::span<const std::string> depends) const -> std::vector<std::string>;
+
+    /// The repository that provides `name` to an installation, empty when none has it.
+    [[nodiscard]] auto sync_repo(const std::string& name) const -> std::string;
 
     /// Everything empty for a name the databases do not have.
     [[nodiscard]] auto relations(const std::string& name) const -> Relations;

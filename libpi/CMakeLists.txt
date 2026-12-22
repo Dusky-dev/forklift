@@ -26,6 +26,7 @@ target_include_directories(pi_names INTERFACE include)
 add_library(pi STATIC
     include/pi/alpm.hpp src/alpm.cpp
     src/alpm_plan.cpp
+    src/alpm_files.hpp src/alpm_files.cpp
     include/pi/conf.hpp src/conf.cpp
     include/pi/error.hpp src/error.cpp
     include/pi/file_utils.hpp src/file_utils.cpp
@@ -40,7 +41,7 @@ add_library(pi::pi ALIAS pi)
 target_include_directories(pi PUBLIC include)
 target_include_directories(pi PRIVATE src)
 target_link_libraries(pi PUBLIC pi::names fmt::fmt spdlog::spdlog rapidjson PkgConfig::LIBALPM
-    PRIVATE Boost::pfr project_options project_warnings)
+    PRIVATE Boost::pfr PkgConfig::LIBARCHIVE project_options project_warnings)
 
 if(BUILD_TESTING)
     add_subdirectory(tests)

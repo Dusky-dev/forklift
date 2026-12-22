@@ -51,3 +51,52 @@ TEST_CASE("an unknown package has no relations")
     CHECK(relations.required_by.empty());
     CHECK(relations.files.empty());
 }
+
+TEST_CASE("a package that is not installed lists its files from the downloaded file lists")
+{
+    pi::tests::AlpmDb db;
+    db.repo("core", {{.name = "lib", .version = "2-1"}});
+    db.repo("extra", {{.name = "lib", .version = "9-1"}});
+    db.file_lists("core", {{.name = "lib", .version = "1-1", .files = "usr/\nusr/lib.so"}});
+    db.file_lists("extra", {{.name = "lib", .version = "9-1", .files = "usr/shadowed"}});
+
+    const auto list = pi::alpm::file_list(db.config, "lib");
+
+    CHECK(list.downloaded);
+    CHECK_EQ(list.version, "1-1");
+    CHECK_EQ(list.files, Strings{"/usr/", "/usr/lib.so"});
+}
+
+TEST_CASE("without downloaded file lists there is nothing to list")
+{
+    pi::tests::AlpmDb db;
+    db.repo("core", {{.name = "lib"}});
+
+    const auto list = pi::alpm::file_list(db.config, "lib");
+
+    CHECK_FALSE(list.downloaded);
+    CHECK(list.files.empty());
+}
+
+TEST_CASE("downloaded file lists can lack a new package")
+{
+    pi::tests::AlpmDb db;
+    db.repo("core", {{.name = "fresh"}});
+    db.file_lists("core", {{.name = "other"}});
+
+    const auto list = pi::alpm::file_list(db.config, "fresh");
+
+    CHECK(list.downloaded);
+    CHECK(list.files.empty());
+}
+
+TEST_CASE("file lists of packages with similar names are told apart")
+{
+    pi::tests::AlpmDb db;
+    db.repo("core", {{.name = "lib"}});
+    db.file_lists("core", {{.name = "lib-extra", .files = "usr/wrong"}, {.name = "lib", .files = "usr/right"}});
+
+    const auto list = pi::alpm::file_list(db.config, "lib");
+
+    CHECK_EQ(list.files, Strings{"/usr/right"});
+}

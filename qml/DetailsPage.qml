@@ -35,6 +35,7 @@ ScrollPage {
         id: relations
         name: root.pkgName
         revision: Backend.revision
+        listFiles: root.showFiles && root.known && !root.pkg.installed
     }
 
     function date(seconds: real): string {
@@ -237,6 +238,9 @@ ScrollPage {
         height: Math.max(320, root.height - 120)
         installed: root.pkg.installed
         loading: relations.loading
-        files: relations.files
+        files: root.pkg.installed ? relations.files : relations.listedFiles
+        listsDownloaded: relations.listsDownloaded
+        listedVersion: relations.listedVersion
+        repoVersion: root.pkg.version
     }
 }

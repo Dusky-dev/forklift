@@ -48,8 +48,8 @@ Flatpak apps and add AppImage files to the menu.
   from 30% to 100%. Your compositor controls whether the background blurs.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `cachyos-pi-helper`, a tiny pkexec helper that only accepts
-  `install`, `remove`, `replace`, `upgrade`, `mark-dependencies` and `rate-mirrors` (which runs
-  `cachyos-rate-mirrors`), plus the three pacman calls paru makes to
+  `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `rate-mirrors` (which runs
+  `cachyos-rate-mirrors`) and `refresh-files` (`pacman -Fy`), plus the three pacman calls paru makes to
   install what it built. paru is started with the helper in place of sudo, so one
   authentication covers a whole AUR build. Each operation has its own polkit
   action and prompt: being allowed to install from the repositories does not

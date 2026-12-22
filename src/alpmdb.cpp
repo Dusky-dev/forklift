@@ -95,6 +95,19 @@ auto relations(const QString& name) -> Relations {
     };
 }
 
+auto fileList(const QString& name) -> FileList {
+    const auto config = pi::pacman_conf::read_checked();
+    if (!config) {
+        return {};
+    }
+    const auto found = pi::alpm::file_list(*config, qt_utils::to_std(name));
+    return {
+        .downloaded = found.downloaded,
+        .version    = qt_utils::to_qstring(found.version),
+        .files      = qt_utils::to_qstring_list(found.files),
+    };
+}
+
 auto load() -> std::expected<Databases, QString> {
     const auto config = pi::pacman_conf::read_checked();
     if (!config) {

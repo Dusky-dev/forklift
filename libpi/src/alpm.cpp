@@ -2,6 +2,7 @@
 #include "pi/alpm.hpp"
 #include "alpm_compat.hpp"
 #include "alpm_depends.hpp"
+#include "alpm_files.hpp"
 #include "pi/string_utils.hpp"
 
 #include <cstddef>  // for size_t
@@ -16,6 +17,8 @@
 #endif
 
 #include <algorithm>   // for lower_bound, sort, stable_sort, unique
+#include <filesystem>  // for path, exists
+#include <system_error>  // for error_code
 #include <functional>  // for function_ref
 #include <iterator>    // for back_inserter
 #include <ranges>      // for ranges::*
@@ -43,6 +46,23 @@ constexpr StringOption kStringOptions[]{
     {"IgnoreGroup", &Config::ignore_group, alpm_option_add_ignoregroup},
     {"CacheDir", &Config::cache_dirs, alpm_option_add_cachedir},
 };
+
+void append_files(alpm_pkg_t* pkg, std::vector<std::string>& files) {
+    const auto* list = alpm_pkg_get_files(pkg);
+    files.reserve(list->count);
+    for (const auto& file : std::span{list->files, list->count}) {
+        files.emplace_back(std::string{"/"} + file.name);
+    }
+}
+
+auto find_sync(alpm_handle_t* handle, const char* name) noexcept -> alpm_pkg_t* {
+    for (auto* node = alpm_get_syncdbs(handle); node != nullptr; node = node->next) {
+        if (auto* pkg = alpm_db_get_pkg(static_cast<alpm_db_t*>(node->data), name)) {
+            return pkg;
+        }
+    }
+    return nullptr;
+}
 
 auto option_error(alpm_handle_t* handle, std::string_view option, std::string_view value) -> std::unexpected<pi::Error> {
     return pi::make_error(pi::ErrorCode::InvalidArgument, FMT_COMPILE("{} '{}': {}"), option, value, alpm_strerror(alpm_errno(handle)));
@@ -301,8 +321,8 @@ auto Handle::relations(const std::string& name) const -> Relations {
     auto* handle = m_raw.get();
     auto* pkg    = alpm_db_get_pkg(alpm_get_localdb(handle), name.c_str());
     const bool installed = pkg != nullptr;
-    for (auto* node = alpm_get_syncdbs(handle); node != nullptr && pkg == nullptr; node = node->next) {
-        pkg = alpm_db_get_pkg(static_cast<alpm_db_t*>(node->data), name.c_str());
+    if (pkg == nullptr) {
+        pkg = find_sync(handle, name.c_str());
     }
     if (pkg == nullptr) {
         return {};
@@ -326,13 +346,31 @@ auto Handle::relations(const std::string& name) const -> Relations {
     result.required_by.erase(repeated.begin(), repeated.end());
 
     if (installed) {
-        const auto* files = alpm_pkg_get_files(pkg);
-        result.files.reserve(files->count);
-        for (const auto& file : std::span{files->files, files->count}) {
-            result.files.emplace_back(std::string{"/"} + file.name);
-        }
+        append_files(pkg, result.files);
     }
     return result;
+}
+
+auto Handle::sync_repo(const std::string& name) const -> std::string {
+    auto* pkg = find_sync(m_raw.get(), name.c_str());
+    return pkg == nullptr ? std::string{} : std::string{alpm_db_get_name(alpm_pkg_get_db(pkg))};
+}
+
+auto file_list(const pacman_conf::Config& config, const std::string& name) -> FileList {
+    std::string repo;
+    {
+        const auto handle = Handle::open(config);
+        if (!handle) {
+            return {};
+        }
+        repo = handle->sync_repo(name);
+    }
+    std::error_code ec{};
+    const auto path = std::filesystem::path{config.db_path} / "sync" / (repo + ".files");
+    if (repo.empty() || !std::filesystem::exists(path, ec)) {
+        return {};
+    }
+    return detail::read_file_list(path.native(), name);
 }
 
 auto vercmp(const char* lhs, const char* rhs) noexcept -> std::int32_t {

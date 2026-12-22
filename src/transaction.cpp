@@ -18,7 +18,8 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade, Transaction::RateMirrors};
+constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade,
+    Transaction::RateMirrors, Transaction::RefreshFiles};
 constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup};
 
 /// What the helper is asked to do. No default: a new kind has to be named here.
@@ -28,6 +29,7 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::Remove: return u"remove"_s;
     case Transaction::Upgrade: return u"upgrade"_s;
     case Transaction::RateMirrors: return u"rate-mirrors"_s;
+    case Transaction::RefreshFiles: return u"refresh-files"_s;
     case Transaction::AurInstall:
     case Transaction::FlatpakInstall:
     case Transaction::FlatpakRemove:
@@ -85,6 +87,7 @@ QString Transaction::title() const {
     case FlatpakUpdate: return tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
     case RateMirrors: return tr("Rank the mirrors");
+    case RefreshFiles: return tr("Download file lists");
     default:
         return count > 1 ? tr("Build %n package(s) from the AUR", "", count)
                          : tr("Build %1 from the AUR").arg(target);
@@ -102,6 +105,8 @@ QString Transaction::summary() const {
     case Upgrade: return tr("The package databases will be refreshed and every available update installed.");
     case RateMirrors:
         return tr("The download speed of the Arch and CachyOS mirrors will be measured and the mirror lists rewritten to prefer the fast ones. This takes a minute or two; a copy of the current lists is kept until the next ranking.");
+    case RefreshFiles:
+        return tr("The lists of files in every repository package will be downloaded, a few tens of megabytes. No package is installed or changed.");
     case AurInstall:
         return m_targets.size() > 1
             ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
@@ -124,6 +129,7 @@ QString Transaction::confirmLabel() const {
     case FlatpakUpdate: return tr("Update");
     case FlatpakSetup: return tr("Add");
     case RateMirrors: return tr("Rank");
+    case RefreshFiles: return tr("Download");
     default: return tr("Install");
     }
 }
