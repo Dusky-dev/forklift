@@ -8,6 +8,9 @@ Item {
     signal openPackage(string name)
     signal openGit
 
+    readonly property int skippedCount: Backend.skippedUpdates.length
+    readonly property int chosenCount: filter.count - skippedCount
+
     PackageFilter {
         id: filter
         sourceModel: Backend.packages
@@ -18,7 +21,7 @@ Item {
         id: pageHeader
         title: filter.count > 0 ? qsTr("%n update(s) available", "", filter.count) : qsTr("Updates")
         subtitle: Backend.checkingUpdates ? qsTr("Checking the repositories…")
-            : qsTr("Updates are always applied to the whole system.")
+            : qsTr("Untick what should stay as it is.")
         actions: [
             PillButton {
                 tone: "soft"
@@ -27,8 +30,14 @@ Item {
                 onClicked: Backend.reload()
             },
             PillButton {
-                text: qsTr("Update all")
-                enabled: filter.count > 0
+                visible: filter.count > 1
+                tone: "soft"
+                text: root.skippedCount > 0 ? qsTr("Select all") : qsTr("Select none")
+                onClicked: Backend.skipUpdates(root.skippedCount > 0 ? [] : filter.shownNames())
+            },
+            PillButton {
+                text: root.skippedCount > 0 ? qsTr("Update %1 of %2").arg(root.chosenCount).arg(filter.count) : qsTr("Update all")
+                enabled: root.chosenCount > 0
                 onClicked: Backend.upgradeAll()
             }
         ]
@@ -56,7 +65,8 @@ Item {
         id: list
         anchors.top: pageHeader.bottom
         anchors.topMargin: 14
-        anchors.bottom: root.bottom
+        anchors.bottom: partial.visible ? partial.top : root.bottom
+        anchors.bottomMargin: partial.visible ? 12 : 0
         model: filter
 
         delegate: PackageRow {
@@ -72,9 +82,26 @@ Item {
             width: list.rowWidth
             pkgName: row.name
             trailing: row.installedVersion + "  →  " + row.version
-            trailingColor: Look.accent
+            trailingColor: selected ? Look.accent : Look.textMuted
+            selectable: true
+            selectedByDefault: true
+            selected: !Backend.skippedUpdates.includes(row.name)
+            onToggleSelection: Backend.toggleUpdate(row.name)
             onClicked: root.openPackage(row.name)
         }
+    }
+
+    // Below the list, so that the rows stay where they are while they are unticked.
+    Notice {
+        id: partial
+        // with nothing chosen there is nothing to warn about yet
+        visible: root.skippedCount > 0 && root.chosenCount > 0
+        x: Look.pagePadding
+        anchors.bottom: root.bottom
+        anchors.bottomMargin: Backend.selectedCount > 0 ? Look.selectionBarInset : 18
+        width: list.rowWidth
+        tone: Notice.Warning
+        text: qsTr("Leaving out updates is not supported by Arch or CachyOS. Programs can stop working when only some packages are new, so update the rest soon.")
     }
 
     EmptyState {

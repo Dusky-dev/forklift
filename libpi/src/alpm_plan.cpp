@@ -23,8 +23,12 @@ using Packages = std::unique_ptr<alpm_list_t, decltype(&alpm_list_free)>;
 struct Preview {
     alpm_handle_t* handle{nullptr};
     bool started{};
+    std::vector<const char*> ignored{};
 
     ~Preview() {
+        for (const auto* name : ignored) {
+            alpm_option_remove_ignorepkg(handle, name);
+        }
         alpm_option_set_questioncb(handle, nullptr, nullptr);
         if (started && handle) {
             alpm_trans_release(handle);
@@ -129,7 +133,7 @@ auto optionals(alpm_handle_t* handle, std::span<alpm_pkg_t* const> roots, std::s
 namespace pi::alpm {
 
 auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons) noexcept -> PlanResult {
-    if ((op == Operation::Upgrade) != targets.empty() || (op != Operation::Install && !addons.empty())
+    if ((op != Operation::Upgrade && targets.empty()) || (op != Operation::Install && !addons.empty())
         || !std::ranges::all_of(targets, utils::is_package_name) || !std::ranges::all_of(addons, utils::is_package_name)) {
         return make_error(ErrorCode::InvalidArgument, "Invalid transaction targets");
     }
@@ -151,6 +155,20 @@ auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<
             packages.push_back(pkg);
         }
     };
+
+    if (op == Operation::Upgrade) {
+        for (const auto& name : targets) {
+            // what pacman.conf ignores as well has to stay ignored on this handle
+            if (alpm_list_find_str(alpm_option_get_ignorepkgs(handle), name.c_str())) {
+                continue;
+            }
+            if (alpm_option_add_ignorepkg(handle, name.c_str()) != 0) {
+                return error();
+            }
+            preview.ignored.push_back(name.c_str());
+        }
+        targets = {};
+    }
 
     // resolve groups before filters out current targets
     for (const auto& name : targets) {

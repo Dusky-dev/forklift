@@ -39,6 +39,9 @@ class PackageList {
     [[nodiscard]] const Package* find(const QString& name) const;
     [[nodiscard]] auto upgradableCount() const -> std::int32_t;
 
+    /// Those of `names` that have an update.
+    [[nodiscard]] QStringList upgradable(const QStringList& names) const;
+
     /// The repositories that have packages here, in pacman.conf's order; only those of installed ones on request.
     [[nodiscard]] QStringList repositories(bool installedOnly) const;
     /// The package groups, sorted.

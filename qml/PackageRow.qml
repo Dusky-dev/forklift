@@ -16,6 +16,9 @@ AbstractButton {
     property bool selected: false
     /// The entry is installed, so selecting it means removing it.
     property bool forRemoval: false
+    /// Everything starts out selected, so it is what is left out that stands out.
+    property bool selectedByDefault: false
+    readonly property bool highlighted: selected && !selectedByDefault
 
     signal toggleSelection
 
@@ -33,7 +36,7 @@ AbstractButton {
         radius: Look.radiusSmall + 2
         hovered: root.hovered || selectButton.hovered
         focused: root.visualFocus
-        selected: root.selected
+        selected: root.highlighted
         forRemoval: root.forRemoval
         marking: selectButton.hovered
     }
@@ -92,8 +95,8 @@ AbstractButton {
             anchors.verticalCenter: content.verticalCenter
             width: Math.min(implicitWidth, content.width * 0.42)
             horizontalAlignment: Text.AlignRight
-            text: !root.selected ? root.trailing : root.forRemoval ? qsTr("Will be removed") : qsTr("Will be installed")
-            color: root.selected ? selectButton.ink : root.trailingColor
+            text: !root.highlighted ? root.trailing : root.forRemoval ? qsTr("Will be removed") : qsTr("Will be installed")
+            color: root.highlighted ? selectButton.ink : root.trailingColor
             elide: Text.ElideMiddle
         }
 
@@ -105,6 +108,7 @@ AbstractButton {
             anchors.verticalCenter: content.verticalCenter
             selected: root.selected
             forRemoval: root.forRemoval
+            neutral: root.selectedByDefault
             itemName: root.title
             onClicked: root.toggleSelection()
         }

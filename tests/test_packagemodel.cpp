@@ -140,6 +140,7 @@ class TestPackageModel : public QObject {
         QCOMPARE(m_model.index(0).data(PackageModel::UpgradableRole).toBool(), true);
         QCOMPARE(m_model.index(0).data(PackageModel::VersionRole).toString(), u"2.0-1"_s);
         QCOMPARE(m_list.upgradableCount(), 1);
+        QCOMPARE(m_list.upgradable({u"alpha"_s, u"zed"_s, u"missing"_s}), QStringList{u"zed"_s});
 
         QCOMPARE(m_list.applyUpdates({}), std::optional(std::pair<qsizetype, qsizetype>{0, 0}));
         QCOMPARE(m_list.applyUpdates({}), std::nullopt);
