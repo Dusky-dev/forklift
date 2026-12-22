@@ -151,6 +151,7 @@ qt_add_executable(${PROJECT_NAME}
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
+    src/frameeffects.hpp src/frameeffects.cpp
     src/transaction.hpp src/transaction.cpp
     src/updatenotice.hpp src/updatenotice.cpp
     src/wheelscroll.hpp src/wheelscroll.cpp
@@ -253,6 +254,42 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     project_options project_warnings pi::pi pi-scan pi-appimage
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent
     AppStreamQt PkgConfig::LIBALPM ryml::ryml backward)
+
+# What the title bar asks of the window manager. Each part needs a library of its own and is
+# left out without it; the window works all the same.
+pkg_check_modules(WAYLAND_CLIENT IMPORTED_TARGET wayland-client)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+find_program(WAYLAND_SCANNER wayland-scanner)
+find_package(Qt6 6.10 QUIET OPTIONAL_COMPONENTS GuiPrivate)
+if(WAYLAND_CLIENT_FOUND AND WAYLAND_PROTOCOLS_DIR AND WAYLAND_SCANNER AND TARGET Qt6::GuiPrivate)
+    # The header is enough: the one request used is an inline function in it.
+    set(xdg_shell_xml "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
+    set(xdg_shell_header "${CMAKE_CURRENT_BINARY_DIR}/xdg-shell/xdg-shell-client-protocol.h")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/xdg-shell")
+    add_custom_command(OUTPUT "${xdg_shell_header}"
+        COMMAND "${WAYLAND_SCANNER}" client-header "${xdg_shell_xml}" "${xdg_shell_header}"
+        DEPENDS "${xdg_shell_xml}")
+    target_sources(${PROJECT_NAME} PRIVATE "${xdg_shell_header}")
+    target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/xdg-shell")
+    target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::WAYLAND_CLIENT Qt6::GuiPrivate)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE PI_WINDOW_MENU_WAYLAND)
+else()
+    message(STATUS "wayland-client, wayland-protocols or Qt's private headers not found: no window menu on Wayland")
+endif()
+find_package(X11 QUIET)
+if(X11_FOUND)
+    target_link_libraries(${PROJECT_NAME} PRIVATE X11::X11)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE PI_WINDOW_MENU_X11)
+else()
+    message(STATUS "libX11 not found: no window menu on X11")
+endif()
+find_package(KF6WindowSystem QUIET)
+if(KF6WindowSystem_FOUND)
+    target_link_libraries(${PROJECT_NAME} PRIVATE KF6::WindowSystem)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE PI_WINDOW_SHADOW)
+else()
+    message(STATUS "KF6WindowSystem not found: no window shadow")
+endif()
 
 # The project warnings are for our own sources, not for the code qmlcachegen generates.
 get_target_property(pi_sources ${PROJECT_NAME} SOURCES)
@@ -364,7 +401,7 @@ if(BUILD_TESTING)
     add_test(NAME themecatalog COMMAND test-themecatalog)
     set_tests_properties(themecatalog PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
-    qt_add_executable(test-windowframe tests/test_windowframe.cpp)
+    qt_add_executable(test-windowframe tests/test_windowframe.cpp src/frameeffects.hpp src/frameeffects.cpp)
     add_theme_catalog(test-windowframe)
     qt_add_resources(test-windowframe frame_qml PREFIX "${pi_qml_path}"
         FILES "${pi_qmldir}" qml/Look.qml qml/AppearanceSettings.qml qml/WindowFrame.qml qml/TitleBarButton.qml

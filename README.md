@@ -90,6 +90,9 @@ Build:
 sudo pacman -S --needed base-devel cmake git ninja qt6-base qt6-declarative qt6-tools appstream-qt pacman elfutils vulkan-headers
 ```
 
+The title bar uses `kwindowsystem` (its shadow), `wayland`, `wayland-protocols` and `libx11` (the
+menu of the window manager) if they are installed.
+
 Qt 6.10 or newer and a C++26 compiler (GCC 15+, Clang 20+) are required.
 
 Runtime: `qt6-declarative`, `appstream-qt`, `archlinux-appstream-data`, `polkit`, `elfutils` (if built with libdw),
