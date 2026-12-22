@@ -18,7 +18,10 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade, Transaction::RateMirrors};
+constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade, Transaction::RateMirrors,
+    Transaction::MarkExplicit, Transaction::MarkDependency};
+/// Nothing is installed or removed, so there is no plan to work out.
+constexpr std::array MARK_KINDS{Transaction::MarkExplicit, Transaction::MarkDependency};
 constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup};
 
 /// What the helper is asked to do. No default: a new kind has to be named here.
@@ -28,6 +31,8 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::Remove: return u"remove"_s;
     case Transaction::Upgrade: return u"upgrade"_s;
     case Transaction::RateMirrors: return u"rate-mirrors"_s;
+    case Transaction::MarkExplicit: return u"mark-explicit"_s;
+    case Transaction::MarkDependency: return u"mark-dependencies"_s;
     case Transaction::AurInstall:
     case Transaction::FlatpakInstall:
     case Transaction::FlatpakRemove:
@@ -85,6 +90,8 @@ QString Transaction::title() const {
     case FlatpakUpdate: return tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
     case RateMirrors: return tr("Rank the mirrors");
+    case MarkExplicit: return tr("Mark %1 as explicitly installed").arg(target);
+    case MarkDependency: return tr("Mark %1 as a dependency").arg(target);
     default:
         return count > 1 ? tr("Build %n package(s) from the AUR", "", count)
                          : tr("Build %1 from the AUR").arg(target);
@@ -102,6 +109,10 @@ QString Transaction::summary() const {
     case Upgrade: return tr("The package databases will be refreshed and every available update installed.");
     case RateMirrors:
         return tr("The download speed of the Arch and CachyOS mirrors will be measured and the mirror lists rewritten to prefer the fast ones. This takes a minute or two; a copy of the current lists is kept until the next ranking.");
+    case MarkExplicit:
+        return tr("%1 will be marked as explicitly installed. It then stays when the packages that need it are removed, and is never listed as an orphan.").arg(m_targets.join(", "_L1));
+    case MarkDependency:
+        return tr("%1 will be marked as installed for other packages. Once none of them needs it, it is listed as an orphan and can be removed along with them.").arg(m_targets.join(", "_L1));
     case AurInstall:
         return m_targets.size() > 1
             ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
@@ -124,6 +135,8 @@ QString Transaction::confirmLabel() const {
     case FlatpakUpdate: return tr("Update");
     case FlatpakSetup: return tr("Add");
     case RateMirrors: return tr("Rank");
+    case MarkExplicit:
+    case MarkDependency: return tr("Mark");
     default: return tr("Install");
     }
 }
@@ -189,6 +202,9 @@ void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Add
     }
     m_program = u"pkexec"_s;
     m_args    = {helperPath(), helperVerb(kind)};
+    if (std::ranges::contains(MARK_KINDS, kind)) {
+        m_args << targets;
+    }
     m_workingDirectory = u"/"_s;
     m_companions       = companions;
     begin(kind, targets);

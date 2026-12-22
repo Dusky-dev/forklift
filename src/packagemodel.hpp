@@ -2,9 +2,11 @@
 #pragma once
 
 #include "packagelist.hpp"
+#include "tagstore.hpp"
 
 #include <QAbstractListModel>
 #include <QHash>
+#include <QPointer>
 #include <QSortFilterProxyModel>
 #include <QtQml/qqmlregistration.h>
 
@@ -47,6 +49,15 @@ class PackageFilter : public QSortFilterProxyModel {
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged FINAL)
     Q_PROPERTY(QString category READ category WRITE setCategory NOTIFY categoryChanged FINAL)
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY modeChanged FINAL)
+    Q_PROPERTY(Type type READ type WRITE setType NOTIFY typeChanged FINAL)
+    /// The repository pacman installs from; empty for any.
+    Q_PROPERTY(QString repository READ repository WRITE setRepository NOTIFY repositoryChanged FINAL)
+    Q_PROPERTY(QString group READ group WRITE setGroup NOTIFY groupChanged FINAL)
+    /// Where `tag` and `untagged` look; both need it.
+    Q_PROPERTY(TagStore* tagStore READ tagStore WRITE setTagStore NOTIFY tagStoreChanged FINAL)
+    Q_PROPERTY(QString tag READ tag WRITE setTag NOTIFY tagChanged FINAL)
+    /// Only packages without any tag; `tag` is ignored then.
+    Q_PROPERTY(bool untagged READ untagged WRITE setUntagged NOTIFY untaggedChanged FINAL)
     /// Only these packages, in this order, for the home page.
     Q_PROPERTY(QStringList names READ names WRITE setNames NOTIFY namesChanged FINAL)
     /// At most this many of names.
@@ -56,6 +67,9 @@ class PackageFilter : public QSortFilterProxyModel {
  public:
     enum Mode { All, Apps, Installed, Updates };
     Q_ENUM(Mode)
+    /// Why a package is installed, or what it is.
+    enum Type { AnyType, AppType, ExplicitType, DependencyType, OrphanType, ForeignType };
+    Q_ENUM(Type)
 
     explicit PackageFilter(QObject* parent = nullptr);
 
@@ -65,16 +79,41 @@ class PackageFilter : public QSortFilterProxyModel {
     void setCategory(const QString& category);
     Mode mode() const { return m_mode; }
     void setMode(Mode mode);
+    Type type() const { return m_type; }
+    void setType(Type type);
+    QString repository() const { return m_repository; }
+    void setRepository(const QString& repository);
+    QString group() const { return m_group; }
+    void setGroup(const QString& group);
+    TagStore* tagStore() const { return m_tagStore; }
+    void setTagStore(TagStore* store);
+    QString tag() const { return m_tag; }
+    void setTag(const QString& tag);
+    bool untagged() const { return m_untagged; }
+    void setUntagged(bool untagged);
     QStringList names() const { return m_names; }
     void setNames(const QStringList& names);
     int limit() const { return m_limit; }
     void setLimit(int limit);
     int count() const { return rowCount(); }
 
+    [[nodiscard]] static bool isOfType(const Package& pkg, Type type);
+
+    /// The packages shown from one row to another, in either order and both included.
+    Q_INVOKABLE QStringList namesBetween(int first, int last) const;
+    /// Every package shown.
+    Q_INVOKABLE QStringList shownNames() const { return namesBetween(0, rowCount() - 1); }
+
  signals:
     void queryChanged();
     void categoryChanged();
     void modeChanged();
+    void typeChanged();
+    void repositoryChanged();
+    void groupChanged();
+    void tagStoreChanged();
+    void tagChanged();
+    void untaggedChanged();
     void namesChanged();
     void limitChanged();
     void countChanged();
@@ -88,11 +127,21 @@ class PackageFilter : public QSortFilterProxyModel {
     template <typename Apply>
     void refilter(Apply apply, bool resort);
     void updateCount();
+    bool acceptsTags(const Package& pkg) const;
+    /// Sets one of the plain filters.
+    template <typename T>
+    void set(T& member, const T& value, void (PackageFilter::*changed)());
 
     QString m_query;
     QString m_needle;  ///< the query in lower case; empty unless the query is plain ASCII
     QString m_category;
     Mode m_mode = All;
+    Type m_type = AnyType;
+    QString m_repository;
+    QString m_group;
+    QPointer<TagStore> m_tagStore;
+    QString m_tag;
+    bool m_untagged = false;
     QStringList m_names;
     QHash<QString, int> m_position;  ///< in `m_names`
     int m_limit = -1;

@@ -12,6 +12,21 @@ AbstractButton {
     property bool installed: false
     property bool upgradable: false
     property bool selectMode: false
+    /// Selected packages can be tagged as well as removed: do not announce a removal yet.
+    property bool neutralSelection: false
+    property bool showTags: false
+
+    /// Shift+click selects everything up to this card. Without it, it is a plain click.
+    property bool selectsRanges: false
+
+    /// It was selected or deselected here.
+    signal marked
+    signal rangeClicked
+
+    function toggle(): void {
+        Backend.toggleSelected(pkgName);
+        marked();
+    }
 
     // AppCard is only used for alpm packages, where foreign entries exist only when installed.
     readonly property bool selected: Backend.selectedCount > 0 && Backend.isSelected(pkgName)
@@ -23,18 +38,39 @@ AbstractButton {
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
-            Backend.toggleSelected(root.pkgName);
+            root.toggle();
             event.accepted = true;
         }
     }
 
-    readonly property bool removing: selected && installed
+    readonly property bool removing: selected && installed && !neutralSelection
+    // `revision` only makes the binding look again after a change.
+    readonly property list<appTag> tags: showTags ? tagsOf(pkgName, Backend.tags.revision) : []
+
+    function tagsOf(name: string, revision: int): list<appTag> {
+        return Backend.tags.of(name)
+    }
+
+    // On top of the button, for clicks with Ctrl or Shift only; every other press passes through.
+    MouseArea {
+        width: root.width
+        height: root.height
+        z: 1
+        onPressed: mouse => mouse.accepted = mouse.modifiers === Qt.ControlModifier
+            || (root.selectsRanges && mouse.modifiers === Qt.ShiftModifier)
+        onClicked: mouse => {
+            if (mouse.modifiers === Qt.ShiftModifier)
+                root.rangeClicked();
+            else
+                root.toggle();
+        }
+    }
 
     background: Card {
         hovered: root.hovered || selectButton.hovered
         focused: root.visualFocus
         selected: root.selected
-        forRemoval: root.installed
+        forRemoval: root.installed && !root.neutralSelection
         marking: selectButton.hovered
     }
 
@@ -74,6 +110,7 @@ AbstractButton {
             }
 
             Row {
+                id: badges
                 spacing: 6
                 topPadding: 2
 
@@ -82,7 +119,7 @@ AbstractButton {
                 }
 
                 Pill {
-                    visible: root.installed && !root.removing
+                    visible: root.installed && !root.selected
                     text: root.upgradable ? qsTr("Update available") : qsTr("Installed")
                     glyph: root.upgradable ? "M12 19V5M6 11l6-6l6 6" : "M5 12.5l4.5 4.5L19 7"
                     ink: root.upgradable ? Look.warning : Look.text
@@ -92,10 +129,23 @@ AbstractButton {
 
                 Pill {
                     visible: root.selected
-                    text: root.removing ? qsTr("Will be removed") : qsTr("Will be installed")
-                    glyph: root.removing ? "M6 12h12" : "M12 6v12M6 12h12"
+                    text: root.removing ? qsTr("Will be removed") : root.installed ? qsTr("Selected") : qsTr("Will be installed")
+                    glyph: root.removing ? "M6 12h12" : root.installed ? "M5 12.5l4.5 4.5L19 7" : "M12 6v12M6 12h12"
                     ink: selectButton.ink
                     color: Look.surface
+                }
+
+                Repeater {
+                    // more would not fit; the details page shows them all
+                    model: root.tags.slice(0, 2)
+
+                    TagPill {
+                        required property appTag modelData
+
+                        maxWidth: 84
+                        text: modelData.name
+                        dotColor: modelData.color
+                    }
                 }
             }
         }
@@ -109,8 +159,9 @@ AbstractButton {
             visible: root.selectMode || root.selected || root.hovered || root.visualFocus || hovered || Backend.selectedCount > 0
             selected: root.selected
             forRemoval: root.installed
+            neutral: root.neutralSelection
             itemName: root.title
-            onClicked: Backend.toggleSelected(root.pkgName)
+            onClicked: root.toggle()
         }
     }
 

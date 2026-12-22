@@ -144,6 +144,7 @@ qt_add_executable(${PROJECT_NAME}
     src/catalog.hpp src/catalog.cpp
     src/packagelist.hpp src/packagelist.cpp
     src/packagemodel.hpp src/packagemodel.cpp
+    src/tagstore.hpp src/tagstore.cpp
     src/aurclient.hpp src/aurclient.cpp
     src/flatpakclient.hpp src/flatpakclient.cpp
     src/appimageclient.hpp src/appimageclient.cpp
@@ -208,6 +209,11 @@ set(PI_QML_FILES
     qml/TransactionDialog.qml
     qml/SelectionBar.qml
     qml/SelectToggle.qml
+    qml/FilterBox.qml
+    qml/TagPill.qml
+    qml/TagDialog.qml
+    qml/TagManager.qml
+    qml/TextInputField.qml
     qml/ToggleCard.qml
     qml/SettingCard.qml
 )
@@ -302,7 +308,8 @@ if(BUILD_TESTING)
     qt_add_executable(test-packagemodel tests/test_packagemodel.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/packagelist.hpp src/packagelist.cpp
-        src/packagemodel.hpp src/packagemodel.cpp)
+        src/packagemodel.hpp src/packagemodel.cpp
+        src/tagstore.hpp src/tagstore.cpp)
     target_include_directories(test-packagemodel PRIVATE src)
     target_link_libraries(test-packagemodel PRIVATE project_options project_warnings pi::pi
         Qt6::Test Qt6::Qml PkgConfig::LIBALPM)
@@ -311,11 +318,17 @@ if(BUILD_TESTING)
     qt_add_executable(test-packagefilter tests/test_packagefilter.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/packagelist.hpp src/packagelist.cpp
-        src/packagemodel.hpp src/packagemodel.cpp)
+        src/packagemodel.hpp src/packagemodel.cpp
+        src/tagstore.hpp src/tagstore.cpp)
     target_include_directories(test-packagefilter PRIVATE src)
     target_link_libraries(test-packagefilter PRIVATE project_options project_warnings pi::pi
         Qt6::Test Qt6::Qml PkgConfig::LIBALPM)
     add_test(NAME packagefilter COMMAND test-packagefilter)
+
+    qt_add_executable(test-tagstore tests/test_tagstore.cpp src/tagstore.hpp src/tagstore.cpp)
+    target_include_directories(test-tagstore PRIVATE src)
+    target_link_libraries(test-tagstore PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
+    add_test(NAME tagstore COMMAND test-tagstore)
 
     add_executable(cachyos-pi-helper-test src/helper/main.cpp)
     target_compile_definitions(cachyos-pi-helper-test PRIVATE PI_HELPER_TESTING)

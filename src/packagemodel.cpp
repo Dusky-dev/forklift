@@ -108,20 +108,68 @@ void PackageFilter::setQuery(const QString& query) {
     emit queryChanged();
 }
 
-void PackageFilter::setCategory(const QString& category) {
-    if (category == m_category) {
+template <typename T>
+void PackageFilter::set(T& member, const T& value, void (PackageFilter::*changed)()) {
+    if (value == member) {
         return;
     }
-    refilter([&] { m_category = category; }, false);
-    emit categoryChanged();
+    refilter([&] { member = value; }, false);
+    emit(this->*changed)();
+}
+
+void PackageFilter::setCategory(const QString& category) {
+    set(m_category, category, &PackageFilter::categoryChanged);
 }
 
 void PackageFilter::setMode(Mode mode) {
-    if (mode == m_mode) {
+    set(m_mode, mode, &PackageFilter::modeChanged);
+}
+
+void PackageFilter::setType(Type type) {
+    set(m_type, type, &PackageFilter::typeChanged);
+}
+
+void PackageFilter::setRepository(const QString& repository) {
+    set(m_repository, repository, &PackageFilter::repositoryChanged);
+}
+
+void PackageFilter::setGroup(const QString& group) {
+    set(m_group, group, &PackageFilter::groupChanged);
+}
+
+void PackageFilter::setTag(const QString& tag) {
+    set(m_tag, tag, &PackageFilter::tagChanged);
+}
+
+void PackageFilter::setUntagged(bool untagged) {
+    set(m_untagged, untagged, &PackageFilter::untaggedChanged);
+}
+
+void PackageFilter::setTagStore(TagStore* store) {
+    if (store == m_tagStore) {
         return;
     }
-    refilter([&] { m_mode = mode; }, false);
-    emit modeChanged();
+    if (m_tagStore) {
+        m_tagStore->disconnect(this);
+    }
+    refilter([&] { m_tagStore = store; }, false);
+    if (store != nullptr) {
+        connect(store, &TagStore::changed, this, [this] {
+            if (m_untagged || !m_tag.isEmpty()) {
+                refilter([] { }, false);
+            }
+        });
+    }
+    emit tagStoreChanged();
+}
+
+QStringList PackageFilter::namesBetween(int first, int last) const {
+    QStringList names;
+    const auto end = std::min(std::max(first, last), rowCount() - 1);
+    for (int row = std::max(0, std::min(first, last)); row <= end; ++row) {
+        names << index(row, 0).data(PackageModel::NameRole).toString();
+    }
+    return names;
 }
 
 void PackageFilter::setNames(const QStringList& names) {
@@ -183,6 +231,32 @@ int PackageFilter::rank(const Package& pkg, const PackageList::SearchKey& key) c
     return 0;
 }
 
+bool PackageFilter::isOfType(const Package& pkg, Type type) {
+    switch (type) {
+    case AppType:
+        return pkg.isApp;
+    case ExplicitType:
+        return pkg.installed() && !pkg.dependency;
+    case DependencyType:
+        return pkg.dependency;
+    case OrphanType:
+        return pkg.orphan;
+    case ForeignType:
+        return pkg.foreign();
+    case AnyType:
+        break;
+    }
+    return true;
+}
+
+bool PackageFilter::acceptsTags(const Package& pkg) const {
+    if (!m_tagStore || (!m_untagged && m_tag.isEmpty())) {
+        return true;
+    }
+    const auto key = TagStore::packageKey(pkg.name);
+    return m_untagged ? !m_tagStore->isTagged(key) : m_tagStore->has(key, m_tag);
+}
+
 bool PackageFilter::filterAcceptsRow(int sourceRow, const QModelIndex& /*sourceParent*/) const {
     const auto* model = qobject_cast<const PackageModel*>(sourceModel());
     if (model == nullptr) {
@@ -208,6 +282,10 @@ bool PackageFilter::filterAcceptsRow(int sourceRow, const QModelIndex& /*sourceP
         return true;
     }();
     if (!shown || (!m_category.isEmpty() && !pkg.categories.contains(m_category))) {
+        return false;
+    }
+    if (!isOfType(pkg, m_type) || (!m_repository.isEmpty() && pkg.repo != m_repository)
+        || (!m_group.isEmpty() && !pkg.groups.contains(m_group)) || !acceptsTags(pkg)) {
         return false;
     }
     if (m_rank.size() != model->rowCount()) {

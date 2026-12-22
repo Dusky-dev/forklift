@@ -10,9 +10,11 @@ AbstractButton {
     property bool selected: false
     /// The item is installed, so selecting it means removing it.
     property bool forRemoval: false
+    /// Several things can be done with the selection, so ticking the item promises none of them.
+    property bool neutral: false
     /// What the item is called, for screen readers.
     property string itemName
-    readonly property color ink: Look.selectionInk(forRemoval)
+    readonly property color ink: Look.selectionInk(forRemoval && !neutral)
 
     width: 28
     height: 28
@@ -23,7 +25,7 @@ AbstractButton {
 
     ToolTip.visible: hovered
     ToolTip.delay: 500
-    ToolTip.text: selected ? qsTr("Remove from selection") : forRemoval ? qsTr("Add to removal") : qsTr("Add to install")
+    ToolTip.text: selected ? qsTr("Remove from selection") : neutral ? qsTr("Select") : forRemoval ? qsTr("Add to removal") : qsTr("Add to install")
 
     background: Rectangle {
         width: 24
@@ -41,8 +43,8 @@ AbstractButton {
             anchors.centerIn: parent
             size: 14
             strokeWidth: 2.4
-            path: root.forRemoval ? "M7 7l10 10M17 7L7 17" : "M5 12.5l4.5 4.5L19 7"
-            color: root.forRemoval ? Look.surface : Look.accentInk
+            path: root.forRemoval && !root.neutral ? "M7 7l10 10M17 7L7 17" : "M5 12.5l4.5 4.5L19 7"
+            color: root.forRemoval && !root.neutral ? Look.surface : Look.accentInk
         }
     }
 
