@@ -1,8 +1,24 @@
-# cachyos-packageinstaller
+# Forklift
 
 A small app store for CachyOS: browse, install, remove and update packages from
 the CachyOS and Arch repositories, build packages from the AUR, install
 Flatpak apps and add AppImage files to the menu.
+
+Forklift is a fork of [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller)
+that adds more of what a full package manager offers. The program, its commands and
+its settings folder are still called `cachyos-pi`.
+
+## What the fork adds
+
+- Filters for installed packages, your own tags, selecting many at once and removing orphans.
+- "Required by", "Provides" and a list of files on a package's page.
+- Install and remove icons that collect pending changes, a choice of which updates to
+  install, sorting and a Launch button.
+- A Git page for projects on GitHub, Codeberg and GitLab.com: add their AppImages and
+  see when there is a newer release.
+- A title bar of its own, in the colours of the theme or of the desktop.
+
+## Features
 
 - **Repositories** are read directly through libalpm; nothing runs as root until
   you confirm an operation.
@@ -13,6 +29,9 @@ Flatpak apps and add AppImage files to the menu.
 - **Installed packages** can be narrowed down by type (apps, explicit, dependencies,
   orphans, foreign), category, repository, package group and your own tags. Orphans
   are what `pacman -Qdt` lists; removing them goes through the usual review.
+- **Package details** show what needs a package ("Required by"), what it provides and,
+  on the Files tab, the files it has. For a package that is not installed, the file
+  lists can be downloaded from there.
 - **Tags** are categories of your own for installed repository and AUR packages. They
   are kept in `~/.config/CachyOS/cachyos-pi/tags.json`, which can be backed up or
   copied to another computer, and stay when a package is removed.
@@ -242,3 +261,11 @@ the package database, so they are only done in the app.
 | `org.cachyos.cachyos-pi.metainfo.xml` | AppStream metadata for software centres |
 | `THIRD-PARTY.md` | credits and licences of bundled code and the community colour palettes |
 | `screenshots/` | the pictures in this file |
+
+## Credits and licence
+
+Forklift is based on [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller)
+by the CachyOS team and its contributors. It is licensed under the
+[GNU General Public License v3](LICENSE); source files state their own licence in their
+header. Bundled and third-party code and colour palettes are listed in
+[THIRD-PARTY.md](THIRD-PARTY.md).
