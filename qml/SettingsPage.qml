@@ -69,6 +69,15 @@ ScrollPage {
 
         ToggleCard {
             width: appearance.width
+            title: qsTr("System title bar")
+            description: qsTr("Use the title bar of your desktop instead of the one that follows the theme of this app.")
+            warning: active === Look.ownTitleBar ? qsTr("Restart the app to change the title bar.") : ""
+            active: Look.settings.systemTitleBar
+            onToggled: Look.settings.systemTitleBar = !active
+        }
+
+        ToggleCard {
+            width: appearance.width
             title: qsTr("Transparent background")
             description: qsTr("Show the desktop through the window and sidebar. Your compositor controls the blur.")
             warning: active && !Look.translucentAtStartup ? qsTr("Restart the app to enable transparency.") : ""

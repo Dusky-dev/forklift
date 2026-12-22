@@ -7,4 +7,6 @@ Settings {
     property string mode: "system"
     property bool translucent: false
     property real backgroundOpacity: 0.85
+    /// the title bar of the desktop instead of WindowFrame
+    property bool systemTitleBar: false
 }
