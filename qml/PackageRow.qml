@@ -11,34 +11,41 @@ AbstractButton {
     property string source
     property string trailing
     property color trailingColor: Look.textMuted
-    /// Shows a selection box at the end of the row; a click on it emits toggleSelection().
+    /// Shows a tick box at the end of the row.
     property bool selectable: false
     property bool selected: false
-    /// The entry is installed, so selecting it means removing it.
+    /// Shows the install or remove icon at the end of the row.
+    property bool queueable: false
+    /// It is one of the pending changes.
+    property bool queued: false
+    /// See QueueButton.
+    property bool immediate: false
+    /// The entry is installed, so its icon removes it.
     property bool forRemoval: false
-    /// Everything starts out selected, so it is what is left out that stands out.
-    property bool selectedByDefault: false
-    readonly property bool highlighted: selected && !selectedByDefault
 
     signal toggleSelection
+    signal toggleQueued
 
     implicitHeight: 64
     Accessible.name: title
 
     Keys.onPressed: event => {
-        if (root.selectable && event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
-            root.toggleSelection();
+        if ((root.selectable || root.queueable) && event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
+            if (root.selectable)
+                root.toggleSelection();
+            else
+                root.toggleQueued();
             event.accepted = true;
         }
     }
 
     background: Card {
         radius: Look.radiusSmall + 2
-        hovered: root.hovered || selectButton.hovered
+        hovered: root.hovered || selectButton.hovered || queueButton.hovered
         focused: root.visualFocus
-        selected: root.highlighted
+        selected: root.queued
         forRemoval: root.forRemoval
-        marking: selectButton.hovered
+        marking: queueButton.hovered
     }
 
     contentItem: Item {
@@ -90,13 +97,13 @@ AbstractButton {
 
         Muted {
             id: trailingText
-            anchors.right: selectButton.visible ? selectButton.left : content.right
-            anchors.rightMargin: selectButton.visible ? 8 : 14
+            anchors.right: selectButton.visible ? selectButton.left : queueButton.visible ? queueButton.left : content.right
+            anchors.rightMargin: selectButton.visible ? 8 : queueButton.visible ? 12 : 14
             anchors.verticalCenter: content.verticalCenter
             width: Math.min(implicitWidth, content.width * 0.42)
             horizontalAlignment: Text.AlignRight
-            text: !root.highlighted ? root.trailing : root.forRemoval ? qsTr("Will be removed") : qsTr("Will be installed")
-            color: root.highlighted ? selectButton.ink : root.trailingColor
+            text: !root.queued ? root.trailing : root.forRemoval ? qsTr("Will be removed") : qsTr("Will be installed")
+            color: root.queued ? queueButton.ink : root.trailingColor
             elide: Text.ElideMiddle
         }
 
@@ -107,10 +114,21 @@ AbstractButton {
             anchors.rightMargin: 10
             anchors.verticalCenter: content.verticalCenter
             selected: root.selected
-            forRemoval: root.forRemoval
-            neutral: root.selectedByDefault
             itemName: root.title
             onClicked: root.toggleSelection()
+        }
+
+        QueueButton {
+            id: queueButton
+            visible: root.queueable
+            anchors.right: content.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: content.verticalCenter
+            queued: root.queued
+            immediate: root.immediate
+            forRemoval: root.forRemoval
+            itemName: root.title
+            onClicked: root.toggleQueued()
         }
     }
 

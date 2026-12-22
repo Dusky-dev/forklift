@@ -129,11 +129,12 @@ target_compile_definitions(cachyos-pi-scan PRIVATE PI_VERSION="${PROJECT_VERSION
 target_link_libraries(cachyos-pi-scan PRIVATE pi-scan project_options project_warnings backward)
 
 ##
-## AppImage menu entries and followed projects: text handling only, shared by the GUI and the tests.
+## Menu entries and followed projects, shared by the GUI and the tests.
 ##
 add_library(pi-appimage STATIC src/appimagedesktop.hpp src/appimagedesktop.cpp
     src/appimagesource.hpp src/appimagesource.cpp
     src/appimageimport.hpp src/appimageimport.cpp
+    src/launcher.hpp src/launcher.cpp
     src/gitprojects.hpp src/gitprojects.cpp)
 target_include_directories(pi-appimage PUBLIC src)
 target_link_libraries(pi-appimage PUBLIC Qt6::Core PRIVATE project_options project_warnings)
@@ -163,7 +164,7 @@ qt_add_executable(${PROJECT_NAME}
     src/transaction.hpp src/transaction.cpp
     src/updatenotice.hpp src/updatenotice.cpp
     src/wheelscroll.hpp src/wheelscroll.cpp
-    src/packageselection.hpp src/backend.hpp src/backend.cpp)
+    src/pendingchanges.hpp src/backend.hpp src/backend.cpp)
 
 add_theme_catalog(${PROJECT_NAME})
 
@@ -227,7 +228,11 @@ set(PI_QML_FILES
     qml/OptionRow.qml
     qml/CappedList.qml
     qml/TransactionDialog.qml
-    qml/SelectionBar.qml
+    qml/ActionBar.qml
+    qml/PendingBar.qml
+    qml/PendingPage.qml
+    qml/QueueButton.qml
+    qml/SortBox.qml
     qml/SelectToggle.qml
     qml/FilterBox.qml
     qml/TagPill.qml
@@ -426,6 +431,10 @@ if(BUILD_TESTING)
     qt_add_executable(test-appimage tests/test_appimage.cpp)
     target_link_libraries(test-appimage PRIVATE pi-appimage project_options Qt6::Test)
     add_test(NAME appimage COMMAND test-appimage)
+
+    qt_add_executable(test-launcher tests/test_launcher.cpp)
+    target_link_libraries(test-launcher PRIVATE pi-appimage project_options Qt6::Test)
+    add_test(NAME launcher COMMAND test-launcher)
 
     qt_add_executable(test-gitprojects tests/test_gitprojects.cpp)
     target_link_libraries(test-gitprojects PRIVATE pi-appimage project_options Qt6::Test)

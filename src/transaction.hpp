@@ -8,6 +8,8 @@
 #include <QStringListModel>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
 /// One package that a planned repository operation installs or removes.
 struct PlanEntry {
     Q_GADGET
@@ -91,7 +93,9 @@ class Transaction : public QObject {
         RateMirrors,
         RefreshFiles,
         MarkExplicit,
-        MarkDependency };
+        MarkDependency,
+        /// Installs and removes in one go.
+        Apply };
     Q_ENUM(Kind)
 
     explicit Transaction(QObject* parent = nullptr);
@@ -122,6 +126,8 @@ class Transaction : public QObject {
 
     /// Starts a new operation and computes what it would do. Ignored while one is active.
     void prepare(Kind kind, const QStringList& targets, const QList<Addon>& companions = {});
+    /// Prepares installing and removing as one operation. Neither list may be empty.
+    void prepareChanges(const QStringList& install, const QStringList& remove, const QList<Addon>& companions = {});
     Q_INVOKABLE void toggleOptional(const QString& name);
     /// Builds reviewed AUR checkouts. `directories` hold the PKGBUILDs of `names`;
     /// `workingDirectory` must be empty, paru also looks for PKGBUILDs below it.
@@ -149,7 +155,8 @@ class Transaction : public QObject {
     /// The root helper. An uninstalled build uses the one next to it.
     static QString helperPath();
     void setState(State state);
-    void begin(Kind kind, const QStringList& targets);
+    void begin(Kind kind, const QStringList& targets, const QStringList& removals = {});
+    bool plansInstall() const { return m_kind == Install || m_kind == Apply; }
     void replan();
     void launch(const QString& program, const QStringList& args, const QString& workingDirectory);
     void interrupt();
@@ -162,6 +169,7 @@ class Transaction : public QObject {
     State m_state = Idle;
     Kind m_kind   = Install;
     QStringList m_targets;
+    QStringList m_removals;  ///< of an Apply; m_targets are installed
     QList<Addon> m_companions;
     QList<Addon> m_optionals;
     bool m_replanning{};
@@ -170,12 +178,18 @@ class Transaction : public QObject {
     quint64 m_generation = 0;
     QString m_program;
     QStringList m_args;
-    QStringList m_cleanupArgs;  ///< a run of `m_program` after the main one, if not empty
+    /// A run of `m_program` that follows a successful one.
+    struct FollowUp {
+        QStringList args;
+        QString failure;          ///< what to say when it fails, as something was already done by then
+        bool optional = false;  ///< the operation succeeds without it
+    };
+    QList<FollowUp> m_followUps;
     QString m_workingDirectory;
     QList<PlanEntry> m_plan;
     QString m_planError;
     qint64 m_downloadSize = 0;
-    bool m_cleaning       = false;  ///< the cleanup run is the one that is running
+    std::optional<FollowUp> m_following;  ///< the one that is running
     QStringListModel m_log;
     QStringDecoder m_decoder{QStringDecoder::Utf8};
     QString m_partial;  ///< the line being written, before its '\n'

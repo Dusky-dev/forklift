@@ -6,7 +6,7 @@ import CachyOS.PackageInstaller
 ApplicationWindow {
     id: root
 
-    // "home", "browse", "installed", "updates", "aur", "flatpak", "appimage", "git" or "settings"
+    // "home", "browse", "installed", "updates", "pending", "aur", "flatpak", "appimage", "git" or "settings"
     property string section: "home"
 
     // History for the back and forward buttons. Pages on top of a section live in the
@@ -54,6 +54,7 @@ ApplicationWindow {
         case "browse": return browsePage;
         case "installed": return installedPage;
         case "updates": return updatesPage;
+        case "pending": return pendingPage;
         case "aur": return aurPage;
         case "flatpak": return flatpakPage;
         case "appimage": return appImagePage;
@@ -71,6 +72,7 @@ ApplicationWindow {
     function badge(name: string): int {
         switch (name) {
         case "updates": return Backend.updateCount;
+        case "pending": return Backend.pendingCount;
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
         case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
@@ -89,6 +91,42 @@ ApplicationWindow {
             return;
         trail.push({"component": component, "properties": properties});
         stack.push(component, properties);
+    }
+
+    // What waits in the repositories goes first, in one operation. The AUR packages follow with
+    // their review, once that has worked out.
+    readonly property bool canApply: Backend.error.length === 0
+        && (Backend.pendingCount > Backend.pendingAur.length || !hasAurReview)
+    property bool aurFollows: false
+
+    function applyPending(): void {
+        if (Backend.pendingCount > Backend.pendingAur.length) {
+            aurFollows = Backend.pendingAur.length > 0 && !hasAurReview;
+            Backend.applyPending();
+        } else {
+            reviewPendingAur();
+        }
+    }
+
+    function reviewPendingAur(): void {
+        const items = Backend.pendingAur;
+        if (items.length > 0)
+            openPage(aurDetailsPage, {"item": items[0], "queue": items});
+    }
+
+    Connections {
+        target: Backend.transaction
+        function onStateChanged(): void {
+            const tx = Backend.transaction;
+            if (tx.state === Transaction.Finished && !tx.success) {
+                root.aurFollows = false;
+            } else if (tx.state === Transaction.Idle && root.aurFollows) {
+                root.aurFollows = false;
+                // Idle without a result: it was cancelled in the review
+                if (tx.success)
+                    root.reviewPendingAur();
+            }
+        }
     }
 
     function openPackage(name: string): void {
@@ -140,7 +178,7 @@ ApplicationWindow {
         const view = pageScroller();
         if (view === null || scrollBottom(view) <= view.originY)
             return;
-        const step = Math.max(1, view.height - (selectionBar.visible ? Look.selectionBarInset : 60));
+        const step = Math.max(1, view.height - (root.barShown ? Look.selectionBarInset : 60));
         view.contentY = Math.max(view.originY, Math.min(view.contentY + pages * step, scrollBottom(view)));
     }
 
@@ -158,7 +196,7 @@ ApplicationWindow {
                 continue;
             const top = item.mapToItem(view.contentItem, 0, 0).y;
             const bottom = top + item.height;
-            const bottomPad = 16 + (Backend.selectedCount > 0 ? Look.selectionBarHeight + Look.selectionBarMargin : 0);
+            const bottomPad = 16 + (root.barShown ? Look.selectionBarHeight + Look.selectionBarMargin : 0);
             if (top - 16 < view.contentY)
                 view.contentY = Math.max(view.originY, top - 16);
             else if (bottom + bottomPad > view.contentY + view.height)
@@ -300,6 +338,7 @@ ApplicationWindow {
                         ListElement { name: "browse"; label: qsTr("Browse"); glyph: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" }
                         ListElement { name: "installed"; label: qsTr("Installed"); glyph: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12l3 3l5-6" }
                         ListElement { name: "updates"; label: qsTr("Updates"); glyph: "M12 4v11M7 11l5 5l5-5M5 20h14" }
+                        ListElement { name: "pending"; label: qsTr("Pending"); glyph: "M4 6h11M4 12h11M4 18h7M18 14v6M15 17h6" }
                         ListElement { name: "aur"; label: qsTr("AUR"); glyph: "M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9" }
                         ListElement { name: "flatpak"; label: qsTr("Flatpak"); glyph: "M4 8l8-4l8 4v8l-8 4l-8-4zM4 8l8 4l8-4M12 12v8M8 6l8 4" }
                         ListElement { name: "appimage"; label: qsTr("AppImage"); glyph: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 8v8M8 12h8" }
@@ -438,6 +477,15 @@ ApplicationWindow {
         }
     }
     Component {
+        id: pendingPage
+        PendingPage {
+            canApply: root.canApply
+            onOpenPackage: name => root.openPackage(name)
+            onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
+            onApply: root.applyPending()
+        }
+    }
+    Component {
         id: aurPage
         AurPage {
             query: search.text
@@ -493,16 +541,59 @@ ApplicationWindow {
         }
     }
 
-    SelectionBar {
-        id: selectionBar
-        canReview: !root.hasAurReview
-        onReviewAur: items => root.openPage(aurDetailsPage, {"item": items[0], "queue": items})
-        onTag: names => tagDialog.edit(names)
+    // One bar at a time: what is ticked on the Installed page is about to be acted on.
+    readonly property bool barShown: markedBar.visible || pendingBar.visible
+
+    component FloatingBar: Item {
         x: sidebar.width + (stack.width - width) / 2
         y: root.contentItem.height - height - Look.selectionBarMargin
         width: Math.min(stack.width - 2 * Look.pagePadding, 680)
-        height: implicitHeight
+        height: Look.selectionBarHeight
         z: 50
+    }
+
+    FloatingBar {
+        id: markedBar
+        visible: root.section === "installed" && stack.depth === 1 && Backend.markedCount > 0
+
+        ActionBar {
+            anchors.fill: parent
+            text: qsTr("%1 selected").arg(Backend.markedCount)
+            names: Backend.marked.join(", ")
+
+            PillButton {
+                tone: "soft"
+                size: "small"
+                text: qsTr("Clear")
+                onClicked: Backend.clearMarked()
+            }
+
+            PillButton {
+                tone: "soft"
+                size: "small"
+                text: qsTr("Edit tags")
+                onClicked: tagDialog.edit(Backend.marked)
+            }
+
+            PillButton {
+                tone: "danger"
+                size: "small"
+                text: qsTr("Add to removal")
+                onClicked: Backend.removeMarked()
+            }
+        }
+    }
+
+    FloatingBar {
+        id: pendingBar
+        visible: Backend.pendingCount > 0 && !markedBar.visible && (root.section !== "pending" || stack.depth > 1)
+
+        PendingBar {
+            anchors.fill: parent
+            canApply: root.canApply
+            onView: root.show("pending")
+            onApply: root.applyPending()
+        }
     }
 
     // The back and forward buttons of a mouse, anywhere in the window. Other buttons pass
@@ -562,7 +653,7 @@ ApplicationWindow {
     Popup {
         id: toast
         x: (root.width - width) / 2
-        y: root.contentItem.height - height - (selectionBar.visible ? Look.selectionBarInset : 24)
+        y: root.contentItem.height - height - (root.barShown ? Look.selectionBarInset : 24)
         width: Math.min(root.width - 80, 560)
         padding: 0
         background: null

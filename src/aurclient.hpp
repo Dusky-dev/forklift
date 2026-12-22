@@ -176,6 +176,13 @@ class AurClient : public QObject {
     QList<git::DiffRun> changeRuns() const { return m_changes.runs; }
     QString changesNote() const { return m_changesNote; }
 
+    /// Relevance is the order the lists already have.
+    enum Order { RelevanceOrder, NameOrder, VotesOrder, PopularityOrder, UpdatedOrder };
+    Q_ENUM(Order)
+    /// `packages` in another order: names from A to Z, everything else from the highest and the
+    /// newest down, or the other way round.
+    Q_INVOKABLE static QList<AurPackage> sorted(QList<AurPackage> packages, AurClient::Order order, bool reversed);
+
     Q_INVOKABLE void search(const QString& query);
     /// Fetches the package record and clones the package for review. What is shown is read
     /// from that checkout, and the same checkout is what gets built. For an update the whole

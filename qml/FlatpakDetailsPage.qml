@@ -50,6 +50,14 @@ ScrollPage {
         }
 
         PillButton {
+            visible: root.app.installed && root.app.isApp
+            implicitWidth: 150
+            size: "large"
+            text: qsTr("Launch")
+            onClicked: Backend.launchFlatpak(root.app.key)
+        }
+
+        PillButton {
             visible: root.app.installed
             implicitWidth: 150
             tone: "danger"

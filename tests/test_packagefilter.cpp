@@ -42,6 +42,8 @@ class TestPackageFilter : public QObject {
         m_filter.setGroup({});
         m_filter.setTag({});
         m_filter.setUntagged(false);
+        m_filter.setOrder(PackageFilter::RelevanceOrder);
+        m_filter.setReversed(false);
     }
 
     void shelfOrder() {
@@ -88,6 +90,42 @@ class TestPackageFilter : public QObject {
             m_filter.setType(type);
             QCOMPARE(shown(m_filter), names);
         }
+    }
+
+    void orders() {
+        const auto make = [](const char* name, const char* repo, qint64 size, qint64 installed, qint64 built) {
+            Package pkg;
+            pkg.name = pkg.title = QString::fromLatin1(name);
+            pkg.repo             = QString::fromLatin1(repo);
+            pkg.installSize      = size;
+            pkg.installDate      = installed;
+            pkg.buildDate        = built;
+            return pkg;
+        };
+        auto app  = make("zebra", "extra", 10, 300, 100);
+        app.isApp = true;
+        auto news = make("news", "core", 20, 200, 0);
+        news.upgradable = true;
+        m_model.replace([&] { m_list = PackageList({app, make("ant", "extra", 30, 0, 200), news, make("bee", "core", 20, 100, 300)}); });
+        QCOMPARE(shown(m_filter), (QStringList{u"zebra"_s, u"ant"_s, u"bee"_s, u"news"_s}));
+        const QList<std::tuple<PackageFilter::Order, QStringList, QStringList>> expected{
+            {PackageFilter::NameOrder, {u"ant"_s, u"bee"_s, u"news"_s, u"zebra"_s}, {u"zebra"_s, u"news"_s, u"bee"_s, u"ant"_s}},
+            {PackageFilter::RepositoryOrder, {u"bee"_s, u"news"_s, u"ant"_s, u"zebra"_s}, {u"ant"_s, u"zebra"_s, u"bee"_s, u"news"_s}},
+            {PackageFilter::SizeOrder, {u"ant"_s, u"bee"_s, u"news"_s, u"zebra"_s}, {u"zebra"_s, u"bee"_s, u"news"_s, u"ant"_s}},
+            {PackageFilter::InstallDateOrder, {u"zebra"_s, u"news"_s, u"bee"_s, u"ant"_s}, {u"ant"_s, u"bee"_s, u"news"_s, u"zebra"_s}},
+            {PackageFilter::BuildDateOrder, {u"news"_s, u"bee"_s, u"ant"_s, u"zebra"_s}, {u"zebra"_s, u"ant"_s, u"bee"_s, u"news"_s}},
+        };
+        for (const auto& [order, down, up] : expected) {
+            m_filter.setOrder(order);
+            m_filter.setReversed(false);
+            QCOMPARE(shown(m_filter), down);
+            m_filter.setReversed(true);
+            QCOMPARE(shown(m_filter), up);
+        }
+        // a chosen order holds for a search too
+        m_filter.setOrder(PackageFilter::SizeOrder);
+        m_filter.setQuery(u"e"_s);
+        QCOMPARE(shown(m_filter), (QStringList{u"zebra"_s, u"bee"_s, u"news"_s}));
     }
 
     void filtersCombine() {

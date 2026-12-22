@@ -16,7 +16,7 @@ ScrollPage {
 
     readonly property packageInfo pkg: lookup(pkgName, Backend.revision)
     readonly property bool known: pkg.name.length > 0
-    readonly property bool selected: Backend.selectedCount > 0 && Backend.isSelected(pkgName)
+    readonly property bool pending: Backend.pendingCount > 0 && Backend.isPending(pkgName)
 
     // `revision` only makes the binding look the package up again after a reload.
     function lookup(name: string, revision: int): packageInfo {
@@ -82,6 +82,14 @@ ScrollPage {
         }
 
         PillButton {
+            visible: root.pkg.installed && relations.menuEntry.length > 0
+            implicitWidth: 164
+            size: "large"
+            text: qsTr("Launch")
+            onClicked: Backend.launch(relations.menuEntry)
+        }
+
+        PillButton {
             visible: root.pkg.installed
             implicitWidth: 164
             tone: "danger"
@@ -92,11 +100,11 @@ ScrollPage {
         PillButton {
             visible: root.known && (root.pkg.installed || !root.pkg.foreign)
             implicitWidth: 164
-            tone: root.selected && root.pkg.installed ? "danger" : "soft"
+            tone: root.pending && root.pkg.installed ? "danger" : "soft"
             text: root.pkg.installed
-                ? (root.selected ? qsTr("In removal") : qsTr("Add to removal"))
-                : (root.selected ? qsTr("Selected") : qsTr("Add to install"))
-            onClicked: Backend.toggleSelected(root.pkgName)
+                ? (root.pending ? qsTr("In removal") : qsTr("Add to removal"))
+                : (root.pending ? qsTr("Will be installed") : qsTr("Add to install"))
+            onClicked: Backend.togglePending(root.pkgName)
         }
     }
 

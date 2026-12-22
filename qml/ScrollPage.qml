@@ -12,7 +12,7 @@ Flickable {
 
     contentWidth: width
     contentHeight: column.height + inset + Look.pagePadding
-        + (Backend.selectedCount > 0 ? Look.selectionBarHeight + Look.selectionBarMargin : 0)
+        + (Backend.pendingCount > 0 ? Look.selectionBarHeight + Look.selectionBarMargin : 0)
     boundsBehavior: Flickable.StopAtBounds
 
     ScrollBar.vertical: ScrollBar {}
