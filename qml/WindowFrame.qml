@@ -13,7 +13,7 @@ Item {
 
     required property ApplicationWindow window
 
-    readonly property int titleBarHeight: visible && window.visibility !== Window.FullScreen ? 32 : 0
+    readonly property int titleBarHeight: visible && window.visibility !== Window.FullScreen ? (system.decorated ? Math.ceil(system.implicitHeight) : 32) : 0
     /// a maximised or fullscreen window has no edges to drag
     readonly property bool framed: window.visibility === Window.Windowed
 
@@ -72,6 +72,24 @@ Item {
         cornerRadius: Look.cornerRadius(root.window.visibility)
     }
 
+    /// One of the app's own buttons, by its letter in KWin.
+    component WindowButton: TitleBarButton {
+        required property string modelData
+        readonly property bool restores: root.window.visibility === Window.Maximized
+
+        height: titleBar.height
+        ink: titleBar.ink
+        backdrop: closes ? (system.follow ? system.warningColor : Look.danger) : titleBar.ink
+        hoveredInk: system.follow ? system.barColor : Look.sidebar
+        closes: modelData === "X"
+        objectName: modelData === "I" ? "minimizeButton" : closes ? "closeButton" : "maximizeButton"
+        text: modelData === "I" ? qsTr("Minimize") : closes ? qsTr("Close") : restores ? qsTr("Restore") : qsTr("Maximize")
+        glyph: modelData === "I" ? "M5.5 9.5 12 16l6.5-6.5"
+            : closes ? "M6.5 6.5l11 11M17.5 6.5l-11 11"
+            : restores ? "M5.5 12 12 5.5l6.5 6.5-6.5 6.5z" : "M5.5 14.5 12 8l6.5 6.5"
+        onClicked: modelData === "I" ? root.window.showMinimized() : closes ? root.window.close() : root.toggleMaximized()
+    }
+
     component Grip: MouseArea {
         visible: root.framed
         hoverEnabled: true
@@ -81,11 +99,13 @@ Item {
 
     Rectangle {
         id: titleBar
+        readonly property color ink: system.follow ? system.textColor : root.window.active ? Look.text : Look.textMuted
         width: root.width
         height: root.titleBarHeight
         visible: height > 0
         // nothing is painted below this one, so a theme's see-through sidebar colour is made solid
-        color: Look.translucentAtStartup ? Look.sidebar.alpha(Look.sidebar.a * Look.backgroundOpacity)
+        color: system.follow ? system.barColor
+            : Look.translucentAtStartup ? Look.sidebar.alpha(Look.sidebar.a * Look.backgroundOpacity)
             : Qt.tint(Look.window, Look.sidebar)
         topLeftRadius: Look.cornerRadius(root.window.visibility)
         topRightRadius: topLeftRadius
@@ -117,48 +137,53 @@ Item {
             }
         }
 
+        // With the setting for it, this covers the bar with the one of the system.
+        SystemTitleBar {
+            id: system
+            objectName: "systemTitleBar"
+            anchors.fill: titleBar
+            follow: root.visible && Look.settings.titleBarFollowsSystem
+            active: root.window.active
+            maximized: root.window.visibility === Window.Maximized
+            onMinimizeRequested: root.window.showMinimized()
+            onMaximizeToggleRequested: root.toggleMaximized()
+            onCloseRequested: root.window.close()
+            onDecorationChanged: Look.decorationRadius = cornerRadius
+        }
+        Connections {
+            target: Look.systemPalette
+            function onPaletteChanged(): void { system.reloadColors() }
+        }
+
         PlainText {
+            // centred in the window, so what one side takes is kept free on the other too
+            readonly property real side: system.decorated ? Math.max(system.leftSpace, system.rightSpace)
+                : Math.max(leftButtons.width, rightButtons.width) + 4
             anchors.centerIn: titleBar
-            width: Math.min(implicitWidth, titleBar.width - 2 * (buttons.width + 12))
+            width: Math.min(implicitWidth, titleBar.width - 2 * (side + 12))
             text: root.window.title
-            color: root.window.active ? Look.text : Look.textMuted
+            color: titleBar.ink
             font.pixelSize: Look.fontLabel
             elide: Text.ElideRight
         }
 
         Row {
-            id: buttons
-            readonly property color ink: root.window.active ? Look.text : Look.textMuted
+            id: leftButtons
+            x: 4
+            visible: !system.decorated
+            Repeater {
+                model: Array.from(system.leftOrder)
+                WindowButton {}
+            }
+        }
+        Row {
+            id: rightButtons
             anchors.right: titleBar.right
             anchors.rightMargin: 4
-
-            TitleBarButton {
-                objectName: "minimizeButton"
-                height: titleBar.height
-                ink: buttons.ink
-                text: qsTr("Minimize")
-                glyph: "M5.5 9.5 12 16l6.5-6.5"
-                onClicked: root.window.showMinimized()
-            }
-
-            TitleBarButton {
-                readonly property bool restores: root.window.visibility === Window.Maximized
-                objectName: "maximizeButton"
-                height: titleBar.height
-                ink: buttons.ink
-                text: restores ? qsTr("Restore") : qsTr("Maximize")
-                glyph: restores ? "M5.5 12 12 5.5l6.5 6.5-6.5 6.5z" : "M5.5 14.5 12 8l6.5 6.5"
-                onClicked: root.toggleMaximized()
-            }
-
-            TitleBarButton {
-                objectName: "closeButton"
-                height: titleBar.height
-                ink: buttons.ink
-                closes: true
-                text: qsTr("Close")
-                glyph: "M6.5 6.5l11 11M17.5 6.5l-11 11"
-                onClicked: root.window.close()
+            visible: !system.decorated
+            Repeater {
+                model: Array.from(system.rightOrder)
+                WindowButton {}
             }
         }
     }

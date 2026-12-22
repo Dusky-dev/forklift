@@ -34,11 +34,14 @@ QtObject {
 
     readonly property int minimumOpacity: 30
     readonly property int opacityPercent: Math.max(minimumOpacity, Math.min(100, Math.round(settings.backgroundOpacity * 100)))
-    readonly property color windowClear: translucentAtStartup || windowRadius > 0 ? "transparent" : window
+    readonly property color windowClear: translucentAtStartup || roundsWindow ? "transparent" : window
     readonly property real backgroundOpacity: translucentAtStartup && settings.translucent ? opacityPercent / 100 : 1
     // Rounded corners need an alpha buffer. X11 offers one without a compositor to blend it,
-    // which would leave the corners black. The radius is that of Breeze.
-    readonly property int windowRadius: ownTitleBar && Qt.platform.pluginName.startsWith("wayland") ? 5 : 0
+    // which would leave the corners black.
+    readonly property bool roundsWindow: ownTitleBar && Qt.platform.pluginName.startsWith("wayland")
+    /// the corner radius of Breeze, unless WindowFrame shows another decoration
+    property real decorationRadius: 5
+    readonly property real windowRadius: roundsWindow ? decorationRadius : 0
     readonly property real cardOpacity: (1 + backgroundOpacity) / 2
 
     readonly property SystemPalette systemPalette: SystemPalette {
@@ -118,7 +121,7 @@ QtObject {
     readonly property int fontHero: 30
 
     /// The corner radius of a window with this Window.visibility.
-    function cornerRadius(visibility: int): int {
+    function cornerRadius(visibility: int): real {
         return visibility === Window.Windowed ? windowRadius : 0;
     }
 
