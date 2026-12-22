@@ -219,6 +219,7 @@ class Handle final {
     [[nodiscard]] auto plan_file(const std::string& path) noexcept -> PlanResult;
 
     /// Prepare without taking the database lock. All results outlive the handle.
+    /// For an upgrade, `targets` are the packages it leaves as they are, like `pacman -Syu --ignore`.
     [[nodiscard]] auto plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons = {}) noexcept -> PlanResult {
         return plan(op, targets, addons, nullptr);
     }

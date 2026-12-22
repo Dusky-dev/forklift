@@ -91,7 +91,7 @@ QString Transaction::title() const {
         return count > 1 ? tr("Remove %n package(s)", "", count)
                          : tr("Remove %1").arg(target);
     case FlatpakRemove: return tr("Remove %1").arg(target);
-    case Upgrade: return tr("Update the system");
+    case Upgrade: return m_targets.isEmpty() ? tr("Update the system") : tr("Update the selected packages");
     case FlatpakUpdate: return tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
     case RateMirrors: return tr("Rank the mirrors");
@@ -112,7 +112,10 @@ QString Transaction::summary() const {
         return tr("The app will be removed, and with it the runtimes that no other app needs. Its data in your home directory is kept.");
     case FlatpakUpdate: return tr("Every installed Flatpak app and runtime will be updated.");
     case FlatpakSetup: return tr("Flathub will be added as an app source for all users.");
-    case Upgrade: return tr("The package databases will be refreshed and every available update installed.");
+    case Upgrade:
+        return m_targets.isEmpty()
+            ? tr("The package databases will be refreshed and every available update installed.")
+            : tr("The package databases will be refreshed and every available update installed, except for: %1.").arg(m_targets.join(", "_L1));
     case RateMirrors:
         return tr("The download speed of the Arch and CachyOS mirrors will be measured and the mirror lists rewritten to prefer the fast ones. This takes a minute or two; a copy of the current lists is kept until the next ranking.");
     case RefreshFiles:
@@ -379,8 +382,11 @@ void Transaction::replan() {
             } else if (m_kind == InstallFile && failure.error.code == pi::ErrorCode::Unsupported) {
                 m_planError = tr("%1 cannot be installed next to %2. Remove that first if you want this package instead.")
                                   .arg(m_targets.value(0), qt_utils::to_qstring_list(failure.blocked).join(u", "_s));
-            } else if (m_kind != Upgrade || failure.error.code == pi::ErrorCode::PermissionDenied) {
+            } else if (m_kind != Upgrade || !m_targets.isEmpty() || failure.error.code == pi::ErrorCode::PermissionDenied) {
                 m_planError = qt_utils::to_qstring(failure.error.context);
+                if (m_kind == Upgrade && failure.error.code == pi::ErrorCode::InvalidArgument) {
+                    m_planError.prepend(tr("Some of the selected updates need one that is left out. Select that one too, or leave out the ones that need it.") + u"\n\n"_s);
+                }
             }
         } else {
             for (const auto& pkg : result->remove) {

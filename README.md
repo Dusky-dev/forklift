@@ -19,6 +19,9 @@ Flatpak apps and add AppImage files to the menu.
 - **Many at once**: Ctrl+click selects a package, Shift+click a range and Ctrl+A
   everything listed under Installed or in a group. The selection can be installed,
   removed or tagged together.
+- **Updates** are all ticked at first. Untick a package to leave it as it is this time;
+  the app warns about it, as Arch and CachyOS only support updating everything. When
+  another update needs the one that is left out, nothing is updated and the app says which.
 - **AUR** is opt-in. Search and PKGBUILD review happen in the app; building is
   delegated to `paru`. A package is cloned for the review, and that checkout is
   what gets built, so a later change in the AUR cannot slip in. AUR packages it

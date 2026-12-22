@@ -111,6 +111,15 @@ QStringList PackageList::groups(bool installedOnly) const {
     return sorted;
 }
 
+QStringList PackageList::upgradable(const QStringList& names) const {
+    QStringList result;
+    std::ranges::copy_if(names, std::back_inserter(result), [this](const QString& name) {
+        const auto* pkg = find(name);
+        return pkg != nullptr && pkg->upgradable;
+    });
+    return result;
+}
+
 int32_t PackageList::upgradableCount() const {
     return static_cast<int32_t>(std::ranges::count_if(m_packages, &Package::upgradable));
 }

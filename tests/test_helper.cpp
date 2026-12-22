@@ -92,6 +92,10 @@ class TestHelper : public QObject {
             QVERIFY(!normal.contains(u"--ask"_s));
             QVERIFY(normal.contains(u"Operation = Remove"_s));
             QVERIFY(!normal.contains(u"Operation = Install"_s));
+            const auto [partial, some] = run({u"upgrade"_s, u"foo"_s, u"bar"_s}, leader);
+            QCOMPARE(partial, 0);
+            QVERIFY(some.startsWith(u"fake pacman -Syu --noconfirm --ignore foo --ignore bar --hookdir "_s));
+            QVERIFY(some.contains(u"Operation = Remove"_s));
             for (bool upgrade : {false, true}) {
                 QStringList args{u"replace"_s, upgrade ? u"upgrade"_s : u"install"_s, u"old"_s, u"legacy"_s, u"--"_s, u"app"_s, u"addon"_s, u"--"_s};
                 if (!upgrade) {
@@ -152,9 +156,9 @@ class TestHelper : public QObject {
                  QStringList{u"replace"_s, u"install"_s, u"old"_s, u"--"_s, u"app"_s, u"--"_s, u"--overwrite"_s},
                  QStringList{u"replace"_s, u"upgrade"_s, u"*"_s, u"--"_s, u"new"_s, u"--"_s},
                  QStringList{u"replace"_s, u"upgrade"_s, u"old"_s, u"--"_s, u"new\n[Action]"_s, u"--"_s},
-                 QStringList{u"replace"_s, u"upgrade"_s, u"old"_s, u"--"_s, u"new"_s, u"--"_s, u"foo"_s},
+                 QStringList{u"replace"_s, u"upgrade"_s, u"old"_s, u"--"_s, u"new"_s, u"--"_s, u"--overwrite"_s},
                  QStringList{u"replace"_s, u"remove"_s, u"old"_s, u"--"_s, u"new"_s, u"--"_s, u"foo"_s},
-                 QStringList{u"upgrade"_s, u"foo"_s}, QStringList{u"remove"_s},
+                 QStringList{u"upgrade"_s, u"--overwrite"_s}, QStringList{u"upgrade"_s, u"foo,*"_s}, QStringList{u"remove"_s},
                  QStringList{u"refresh-files"_s, u"--sysupgrade"_s},
                  QStringList{u"rate-mirrors"_s, u"--help"_s}, QStringList{u"rate-mirrors"_s, QString()},
                  QStringList{u"pacman"_s, u"--remove"_s, u"--"_s, u"foo"_s},
