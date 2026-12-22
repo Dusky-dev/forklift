@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "assetdownload.hpp"
+#include "gitoutput.hpp"
 #include "gitprojects.hpp"
+#include "packagelist.hpp"
+#include "pkgscan.hpp"
 #include "releasechecker.hpp"
 
+#include <QFutureWatcher>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -37,9 +42,79 @@ struct GitProject {
     bool operator==(const GitProject&) const = default;
 };
 
+/// One package of the system that came from a file of a project.
+struct GitPackage {
+    Q_GADGET
+    QML_VALUE_TYPE(gitPackage)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_PROPERTY(QString summary MEMBER summary FINAL)
+    Q_PROPERTY(QString page MEMBER page FINAL)
+    Q_PROPERTY(QString update MEMBER update FINAL)
+
+ public:
+    QString name;
+    QString version;
+    QString summary;
+    QString page;    ///< "github.com/owner/repo"
+    QString update;  ///< the newer release that can be reviewed; empty when there is none known
+
+    bool operator==(const GitPackage&) const = default;
+};
+
+/// A downloaded package file, for the user to read before it is installed.
+struct PackageReview {
+    Q_GADGET
+    QML_VALUE_TYPE(packageReview)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_PROPERTY(QString installedVersion MEMBER installedVersion FINAL)
+    Q_PROPERTY(QString description MEMBER description FINAL)
+    Q_PROPERTY(QString url MEMBER url FINAL)
+    Q_PROPERTY(QString packager MEMBER packager FINAL)
+    Q_PROPERTY(QString built MEMBER built FINAL)
+    Q_PROPERTY(QString size MEMBER size FINAL)
+    Q_PROPERTY(QString depends MEMBER depends FINAL)
+    Q_PROPERTY(QString file MEMBER file FINAL)
+    Q_PROPERTY(QString page MEMBER page FINAL)
+    Q_PROPERTY(QString release MEMBER release FINAL)
+    Q_PROPERTY(QString problem MEMBER problem FINAL)
+    Q_PROPERTY(QStringList warnings MEMBER warnings FINAL)
+    Q_PROPERTY(QStringList exposures MEMBER exposures FINAL)
+    Q_PROPERTY(QString script MEMBER script FINAL)
+    Q_PROPERTY(QList<pkgscan::Finding> findings MEMBER findings FINAL)
+    Q_PROPERTY(QString changes MEMBER changes FINAL)
+    Q_PROPERTY(QList<git::DiffRun> changeRuns MEMBER changeRuns FINAL)
+
+ public:
+    QString name;
+    QString version;
+    QString installedVersion;
+    QString description;
+    QString url;
+    QString packager;
+    QString built;    ///< the day, for display
+    QString size;     ///< once installed, for display
+    QString depends;  ///< for display
+    QString file;     ///< its name in the release
+    QString page;     ///< "github.com/owner/repo"
+    QString release;
+    QString problem;  ///< why it cannot be installed; empty when it can
+    QStringList warnings;
+    QStringList exposures;  ///< what acts on its own, a sentence each
+    QString script;         ///< the install script; empty when there is none
+    QList<pkgscan::Finding> findings;  ///< lines of it to look at
+    QString changes;                   ///< how it differs from the installed package's; empty when it does not
+    QList<git::DiffRun> changeRuns;
+};
+
 /// Projects on GitHub, Codeberg and GitLab.com that the user follows without installing
-/// anything from them: only their newest release is looked up. Apps that were installed
-/// from such a project are not in here but with AppImageClient.
+/// anything from them, and the packages of the system that were installed from a file such a
+/// project released. AppImages from one are not in here but with AppImageClient.
+///
+/// A package is downloaded and read, then shown to the user, and installed by a Transaction
+/// if they say so. It counts as one of ours as long as the version that is installed is the
+/// one that was recorded; after that it came from somewhere else.
 ///
 /// The record is a small file of the user. It is read again before every change, so that
 /// two windows do not undo each other's work.
@@ -49,17 +124,40 @@ class GitClient : public QObject {
     QML_UNCREATABLE("Provided by Backend")
     /// Sorted by name.
     Q_PROPERTY(QList<GitProject> projects READ projects NOTIFY projectsChanged FINAL)
-    /// How many projects have a release the user has not seen.
+    /// Sorted by name.
+    Q_PROPERTY(QList<GitPackage> packages READ packages NOTIFY projectsChanged FINAL)
+    /// Name of the file that is being downloaded or read; empty when none is.
+    Q_PROPERTY(QString subject READ subject NOTIFY fetchChanged FINAL)
+    Q_PROPERTY(bool downloading READ downloading NOTIFY fetchChanged FINAL)
+    /// How much of the download is there, in percent; -1 when its size is not known.
+    Q_PROPERTY(int progress READ progress NOTIFY progressChanged FINAL)
+    /// The package that waits for a decision; without a name when there is none.
+    Q_PROPERTY(PackageReview review READ review NOTIFY reviewChanged FINAL)
+    /// How many projects have a release the user has not seen, and packages an update.
     Q_PROPERTY(int newsCount READ newsCount NOTIFY projectsChanged FINAL)
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged FINAL)
     /// Why the last action failed; empty after a success.
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
 
  public:
-    explicit GitClient(QObject* parent = nullptr);
+    explicit GitClient(const PackageList* packages, QObject* parent = nullptr);
+    ~GitClient() override;
 
     QList<GitProject> projects() const { return m_projects; }
+    QList<GitPackage> packages() const { return m_installed; }
+    QString subject() const { return m_subject; }
+    bool downloading() const { return m_download.running(); }
+    int progress() const { return m_download.progress(); }
+    PackageReview review() const { return m_review; }
     int newsCount() const;
+
+    /// Downloads the package file `asset` of the release `tag` for a review.
+    void fetch(const appimage::Source& source, const appimage::Asset& asset, const QString& tag, bool preReleases);
+    /// The file of the review and its checksum.
+    QString reviewedPath() const { return m_path; }
+    QByteArray reviewedSum() const { return m_sha256; }
+    /// Records the reviewed package as installed and ends the review.
+    void installed();
     bool checking() const { return m_checker.checking(); }
     QString error() const { return m_error; }
 
@@ -71,19 +169,43 @@ class GitClient : public QObject {
     /// Looks for newer releases. Without `now`, only when the last answers are some hours old.
     Q_INVOKABLE void checkUpdates(bool now = true);
     Q_INVOKABLE void refresh();
+    /// Downloads the newer release of an installed package for a review.
+    Q_INVOKABLE void fetchUpdate(const QString& name);
+    /// Stops the download that is running.
+    Q_INVOKABLE void cancelFetch();
+    /// The package is not wanted: deletes the file.
+    Q_INVOKABLE void endReview();
     Q_INVOKABLE void clearError();
 
  signals:
     void projectsChanged();
     void checkingChanged();
     void errorChanged();
+    void fetchChanged();
+    void progressChanged();
+    void reviewChanged();
+    /// `review` has a new package for the user to read.
+    void reviewReady();
 
  private:
     void setError(const QString& error);
     /// Applies `change` to the record on disk.
-    void change(const std::function<void(QList<gitprojects::Project>&)>& change);
+    bool change(const std::function<void(gitprojects::Record&)>& change);
+    void onDownloaded(const QString& path, const QByteArray& sha256, const QString& error);
+    void setSubject(const QString& subject);
 
     ReleaseChecker m_checker;
+    const PackageList* m_packages;
     QList<GitProject> m_projects;
+    QList<GitPackage> m_installed;
+    AssetDownload m_download;
+    /// Finishes with the review, or with why there is none in `problem` and no name.
+    QFutureWatcher<PackageReview> m_reading;
+    QString m_subject;
+    PackageReview m_review;
+    gitprojects::Package m_pending;  ///< what is recorded once the package of the review is installed
+    QString m_path;                  ///< the downloaded file, while there is one
+    QByteArray m_sha256;
+    bool m_verified = false;  ///< the download was compared with a checksum
     QString m_error;
 };

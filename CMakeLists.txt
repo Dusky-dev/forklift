@@ -153,6 +153,7 @@ qt_add_executable(${PROJECT_NAME}
     src/flatpakclient.hpp src/flatpakclient.cpp
     src/appimageclient.hpp src/appimageclient.cpp
     src/gitclient.hpp src/gitclient.cpp
+    src/assetdownload.hpp src/assetdownload.cpp
     src/releasechecker.hpp src/releasechecker.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
@@ -208,6 +209,8 @@ set(PI_QML_FILES
     qml/FuseNotice.qml
     qml/ProjectDialog.qml
     qml/GitPage.qml
+    qml/GitPackagePage.qml
+    qml/FindingList.qml
     qml/Toggle.qml
     qml/InfoItem.qml
     qml/WebLink.qml

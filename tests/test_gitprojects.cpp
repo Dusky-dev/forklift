@@ -4,19 +4,23 @@
 #include <QTest>
 
 using namespace Qt::StringLiterals;
+using gitprojects::Package;
 using gitprojects::Project;
+using gitprojects::Record;
 
 class TestGitProjects : public QObject {
     Q_OBJECT
 
  private slots:
     void roundTrip() {
-        const QList<Project> projects{
-            {.source = u"github:owner/repo"_s, .preReleases = true, .seen = u"v1.0-\"é\""_s},
-            {.source = u"gitlab:group/sub/repo"_s, .preReleases = false, .seen = {}},
+        const Record record{
+            .projects = {{.source = u"github:owner/repo"_s, .preReleases = true, .seen = u"v1.0-\"é\""_s},
+                {.source = u"gitlab:group/sub/repo"_s, .preReleases = false, .seen = {}}},
+            .packages = {{.name = u"app"_s, .version = u"1:2.0-1"_s, .source = u"github:owner/repo"_s, .preReleases = true, .release = u"v2.0"_s,
+                .asset = 9007199254740993, .variant = u"app-#-#-x86_64.pkg.tar.zst"_s}},
         };
-        QCOMPARE(gitprojects::parse(gitprojects::serialize(projects)), projects);
-        QCOMPARE(gitprojects::parse(gitprojects::serialize({})), QList<Project>());
+        QCOMPARE(gitprojects::parse(gitprojects::serialize(record)), record);
+        QCOMPARE(gitprojects::parse(gitprojects::serialize({})), Record());
     }
 
     void damagedRecord() {
@@ -26,13 +30,33 @@ class TestGitProjects : public QObject {
         QVERIFY(!gitprojects::parse("{\"projects\": 3}").has_value());
     }
 
+    void recordWithoutPackages() {
+        const auto record = gitprojects::parse("{\"projects\": [{\"source\": \"github:o/r\"}]}");
+        QVERIFY(record.has_value());
+        QCOMPARE(record->projects.size(), 1);
+        QVERIFY(record->packages.isEmpty());
+        QVERIFY(!gitprojects::parse("{\"projects\": [], \"packages\": {}}").has_value());
+    }
+
+    void unusablePackages() {
+        const auto record = gitprojects::parse("{\"projects\": [], \"packages\": ["
+                                               "{\"name\": \"a\", \"version\": \"1-1\", \"source\": \"github:o/r\"},"
+                                               "{\"name\": \"a\", \"version\": \"2-1\", \"source\": \"github:o/r\"},"
+                                               "{\"name\": \"b\", \"source\": \"github:o/r\"}, {\"version\": \"1-1\", \"source\": \"github:o/r\"},"
+                                               "{\"name\": \"c\", \"version\": \"1-1\", \"source\": \"file:///etc\"}, 3]}");
+        QVERIFY(record.has_value());
+        QCOMPARE(record->packages.size(), 1);
+        QCOMPARE(record->packages.constFirst().version, u"1-1"_s);
+    }
+
     void unusableEntries() {
-        const auto projects = gitprojects::parse(
+        const auto record = gitprojects::parse(
             "{\"projects\": ["
             "{\"source\": \"github:o/r\", \"seen\": \"v1\"},"
             "{\"source\": \"github:O/R\", \"seen\": \"v2\"},"
             "{\"source\": \"github:../r\"}, {\"source\": \"https://example.org/o/r\"}, {\"seen\": \"v1\"}, 7]}");
-        QCOMPARE(projects, (QList<Project>{{.source = u"github:o/r"_s, .preReleases = false, .seen = u"v1"_s}}));
+        QVERIFY(record.has_value());
+        QCOMPARE(record->projects, (QList<Project>{{.source = u"github:o/r"_s, .preReleases = false, .seen = u"v1"_s}}));
     }
 
     void news_data() {

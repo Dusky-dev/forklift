@@ -97,6 +97,19 @@ TEST_CASE("a package that takes the place of a repository package says so") {
     CHECK(claims("pkgname = app\nconflict = bash\n").empty());
 }
 
+TEST_CASE("the script of an installed package") {
+    pi::tests::AlpmDb db;
+    db.local({.name = "app", .version = "1-1"});
+    db.local({.name = "plain", .version = "1-1"});
+    REQUIRE(pi::file_utils::write_file((db.root.path() / "local/app-1-1/install").native(), "post_remove() { :; }\n"));
+    const auto handle = Handle::open(db.config);
+    REQUIRE(handle);
+    CHECK_FALSE(handle->installed("missing"));
+    CHECK(handle->installed("plain")->install_script.empty());
+    CHECK(handle->installed("app")->version == "1-1");
+    CHECK(handle->installed("app")->install_script == "post_remove() { :; }\n");
+}
+
 TEST_CASE("files that are no usable package") {
     pi::tests::AlpmDb db;
     const auto handle = Handle::open(db.config);

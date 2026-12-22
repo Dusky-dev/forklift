@@ -47,6 +47,13 @@ bool validRepo(const QString& repo) {
     return pattern.match(repo).hasMatch() && repo != "."_L1 && repo != ".."_L1;
 }
 
+/// The file of a built Arch package; not one with nothing but the debug symbols of another.
+bool isPackage(const QString& fileName) {
+    static const QRegularExpression pattern(u"^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*-(?:any|x86_64(?:_v[2-4])?)\\.pkg\\.tar(?:\\.(?:zst|xz|gz|bz2|lz4))?$"_s);
+    static const QRegularExpression debug(u"-debug-[^-]+-[^-]+-[^-]+$"_s);
+    return pattern.match(fileName).hasMatch() && !debug.match(fileName).hasMatch();
+}
+
 /// Built for a processor this system does not have.
 bool foreign(const QString& fileName) {
     static const QRegularExpression other(
@@ -208,7 +215,7 @@ std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
         });
         object           = found == list.end() ? QJsonObject() : found->toObject();
     }
-    Release release{.tag = object.value("tag_name"_L1).toString().simplified().left(64), .assets = {}};
+    Release release{.tag = object.value("tag_name"_L1).toString().simplified().left(64), .assets = {}, .packages = {}};
     const bool gitlab = forge == Forge::GitLab;
     const auto listed = gitlab ? object.value("assets"_L1)["links"_L1] : object.value("assets"_L1);
     if (release.tag.isEmpty() || !listed.isArray()) {
@@ -225,10 +232,11 @@ std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
             .sha256 = {},
         };
         // on GitLab the name is whatever the project typed; the address has the one of the file
-        if (gitlab && !asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive)) {
+        if (gitlab && !asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive) && !isPackage(asset.name)) {
             asset.name = asset.url.fileName();
         }
-        const bool named = asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive) && asset.name == safeName(asset.name);
+        const bool package = isPackage(asset.name);
+        const bool named   = (package || asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive)) && asset.name == safeName(asset.name);
         const bool sized = gitlab ? asset.size == 0 : asset.size > 0;  // GitLab lists none
         if (asset.id <= 0 || !named || !located(forge, asset.url) || !sized || asset.size > MAX_DOWNLOAD_BYTES || foreign(asset.name)) {
             continue;
@@ -243,7 +251,7 @@ std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
             }
             asset.sha256 = QByteArray::fromHex(match.captured(1).toLatin1());
         }
-        release.assets << asset;
+        (package ? release.packages : release.assets) << asset;
     }
     return release;
 }
@@ -286,17 +294,19 @@ qsizetype choose(const QList<Asset>& assets, const QString& variant, bool guesse
     return (variant.isEmpty() || guessed) && assets.size() == 1 ? 0 : -1;
 }
 
-const Asset* newerAsset(const Release& release, const Tracking& tracked) {
-    if (!tracked.skip.isEmpty() && tracked.skip == release.tag) {
+namespace {
+
+const Asset* newer(const QList<Asset>& files, const QString& tag, const Tracking& tracked) {
+    if (!tracked.skip.isEmpty() && tracked.skip == tag) {
         return nullptr;
     }
     QList<qsizetype> candidates;
     QList<Asset> assets;
     const auto pattern = QRegularExpression::fromWildcard(tracked.filter, Qt::CaseInsensitive, QRegularExpression::NonPathWildcardConversion);
-    for (qsizetype i = 0; i < release.assets.size(); ++i) {
-        if (tracked.filter.isEmpty() || pattern.match(release.assets.at(i).name).hasMatch()) {
+    for (qsizetype i = 0; i < files.size(); ++i) {
+        if (tracked.filter.isEmpty() || pattern.match(files.at(i).name).hasMatch()) {
             candidates << i;
-            assets << release.assets.at(i);
+            assets << files.at(i);
         }
     }
     // A file this app never downloaded has the kind another program's records suggest. The
@@ -305,19 +315,29 @@ const Asset* newerAsset(const Release& release, const Tracking& tracked) {
     if (file < 0) {
         return nullptr;
     }
-    const auto& asset = release.assets.at(candidates.at(file));
+    const auto& asset = files.at(candidates.at(file));
     // Versions say which is newer: a file uploaded again, or an older release that became
     // the latest, is no update. A release without one ("nightly") goes by the upload, and
     // by its name when another program downloaded the file and the upload is not known.
-    if (const auto order = compareReleases(tracked.release, release.tag)) {
+    if (const auto order = compareReleases(tracked.release, tag)) {
         return std::is_lt(*order) ? &asset : nullptr;
     }
     // "2.1-beta1" is not followed by "2.0", which is what is left without pre-releases
-    if (olderRelease(release.tag, tracked.release)) {
+    if (olderRelease(tag, tracked.release)) {
         return nullptr;
     }
-    const bool newer = asset.id != tracked.asset && (tracked.asset != 0 || !sameRelease(tracked.release, release.tag));
+    const bool newer = asset.id != tracked.asset && (tracked.asset != 0 || !sameRelease(tracked.release, tag));
     return newer ? &asset : nullptr;
+}
+
+}  // namespace
+
+const Asset* newerAsset(const Release& release, const Tracking& tracked) {
+    return newer(release.assets, release.tag, tracked);
+}
+
+const Asset* newerPackage(const Release& release, const Tracking& tracked) {
+    return newer(release.packages, release.tag, tracked);
 }
 
 }  // namespace appimage

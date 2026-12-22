@@ -784,7 +784,7 @@ void AurClient::rescan() {
 void AurClient::checkUpdates() {
     // held back packages are listed as well, only not counted as updates
     const auto names = m_packages->packages()
-        | std::views::filter([](const Package& package) { return package.foreign() && package.installed(); })
+        | std::views::filter([this](const Package& package) { return package.foreign() && package.installed() && !m_elsewhere.contains(package.name); })
         | std::views::transform(&Package::name) | std::ranges::to<QStringList>();
 
     const int generation = ++m_updatesGeneration;

@@ -59,7 +59,7 @@ QUrl releaseUrl(const Source& source, bool preReleases = false);
 /// The page of the project that lists its releases, for people.
 QUrl releasesPage(const Source& source);
 
-/// One AppImage file of a release.
+/// One file of a release.
 struct Asset {
     qint64 id = 0;  ///< the forge's number for this very upload
     QString name;
@@ -70,11 +70,13 @@ struct Asset {
 
 struct Release {
     QString tag;
-    QList<Asset> assets;  ///< the AppImage files for this kind of computer only
+    QList<Asset> assets;    ///< the AppImage files for this kind of computer only
+    QList<Asset> packages;  ///< the built Arch packages for it
 };
 
-/// Reads the answer for one release, or the newest one of a list, drafts and announced ones aside. Files that are no AppImage, are built for another
-/// processor or have a name or address that is not usable are left out, so `assets` may
+/// Reads the answer for one release, or the newest one of a list, drafts and announced ones
+/// aside. Files that are neither an AppImage nor an Arch package, are built for another
+/// processor or have a name or address that is not usable are left out, so both lists may
 /// be empty. Nothing when the answer does not describe a release.
 std::optional<Release> parseRelease(const QByteArray& answer, Forge forge = Forge::GitHub);
 
@@ -101,5 +103,7 @@ qsizetype choose(const QList<Asset>& assets, const QString& variant, bool guesse
 /// The file of `release` that takes the place of what `tracked` names; null when that one
 /// is installed or newer, the user skipped the release, or it is not clear which file it is.
 const Asset* newerAsset(const Release& release, const Tracking& tracked);
+/// The same for the packages of the release.
+const Asset* newerPackage(const Release& release, const Tracking& tracked);
 
 }  // namespace appimage

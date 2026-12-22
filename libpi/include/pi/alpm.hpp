@@ -9,6 +9,7 @@
 
 #include <functional>   // for function_ref, identity
 #include <memory>       // for unique_ptr
+#include <optional>     // for optional
 #include <span>         // for span
 #include <string>       // for string
 #include <string_view>  // for string_view
@@ -209,6 +210,9 @@ class Handle final {
 
     /// Reads the package file at `path`. Its signature is not looked at.
     [[nodiscard]] auto inspect(const std::string& path) const -> Result<PackageFile>;
+
+    /// The version and the install script of an installed package; the rest is not filled in.
+    [[nodiscard]] auto installed(const std::string& name) const -> std::optional<PackageFile>;
 
     /// What installing the package file at `path` does, with the dependencies the repositories
     /// have. One that would remove a package is an error with its name in `blocked`.

@@ -2,12 +2,14 @@
 #include "alpm_package.hpp"
 #include "alpm_files.hpp"
 #include "pi/alpm.hpp"
+#include "pi/file_utils.hpp"
 #include "pi/names.hpp"
 
 #include <cstdlib>
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <optional>
 #include <set>
 #include <span>
@@ -15,6 +17,9 @@
 #include <sys/stat.h>
 
 namespace {
+
+/// Longer ones are not read by a person either.
+constexpr std::size_t kMaxScript = 1024 * 1024;
 
 using Kind = pi::alpm::PackageFile::Exposure::Kind;
 
@@ -135,6 +140,22 @@ auto Handle::inspect(const std::string& path) const -> Result<PackageFile> {
         detail::for_each_item<const alpm_depend_t>(list, [&](const alpm_depend_t* dep) { claim(dep->name); });
     }
     result.claims.assign(claims.begin(), claims.end());
+    return result;
+}
+
+auto Handle::installed(const std::string& name) const -> std::optional<PackageFile> {
+    auto* handle = m_raw.get();
+    auto* pkg    = alpm_db_get_pkg(alpm_get_localdb(handle), name.c_str());
+    if (pkg == nullptr) {
+        return std::nullopt;
+    }
+    PackageFile result;
+    result.name    = name;
+    result.version = utils::view_or_empty(alpm_pkg_get_version(pkg));
+    if (alpm_pkg_has_scriptlet(pkg) != 0) {
+        const auto path = std::format("{}local/{}-{}/install", alpm_option_get_dbpath(handle), result.name, result.version);
+        result.install_script = file_utils::read_whole_file(path, kMaxScript, file_utils::Links::Refuse).value_or(std::string{});
+    }
     return result;
 }
 

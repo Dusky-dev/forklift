@@ -799,13 +799,6 @@ AppImageResult migrate(const Cancel& cancel, const QStringList& shown) {
     return {failed.join(u'\n'), {}, report.join(u' ')};
 }
 
-QNetworkRequest request(const QUrl& url) {
-    QNetworkRequest req(url);
-    req.setHeader(QNetworkRequest::UserAgentHeader, u"cachyos-pi/" PI_VERSION ""_s);
-    req.setTransferTimeout(20000);
-    return req;
-}
-
 /// What to ask about the newer releases of an app; nothing for one that is from no project.
 std::optional<ReleaseChecker::Question> question(const appimage::Tracking& tracked) {
     const auto source = appimage::sourceFromValue(tracked.source);
@@ -814,17 +807,9 @@ std::optional<ReleaseChecker::Question> question(const appimage::Tracking& track
 
 }  // namespace
 
-struct AppImageClient::Download {
-    appimage::Asset asset;
-    QString forge;    ///< where it is from, for display
-    Fetched fetched;  ///< what install() is told about it
-    QNetworkReply* reply = nullptr;
-    QFile file;
-    QCryptographicHash hash{QCryptographicHash::Sha256};
-    qint64 received = 0;
-    qint64 total    = 0;      ///< how much there will be: as listed, else as announced; 0 when neither says
-    bool broken     = false;  ///< more than that arrived, or it could not be written
-    bool cancelled  = false;
+/// What install() is told about the file that is being downloaded.
+struct AppImageClient::Pending {
+    Fetched fetched;
 };
 
 AppImageClient::AppImageClient(QObject* parent)
@@ -836,6 +821,9 @@ AppImageClient::AppImageClient(QObject* parent)
         }
         refresh();
     });
+    connect(&m_download, &AssetDownload::progressChanged, this, &AppImageClient::progressChanged);
+    connect(&m_download, &AssetDownload::finished, this,
+        [this](const QString& path, const QByteArray&, const QString& error) { onDownloaded(path, error); });
 
     connect(&m_watcher, &QFutureWatcher<AppImageResult>::finished, this, [this] {
         const auto result = m_watcher.result();
@@ -847,11 +835,6 @@ AppImageClient::AppImageClient(QObject* parent)
 }
 
 AppImageClient::~AppImageClient() {
-    if (m_download) {
-        m_download->reply->disconnect(this);
-        m_download->reply->abort();
-        m_download->file.remove();
-    }
     m_watcher.disconnect(this);
     m_cancel->store(true);  // stops a copy or an extraction that is running
     m_watcher.waitForFinished();
@@ -970,11 +953,18 @@ void AppImageClient::lookUp(const QString& link, bool preReleases) {
             m_offer.error = release.error();
         } else {
             m_offer.release = release->tag;
-            m_offeredAssets = release->assets;
-            for (const auto& asset : std::as_const(m_offeredAssets)) {
-                m_offer.files << AppImageChoice{.name = asset.name,
+            m_offeredAssets   = release->assets;
+            m_offeredPackages = release->packages;
+            const auto choice = [](const appimage::Asset& asset) {
+                return AppImageChoice{.name = asset.name,
                     .size       = asset.size > 0 ? QLocale().formattedDataSize(asset.size, 1, QLocale::DataSizeIecFormat) : QString(),
                     .verifiable = !asset.sha256.isEmpty()};
+            };
+            for (const auto& asset : release->assets) {
+                m_offer.files << choice(asset);
+            }
+            for (const auto& asset : release->packages) {
+                m_offer.packages << choice(asset);
             }
             // the file the link named, as far as the newest release still has one of that kind
             m_offer.preferred = static_cast<int>(std::max<qsizetype>(0, appimage::choose(m_offeredAssets, appimage::variant(m_offeredSource.file))));
@@ -995,6 +985,7 @@ void AppImageClient::clearOffer() {
     }
     m_offer = {};
     m_offeredAssets.clear();
+    m_offeredPackages.clear();
     emit offerChanged();
 }
 
@@ -1070,85 +1061,31 @@ void AppImageClient::download(const appimage::Source& source, const appimage::As
             QFile::remove(stale.filePath());
         }
     }
-    auto download     = std::make_unique<Download>();
-    download->asset   = asset;
-    download->total   = asset.size;
-    download->fetched = {.name = asset.name,
-        .tracking = {.source = appimage::sourceValue(source), .asset = asset.id, .variant = appimage::variant(asset.name),
-            .release = tag, .preReleases = options.preReleases, .filter = options.filter},
-        .replaces = replaces};
-    download->forge = appimage::forgeName(source.forge);
     // next to where it will end up: install() takes it over as its working copy
-    download->file.setFileName(privatePath("part"_L1));
-    if (!QDir().mkpath(installDirectory()) || !download->file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+    if (!QDir().mkpath(installDirectory()) || !m_download.start(asset, source.forge, privatePath("part"_L1))) {
         setMessage(tr("Could not write to %1.").arg(installDirectory()), {});
         return;
     }
-    download->file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
-    auto req = request(asset.url);
-    req.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    download->reply = m_network.get(req);
-    m_download      = std::move(download);
-    m_progress      = 0;
-    emit progressChanged();
-    connect(m_download->reply, &QNetworkReply::readyRead, this, [this] {
-        auto& current    = *m_download;
-        const auto chunk = current.reply->readAll();
-        current.received += chunk.size();
-        if (current.total == 0) {
-            current.total = current.reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
-        }
-        const auto limit = current.asset.size > 0 ? current.asset.size : appimage::MAX_DOWNLOAD_BYTES;
-        if (current.received > limit || current.file.write(chunk) != chunk.size()) {
-            current.broken = true;
-            current.reply->abort();  // ends in onDownloaded(), `current` is gone after it
-            return;
-        }
-        if (!current.asset.sha256.isEmpty()) {
-            current.hash.addData(chunk);
-        }
-        if (const auto percent = current.total > 0 ? static_cast<int>(std::min<qint64>(100, current.received * 100 / current.total)) : -1;
-            percent != m_progress) {
-            m_progress = percent;
-            emit progressChanged();
-        }
-    });
-    connect(m_download->reply, &QNetworkReply::finished, this, &AppImageClient::onDownloaded);
+    m_pending = std::make_unique<Pending>(Fetched{.name = asset.name,
+        .tracking = {.source = appimage::sourceValue(source), .asset = asset.id, .variant = appimage::variant(asset.name),
+            .release = tag, .preReleases = options.preReleases, .filter = options.filter},
+        .replaces = replaces});
     setBusy(true, asset.name);
 }
 
 void AppImageClient::cancelDownload() {
-    if (m_download) {
-        m_download->cancelled = true;
-        m_download->reply->abort();
-    }
+    m_download.cancel();
 }
 
-void AppImageClient::onDownloaded() {
-    const auto download = std::move(m_download);
-    download->reply->deleteLater();
-    const auto path     = download->file.fileName();
-    const bool complete = download->reply->error() == QNetworkReply::NoError && !download->broken && download->file.flush();
-    download->file.close();
-    QString error;
-    if (download->cancelled) {
-        // the user knows
-    } else if (!complete) {
-        error = tr("%1 could not be downloaded. Check the connection and the free space in %2.").arg(download->asset.name, installDirectory());
-    } else if ((download->total > 0 && download->received != download->total)
-        || (!download->asset.sha256.isEmpty() && download->hash.result() != download->asset.sha256)) {
-        error = tr("The file that arrived is not the one %1 lists as %2, so it was not added.")
-                    .arg(download->forge, download->asset.name);
-    }
-    if (download->cancelled || !error.isEmpty()) {
-        QFile::remove(path);
+void AppImageClient::onDownloaded(const QString& path, const QString& error) {
+    const auto pending = std::move(m_pending);
+    if (path.isEmpty()) {
         setBusy(false);
         setMessage(error, {});
         return;
     }
     emit busyChanged();  // not downloading any more
-    m_watcher.setFuture(QtConcurrent::run(install, path, m_cancel, download->fetched));
+    m_watcher.setFuture(QtConcurrent::run(install, path, m_cancel, pending->fetched));
 }
 
 void AppImageClient::checkUpdates(bool now) {

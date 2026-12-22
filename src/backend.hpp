@@ -107,6 +107,10 @@ class Backend : public QObject {
     GitClient* git() { return &m_git; }
     bool gitEnabled() const { return m_gitEnabled; }
     void setGitEnabled(bool enabled);
+    /// Downloads package number `file` of what a link led to, for a review.
+    Q_INVOKABLE void fetchOffered(int file);
+    /// Installs the package that was reviewed, after one more confirmation.
+    Q_INVOKABLE void installReviewed();
     int gitUpdateCount() const { return m_gitEnabled ? m_git.newsCount() + m_appImages.updateCount() : 0; }
     bool hasStartupFile() const { return !m_startupFile.isEmpty(); }
     void setStartupFile(const QUrl& file) { m_startupFile = file; }
@@ -200,7 +204,7 @@ class Backend : public QObject {
     AurClient m_aur;
     FlatpakClient m_flatpak;
     AppImageClient m_appImages;
-    GitClient m_git;
+    GitClient m_git{&m_list};
     Transaction m_transaction;
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;

@@ -7,6 +7,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QSet>
 #include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -163,6 +164,8 @@ class AurClient : public QObject {
     QList<pkgscan::ScriptFile> files() const { return m_files; }
     QList<pkgscan::Finding> findings() const { return m_findings; }
     int fileCount() const { return static_cast<int>(m_files.size()); }
+    /// Installed packages that are not from the AUR although no repository has them.
+    void setElsewhere(const QSet<QString>& names) { m_elsewhere = names; }
     int findingCount() const { return static_cast<int>(m_findings.size()); }
     bool dangerous() const {
         return std::ranges::any_of(m_findings, [](const pkgscan::Finding& f) { return f.severity == pkgscan::Severity::Danger; });
@@ -277,6 +280,7 @@ class AurClient : public QObject {
     [[nodiscard]] static bool intact(const Checkout& checkout, bool verifyContents = true);
 
     const PackageList* m_packages;
+    QSet<QString> m_elsewhere;  ///< installed packages that are known not to be from the AUR
     QNetworkAccessManager m_network;
     QList<AurPackage> m_results;
     AurPackage m_details;

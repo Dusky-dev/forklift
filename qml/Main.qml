@@ -470,6 +470,21 @@ ApplicationWindow {
         id: gitPage
         GitPage {
             onOpenSettings: root.showSources()
+            onOpenPackage: name => root.openPackage(name)
+        }
+    }
+    Component {
+        id: gitPackagePage
+        GitPackagePage {
+            onBack: root.back()
+        }
+    }
+
+    Connections {
+        target: Backend.git
+
+        function onReviewReady(): void {
+            root.openPage(gitPackagePage, {});
         }
     }
     Component {
