@@ -113,6 +113,20 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">rate-mirrors</annotate>
   </action>
 
+  <!-- asked for every time: the packages come from outside the repositories -->
+  <action id="org.cachyos.cachyos-pi.install-file">
+    <description>Install a package file</description>
+    <message>Authentication is required to install a package file that is not from the repositories</message>
+    <icon_name>cachyos-pi</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install-file</annotate>
+  </action>
+
   <!-- what paru calls to install the packages it built -->
   <action id="org.cachyos.cachyos-pi.install-built">
     <description>Install packages that were built on this computer</description>
