@@ -4,6 +4,7 @@
 #include "appimagedesktop.hpp"
 #include "appimagesource.hpp"
 #include "catalog.hpp"
+#include "releasechecker.hpp"
 
 #include <QDateTime>
 #include <QFutureWatcher>
@@ -102,13 +103,15 @@ struct AppImageOffer {
     QML_VALUE_TYPE(appImageOffer)
     Q_PROPERTY(QString source MEMBER source FINAL)
     Q_PROPERTY(QString release MEMBER release FINAL)
+    Q_PROPERTY(bool preReleases MEMBER preReleases FINAL)
     Q_PROPERTY(QList<AppImageChoice> files MEMBER files FINAL)
     Q_PROPERTY(int preferred MEMBER preferred FINAL)
     Q_PROPERTY(QString error MEMBER error FINAL)
 
  public:
     QString source;   ///< "github.com/owner/repo"; empty when nothing was looked up
-    QString release;  ///< name of the newest release
+    QString release;  ///< name of the newest release; empty when there is none
+    bool preReleases = false;  ///< pre-releases counted when it was looked up
     QList<AppImageChoice> files;
     int preferred = 0;  ///< the file the link named, else the first
     QString error;      ///< why there is nothing to add; `files` is empty then
@@ -195,7 +198,7 @@ class AppImageClient : public QObject {
     int progress() const { return m_progress; }
     bool lookingUp() const { return m_lookup != nullptr; }
     AppImageOffer offer() const { return m_offer; }
-    bool checking() const { return m_checks > 0; }
+    bool checking() const { return m_checker.checking(); }
     bool tracking() const;
     int updateCount() const;
 
@@ -272,17 +275,13 @@ class AppImageClient : public QObject {
     QList<QDateTime> m_importStamp;
     bool m_importPrompted = false;
     QString m_subject;
-    QString m_checkError;  ///< why the last look for newer releases failed
-    QNetworkAccessManager m_network;
+    ReleaseChecker m_checker;
+    QNetworkAccessManager m_network;  ///< for the files; m_checker has its own for the questions
     QNetworkReply* m_lookup = nullptr;
     AppImageOffer m_offer;
     appimage::Source m_offeredSource;
-    bool m_offeredPreReleases = false;
     QList<appimage::Asset> m_offeredAssets;
     std::unique_ptr<Download> m_download;
-    /// The newest release of each project that was asked about, by releaseKey().
-    QHash<QString, appimage::Release> m_releases;
-    int m_checks         = 0;  ///< questions about newer releases that are on their way
     int m_progress       = 0;
     bool m_busy          = false;
     bool m_fuseAvailable = false;

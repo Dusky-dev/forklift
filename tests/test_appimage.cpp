@@ -29,6 +29,11 @@ class TestAppImage : public QObject {
     Q_OBJECT
 
  private slots:
+    void releasesPage() {
+        QCOMPARE(appimage::releasesPage(*appimage::parseSource(u"o/r"_s)).toString(), u"https://github.com/o/r/releases"_s);
+        QCOMPARE(appimage::releasesPage(*appimage::parseSource(u"gitlab.com/g/s/r"_s)).toString(), u"https://gitlab.com/g/s/r/-/releases"_s);
+    }
+
     void quoting() {
         QCOMPARE(appimage::quoteExec(u"/home/u/Applications/Editor-1.2.AppImage"_s),
             u"/home/u/Applications/Editor-1.2.AppImage"_s);

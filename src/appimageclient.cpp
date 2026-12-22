@@ -14,7 +14,6 @@
 #include <QLocale>
 #include <QProcess>
 #include <QLockFile>
-#include <QNetworkDiskCache>
 #include <QNetworkReply>
 #include <QRandomGenerator>
 #include <QSaveFile>
@@ -25,7 +24,6 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <array>
-#include <expected>
 
 using namespace Qt::StringLiterals;
 
@@ -33,9 +31,6 @@ namespace {
 
 constexpr qint64 MAX_ICON_BYTES    = 8 * 1024 * 1024;
 constexpr qint64 MAX_EXTRACT_BYTES = 1024LL * 1024 * 1024;  ///< what reading the metadata may unpack
-constexpr qint64 MAX_RELEASE_BYTES = 8 * 1024 * 1024;       ///< the description of a release
-constexpr qint64 CHECK_INTERVAL    = 6 * 60 * 60;           ///< seconds between two looks for newer releases
-constexpr auto LAST_CHECK_KEY      = "appimage/lastUpdateCheck"_L1;
 constexpr qint64 MAX_IMPORT_BYTES  = 4 * 1024 * 1024;  ///< the lists and configuration of other programs
 
 using Cancel = std::shared_ptr<std::atomic_bool>;
@@ -811,49 +806,10 @@ QNetworkRequest request(const QUrl& url) {
     return req;
 }
 
-/// Asks about the newest release of `source`, pre-releases included if wanted. `load` says whether an answer that
-/// was kept from an earlier question will do.
-QNetworkReply* askRelease(QNetworkAccessManager& network, const appimage::Source& source, bool preReleases, QNetworkRequest::CacheLoadControl load) {
-    auto req = request(appimage::releaseUrl(source, preReleases));
-    if (source.forge == appimage::Forge::GitHub) {
-        req.setRawHeader("Accept", "application/vnd.github+json");
-        req.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
-    }
-    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, load);
-    auto* reply = network.get(req);
-    QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply] {
-        if (reply->bytesAvailable() > MAX_RELEASE_BYTES) {
-            reply->abort();
-        }
-    });
-    return reply;
-}
-
-/// The release a finished question came to, or why there is none.
-std::expected<appimage::Release, QString> readRelease(QNetworkReply* reply, const appimage::Source& source) {
-    const auto forge = appimage::forgeName(source.forge);
-    if (reply->error() != QNetworkReply::NoError) {
-        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (status == 404) {
-            return std::unexpected(AppImageClient::tr("There is no public project %1 on %2, or it has not published a release.").arg(source.slug(), forge));
-        }
-        if (status == 403 || status == 429) {
-            return std::unexpected(AppImageClient::tr("%1 answers only a limited number of questions in a given time, and that limit is reached. Try again later.").arg(forge));
-        }
-        return std::unexpected(AppImageClient::tr("%1 could not be reached.").arg(forge));
-    }
-    // an answer from the cache arrives in one piece, past the check while it comes in
-    if (reply->bytesAvailable() <= MAX_RELEASE_BYTES) {
-        if (auto release = appimage::parseRelease(reply->readAll(), source.forge)) {
-            return *std::move(release);
-        }
-    }
-    return std::unexpected(AppImageClient::tr("%1 gave no usable answer about the releases of %2.").arg(forge, source.slug()));
-}
-
-/// What a release is kept under: the newest one is another one when pre-releases count.
-QString releaseKey(const QString& source, bool preReleases) {
-    return preReleases ? source + "#pre"_L1 : source;
+/// What to ask about the newer releases of an app; nothing for one that is from no project.
+std::optional<ReleaseChecker::Question> question(const appimage::Tracking& tracked) {
+    const auto source = appimage::sourceFromValue(tracked.source);
+    return source ? std::optional{ReleaseChecker::Question{.source = *source, .preReleases = tracked.preReleases}} : std::nullopt;
 }
 
 }  // namespace
@@ -871,12 +827,15 @@ struct AppImageClient::Download {
     bool cancelled  = false;
 };
 
-AppImageClient::AppImageClient(QObject* parent) : QObject(parent), m_cancel(std::make_shared<std::atomic_bool>(false)) {
-    // the answers about releases are kept: asking again for one that did not change is cheap
-    auto* cache = new QNetworkDiskCache(&m_network);
-    cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/github"_s);
-    cache->setMaximumCacheSize(32 * 1024 * 1024);
-    m_network.setCache(cache);
+AppImageClient::AppImageClient(QObject* parent)
+  : QObject(parent), m_cancel(std::make_shared<std::atomic_bool>(false)), m_checker(u"github"_s, u"appimage/lastUpdateCheck"_s) {
+    connect(&m_checker, &ReleaseChecker::checkingChanged, this, &AppImageClient::checkingChanged);
+    connect(&m_checker, &ReleaseChecker::finished, this, [this](bool now, const QString& error) {
+        if (now && !m_busy) {
+            setMessage(error, {});
+        }
+        refresh();
+    });
 
     connect(&m_watcher, &QFutureWatcher<AppImageResult>::finished, this, [this] {
         const auto result = m_watcher.result();
@@ -999,18 +958,17 @@ void AppImageClient::lookUp(const QString& link, bool preReleases) {
         emit offerChanged();
         return;
     }
-    m_offeredSource      = *source;
-    m_offeredPreReleases = preReleases && appimage::hasPreReleases(source->forge);
-    m_lookup             = askRelease(m_network, *source, m_offeredPreReleases, QNetworkRequest::PreferNetwork);
+    m_offeredSource     = *source;
+    m_offer.preReleases = preReleases && appimage::hasPreReleases(source->forge);
+    m_lookup            = m_checker.ask({.source = *source, .preReleases = m_offer.preReleases});
     connect(m_lookup, &QNetworkReply::finished, this, [this] {
         auto* reply = std::exchange(m_lookup, nullptr);
         reply->deleteLater();
         m_offer.source     = m_offeredSource.page();
-        const auto release = readRelease(reply, m_offeredSource);
+        const auto release = m_checker.read(reply, {.source = m_offeredSource, .preReleases = m_offer.preReleases});
         if (!release) {
             m_offer.error = release.error();
         } else {
-            m_releases.insert(releaseKey(appimage::sourceValue(m_offeredSource), m_offeredPreReleases), *release);
             m_offer.release = release->tag;
             m_offeredAssets = release->assets;
             for (const auto& asset : std::as_const(m_offeredAssets)) {
@@ -1042,21 +1000,21 @@ void AppImageClient::clearOffer() {
 
 void AppImageClient::addOffered(int file) {
     if (file >= 0 && file < m_offeredAssets.size()) {
-        download(m_offeredSource, m_offeredAssets.at(file), m_offer.release, {.preReleases = m_offeredPreReleases});
+        download(m_offeredSource, m_offeredAssets.at(file), m_offer.release, {.preReleases = m_offer.preReleases});
     }
 }
 
 void AppImageClient::update(const QString& id) {
     const auto desktopName = id + u".desktop"_s;
     const auto tracked     = appimage::tracking(appimage::mainGroup(readText(menuDirectory() + u'/' + desktopName, appimage::MAX_ENTRY_BYTES)));
-    const auto source      = appimage::sourceFromValue(tracked.source);
-    const auto release     = m_releases.value(releaseKey(tracked.source, tracked.preReleases));
-    const auto* asset      = appimage::newerAsset(release, tracked);
-    if (!source || asset == nullptr) {
+    const auto wanted      = question(tracked);
+    const auto* release    = wanted ? m_checker.release(*wanted) : nullptr;
+    const auto* asset      = release != nullptr ? appimage::newerAsset(*release, tracked) : nullptr;
+    if (asset == nullptr) {
         refresh();  // what the list showed is out of date
         return;
     }
-    download(*source, *asset, release.tag, tracked, desktopName);
+    download(wanted->source, *asset, release->tag, tracked, desktopName);
 }
 
 void AppImageClient::changeTracking(const QString& id, const std::function<void(appimage::Tracking&)>& change) {
@@ -1084,13 +1042,13 @@ void AppImageClient::changeTracking(const QString& id, const std::function<void(
 }
 
 void AppImageClient::setUpdateOptions(const QString& id, bool preReleases, const QString& filter) {
-    QString key;
+    std::optional<ReleaseChecker::Question> wanted;
     changeTracking(id, [&](appimage::Tracking& tracked) {
         tracked.preReleases = preReleases;
         tracked.filter      = filter.simplified().left(100);
-        key                 = releaseKey(tracked.source, preReleases);
+        wanted              = question(tracked);
     });
-    if (!key.isEmpty() && !m_releases.contains(key)) {
+    if (wanted && m_checker.release(*wanted) == nullptr) {
         checkUpdates();  // the newest release is another one now, and was never asked about
     }
 }
@@ -1194,59 +1152,14 @@ void AppImageClient::onDownloaded() {
 }
 
 void AppImageClient::checkUpdates(bool now) {
-    if (m_checks > 0) {
-        return;
-    }
-    struct Question {
-        appimage::Source source;
-        bool preReleases = false;
-    };
-    QHash<QString, Question> questions;  // by releaseKey()
+    QList<ReleaseChecker::Question> questions;
     const auto entries = managedEntries();
     for (const auto& keys : entries) {
-        const auto tracked = appimage::tracking(keys);
-        if (const auto source = appimage::sourceFromValue(tracked.source)) {
-            questions.insert(releaseKey(tracked.source, tracked.preReleases), {*source, tracked.preReleases});
+        if (const auto wanted = question(appimage::tracking(keys))) {
+            questions << *wanted;
         }
     }
-    if (questions.isEmpty()) {
-        return;
-    }
-    // Between two real looks the last answers are read back from disk.
-    const auto last  = QSettings().value(LAST_CHECK_KEY).toDateTime();
-    const auto age   = last.secsTo(QDateTime::currentDateTimeUtc());
-    const bool fresh = now || !last.isValid() || age < 0 || age > CHECK_INTERVAL;
-    if (!fresh && std::ranges::all_of(questions.keys(), [this](const QString& key) { return m_releases.contains(key); })) {
-        return;  // nothing the last answers do not tell already
-    }
-    m_checkError.clear();
-    for (const auto& [key, question] : questions.asKeyValueRange()) {
-        const auto source = question.source;
-        const auto load   = fresh ? QNetworkRequest::PreferNetwork : QNetworkRequest::AlwaysCache;
-        auto* reply       = askRelease(m_network, source, question.preReleases, load);
-        ++m_checks;
-        connect(reply, &QNetworkReply::finished, this, [this, reply, key, source, fresh, now] {
-            reply->deleteLater();
-            if (const auto release = readRelease(reply, source)) {
-                m_releases.insert(key, *release);
-            } else if (fresh) {
-                m_checkError = release.error();
-            }
-            if (--m_checks > 0) {
-                return;
-            }
-            if (fresh) {
-                // also after a failure: a project that is gone is not asked about on every start
-                QSettings().setValue(LAST_CHECK_KEY, QDateTime::currentDateTimeUtc());
-            }
-            if (now && !m_busy) {
-                setMessage(m_checkError, {});
-            }
-            refresh();
-            emit checkingChanged();
-        });
-    }
-    emit checkingChanged();
+    m_checker.check(questions, now);
 }
 
 void AppImageClient::remove(const QString& id, const QString& path) {
@@ -1300,12 +1213,9 @@ void AppImageClient::refresh() {
         const auto path = keys.value(appimage::PATH_KEY);
         const QFileInfo file(path);
         const auto tracked = appimage::tracking(keys);
-        const auto source  = appimage::sourceFromValue(tracked.source);
-        QString update;
-        if (const auto release = m_releases.constFind(releaseKey(tracked.source, tracked.preReleases));
-            source && release != m_releases.cend() && appimage::newerAsset(*release, tracked) != nullptr) {
-            update = release->tag;
-        }
+        const auto wanted  = question(tracked);
+        const auto* newest = wanted ? m_checker.release(*wanted) : nullptr;
+        const bool newer   = newest != nullptr && appimage::newerAsset(*newest, tracked) != nullptr;
         apps << AppImageItem{
             .id      = id,
             .name    = keys.value(u"Name"_s),
@@ -1318,9 +1228,9 @@ void AppImageClient::refresh() {
             .owned = ownedFile(path),
             // a command line tool: there is nothing to open without a terminal
             .terminal = keys.value(u"Terminal"_s) == "true"_L1,
-            .source   = source ? source->page() : QString(),
-            .update   = update,
-            .offersPreReleases = source && appimage::hasPreReleases(source->forge),
+            .source   = wanted ? wanted->source.page() : QString(),
+            .update   = newer ? newest->tag : QString(),
+            .offersPreReleases = wanted && appimage::hasPreReleases(wanted->source.forge),
             .preReleases       = tracked.preReleases,
             .filter            = tracked.filter,
             .skipped           = tracked.skip,

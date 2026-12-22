@@ -194,6 +194,10 @@ QUrl releaseUrl(const Source& source, bool preReleases) {
     return QUrl(u"https://gitlab.com/api/v4/projects/%1/releases?per_page=10"_s.arg(source.slug().replace(u'/', "%2F"_L1)));
 }
 
+QUrl releasesPage(const Source& source) {
+    return QUrl(u"https://"_s + source.page() + (source.forge == Forge::GitLab ? "/-/releases"_L1 : "/releases"_L1));
+}
+
 std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
     const auto document = QJsonDocument::fromJson(answer);
     auto object         = document.object();

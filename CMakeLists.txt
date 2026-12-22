@@ -149,6 +149,8 @@ qt_add_executable(${PROJECT_NAME}
     src/aurclient.hpp src/aurclient.cpp
     src/flatpakclient.hpp src/flatpakclient.cpp
     src/appimageclient.hpp src/appimageclient.cpp
+    src/gitclient.hpp src/gitclient.cpp
+    src/releasechecker.hpp src/releasechecker.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
@@ -192,6 +194,13 @@ set(PI_QML_FILES
     qml/FlatpakPage.qml
     qml/FlatpakDetailsPage.qml
     qml/AppImagePage.qml
+    qml/AppImageRow.qml
+    qml/AppImageStatus.qml
+    qml/AppImageOptionsDialog.qml
+    qml/AppImageRemoveDialog.qml
+    qml/FuseNotice.qml
+    qml/ProjectDialog.qml
+    qml/GitPage.qml
     qml/Toggle.qml
     qml/InfoItem.qml
     qml/WebLink.qml
@@ -207,6 +216,9 @@ set(PI_QML_FILES
     qml/Pill.qml
     qml/Chip.qml
     qml/Dialog.qml
+    qml/Sheet.qml
+    qml/OptionRow.qml
+    qml/CappedList.qml
     qml/TransactionDialog.qml
     qml/SelectionBar.qml
     qml/SelectToggle.qml

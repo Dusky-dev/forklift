@@ -49,6 +49,13 @@ Flatpak apps and add AppImage files to the menu.
   release. Releases are not signed: the download is only compared with the size
   and checksum listed for it. Codeberg lists no checksum and GitLab neither, and
   the dialog says so.
+- **Git** is opt-in like the others. Its page takes the link of a project on
+  GitHub, Codeberg or GitLab.com, shows what the newest release offers, and either
+  adds its AppImage or only follows the project: nothing is installed then, and a
+  newer release is shown until it is marked as seen. The page lists everything that
+  came from a project, AppImages included, and the Updates page points to it when
+  there is something new. Followed projects are kept in
+  `~/.local/share/cachyos-pi/git-projects.json`.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
 - **Appearance**: the settings page switches between colour themes (four of our
@@ -207,7 +214,9 @@ the package database, so they are only done in the app.
 | `src/aurclient.*` | AUR RPC search, details and PKGBUILD download |
 | `src/flatpakclient.*` | Flatpak catalogue, installed apps and updates |
 | `src/appimageclient.*`, `src/appimagedesktop.*` | AppImage files: add, list, remove; menu entry rewriting |
-| `src/appimagesource.*` | AppImages from GitHub releases: links, release answers, which file to take |
+| `src/appimagesource.*` | releases on GitHub, Codeberg and GitLab: links, answers, which file to take |
+| `src/releasechecker.*` | asks those sites about the newest releases and keeps the answers |
+| `src/gitclient.*`, `src/gitprojects.*` | projects that are followed without installing anything |
 | `src/pkgscan.*` | static PKGBUILD and script check |
 | `src/scan/` | the `cachyos-pi-scan` command line tool |
 | `tests/` | unit tests for the check, the AppImage menu entries and `pkglist.yaml` |

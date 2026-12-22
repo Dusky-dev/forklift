@@ -270,6 +270,14 @@ ScrollPage {
             active: Backend.appImagesEnabled
             onToggled: Backend.appImagesEnabled = !Backend.appImagesEnabled
         }
+
+        ToggleCard {
+            width: sources.width
+            title: qsTr("Git projects")
+            description: qsTr("Apps from the release pages of projects on GitHub, Codeberg and GitLab, and news about their releases. Nobody checks them for you. The sites are asked about the projects you add, a few times a day at most.")
+            active: Backend.gitEnabled
+            onToggled: Backend.gitEnabled = !Backend.gitEnabled
+        }
     }
 
     Section {

@@ -56,6 +56,9 @@ std::optional<Source> sourceFromValue(const QString& value);
 /// about the last few releases of any kind, the newest first.
 QUrl releaseUrl(const Source& source, bool preReleases = false);
 
+/// The page of the project that lists its releases, for people.
+QUrl releasesPage(const Source& source);
+
 /// One AppImage file of a release.
 struct Asset {
     qint64 id = 0;  ///< the forge's number for this very upload

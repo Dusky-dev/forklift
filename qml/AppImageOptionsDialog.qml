@@ -1,0 +1,122 @@
+import QtQuick
+import CachyOS.PackageInstaller
+
+// What counts as an update of one app
+Sheet {
+    id: root
+
+    readonly property AppImageClient client: Backend.appImages
+    property appImageItem app
+
+    function openFor(item: appImageItem): void {
+        app = item;
+        open();
+    }
+
+    firstButton: optionsCancel
+    onAboutToShow: {
+        wantsPreReleases.checked = root.app.preReleases;
+        filterField.text = root.app.filter;
+    }
+
+    contentItem: Column {
+        id: optionsBody
+        spacing: 14
+
+        Heading {
+            width: optionsBody.width
+            text: qsTr("Updates of %1").arg(root.app.name)
+            elide: Text.ElideRight
+        }
+
+        Muted {
+            width: optionsBody.width
+            text: qsTr("Newer releases come from %1.").arg(root.app.source)
+            font.pixelSize: Look.fontBody
+            elide: Text.ElideMiddle
+        }
+
+        OptionRow {
+            id: wantsPreReleases
+            visible: root.app.offersPreReleases
+            width: optionsBody.width
+            text: qsTr("Include pre-releases")
+        }
+
+        Column {
+            width: optionsBody.width
+            spacing: 6
+
+            PlainText {
+                width: parent.width
+                text: qsTr("Which file to take")
+            }
+
+            TextInputField {
+                id: filterField
+                width: parent.width
+                placeholderText: "*-x86_64.AppImage"
+                Accessible.name: qsTr("Pattern for the name of the file to take")
+                onAccepted: optionsSave.clicked()
+            }
+
+            Muted {
+                width: parent.width
+                text: qsTr("Only needed when a project renames its files or publishes several kinds. “*” stands for any text. Leave it empty to stay with the kind of file that is installed.")
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        Row {
+            id: skipping
+
+            // what is on offer can be skipped, what was skipped can be offered again
+            readonly property bool offered: root.app.update.length > 0
+            readonly property string release: offered ? root.app.update : root.app.skipped
+
+            visible: release.length > 0
+            width: optionsBody.width
+            spacing: 10
+
+            PlainText {
+                anchors.verticalCenter: parent.verticalCenter
+                width: skipping.width - skipButton.width - 10
+                text: skipping.offered ? qsTr("Release %1 is available.").arg(skipping.release)
+                    : qsTr("Release %1 is skipped.").arg(skipping.release)
+                elide: Text.ElideMiddle
+            }
+
+            PillButton {
+                id: skipButton
+                size: "small"
+                tone: "soft"
+                text: skipping.offered ? qsTr("Skip this release") : qsTr("Offer it again")
+                onClicked: {
+                    root.close();
+                    root.client.skipRelease(root.app.id, skipping.offered ? skipping.release : "");
+                }
+            }
+        }
+
+        Row {
+            anchors.right: optionsBody.right
+            spacing: 10
+
+            PillButton {
+                id: optionsCancel
+                tone: "soft"
+                text: qsTr("Cancel")
+                onClicked: root.close()
+            }
+
+            PillButton {
+                id: optionsSave
+                text: qsTr("Save")
+                onClicked: {
+                    root.close();
+                    root.client.setUpdateOptions(root.app.id, wantsPreReleases.checked, filterField.text);
+                }
+            }
+        }
+    }
+}
