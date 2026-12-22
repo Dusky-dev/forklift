@@ -15,6 +15,7 @@ Popup {
 
     Overlay.modal: Rectangle {
         color: Look.scrim
+        radius: Look.cornerRadius(Window.visibility)
     }
 
     background: Rectangle {
