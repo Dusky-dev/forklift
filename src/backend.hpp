@@ -148,6 +148,8 @@ class Backend : public QObject {
     Q_INVOKABLE void upgradeAll();
     /// Sorts the mirror lists by speed with cachyos-rate-mirrors.
     Q_INVOKABLE void rateMirrors();
+    /// Downloads pacman's file lists, which tell what a package would install.
+    Q_INVOKABLE void refreshFileLists();
     Q_INVOKABLE void installFromAur(const QString& name);
     /// Builds several reviewed AUR packages in one paru run.
     Q_INVOKABLE void installManyFromAur(const QStringList& names);

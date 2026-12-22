@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "frameeffects.hpp"
 #include "themecatalog.hpp"
 
 #include <QQmlComponent>
@@ -23,7 +24,7 @@ class TestWindowFrame : public QObject {
         QVERIFY(m_config.isValid());
         QCoreApplication::setOrganizationName(u"test"_s);
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_config.path());
-        qmlRegisterTypesAndRevisions<ThemeEntry, ThemeCatalog>("CachyOS.PackageInstaller", 1);
+        qmlRegisterTypesAndRevisions<ThemeEntry, ThemeCatalog, FrameEffects>("CachyOS.PackageInstaller", 1);
     }
 
     // The bar has to work while a modal dialog covers the content: one is open during a transaction.
@@ -109,6 +110,24 @@ class TestWindowFrame : public QObject {
             QCOMPARE(window->flags().testFlag(Qt::FramelessWindowHint), !system);
             QCOMPARE(window->property("contentTop").toReal(), system ? 0.0 : 32.0);
         }
+    }
+
+    void shadow() {
+        // a window of 11 px in the middle, so its edges are at 24 and 34
+        const auto image = frameeffects::shadowImage(24, 110, 5, 5);
+        QCOMPARE(image.size(), QSize(59, 59));
+        const auto alpha = [&image](int x, int y) { return qAlpha(image.pixel(x, y)); };
+        QCOMPARE(alpha(29, 29), 110);
+        QCOMPARE(alpha(24, 29), 110);
+        QCOMPARE(alpha(29, 34), 110);
+        QCOMPARE(alpha(0, 29), 0);
+        QCOMPARE(alpha(0, 0), 0);
+        QVERIFY(alpha(20, 29) > alpha(10, 29));
+        QVERIFY(alpha(10, 29) > alpha(2, 29));
+        // the rounded corner lets some of the shadow through
+        QVERIFY(alpha(24, 24) < 110);
+        QCOMPARE(alpha(20, 29), alpha(38, 29));
+        QCOMPARE(alpha(20, 29), alpha(29, 20));
     }
 
  private:

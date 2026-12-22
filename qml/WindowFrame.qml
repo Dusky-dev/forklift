@@ -65,6 +65,13 @@ Item {
             window.showMaximized();
     }
 
+    FrameEffects {
+        id: effects
+        window: root.window
+        shadow: root.visible && root.framed
+        cornerRadius: Look.cornerRadius(root.window.visibility)
+    }
+
     component Grip: MouseArea {
         visible: root.framed
         hoverEnabled: true
@@ -97,6 +104,16 @@ Item {
 
             TapHandler {
                 onDoubleTapped: root.toggleMaximized()
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                onPressed: mouse => {
+                    effects.showWindowMenu(Qt.point(mouse.x, mouse.y));
+                    // the release may go to the menu, so do not wait for it
+                    mouse.accepted = false;
+                }
             }
         }
 

@@ -89,6 +89,7 @@ class Transaction : public QObject {
         FlatpakUpdate,
         FlatpakSetup,
         RateMirrors,
+        RefreshFiles,
         MarkExplicit,
         MarkDependency };
     Q_ENUM(Kind)
