@@ -39,6 +39,11 @@ class PackageList {
     [[nodiscard]] const Package* find(const QString& name) const;
     [[nodiscard]] auto upgradableCount() const -> std::int32_t;
 
+    /// The repositories that have packages here, in pacman.conf's order; only those of installed ones on request.
+    [[nodiscard]] QStringList repositories(bool installedOnly) const;
+    /// The package groups, sorted.
+    [[nodiscard]] QStringList groups(bool installedOnly) const;
+
     /// Marks packages as upgradable with the version fresh database offers.
     /// Returns the first and last row that changed.
     auto applyUpdates(const QHash<QString, QString>& newVersions) -> std::optional<std::pair<qsizetype, qsizetype>>;

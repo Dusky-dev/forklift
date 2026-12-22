@@ -71,6 +71,9 @@ struct PackageView {
     TextList<const char> licenses{nullptr};
     /// Names only, without version constraints.
     TextList<alpm_depend_t> depends{nullptr};
+    /// The nodes also carry what each one is for.
+    TextList<alpm_depend_t> optdepends{nullptr};
+    TextList<const char> groups{nullptr};
     std::int64_t install_size{};
     std::int64_t download_size{};
     /// Build time of the listed version in seconds since the epoch, 0 when unknown.
@@ -82,6 +85,10 @@ struct PackageView {
     bool ignored{};
     /// Recorded source of the installed version. Empty when unknown or uninstalled.
     std::string_view installed_repo{};
+    /// Installed because another package needed it, not on request.
+    bool dependency{};
+    /// A dependency that no installed package needs, not even optionally (pacman -Qdt).
+    bool orphan{};
 };
 
 enum class Operation : std::uint8_t {
@@ -129,6 +136,9 @@ class Handle final {
     /// Visit each name once in repository and cache order, with its installed state.
     /// The first repository wins. Foreign packages follow in local cache order.
     void for_each_package(std::function_ref<void(const PackageView&)> visit) const;
+
+    /// Visit the name of every installed package and everything they provide, without versions.
+    void for_each_provision(std::function_ref<void(std::string_view)> visit) const;
 
     /// Dependencies unresolved by installed packages, configured repositories or AssumeInstalled.
     [[nodiscard]] auto unsatisfied(std::span<const std::string> depends) const -> std::vector<std::string>;

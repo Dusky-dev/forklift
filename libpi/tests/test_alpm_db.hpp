@@ -35,6 +35,8 @@ struct DbPackage {
     std::int64_t install_date{};
     std::string_view architecture{"any"};
     std::string_view installed_repo{};
+    /// %REASON% 1: installed as a dependency.
+    bool dependency{};
 };
 
 struct AlpmDb {
@@ -57,6 +59,9 @@ struct AlpmDb {
         auto desc = std::format("%SIZE%\n{}\n\n", pkg.install_size);
         if (!pkg.installed_repo.empty()) {
             desc += std::format("%INSTALLED_DB%\n{}\n\n", pkg.installed_repo);
+        }
+        if (pkg.dependency) {
+            desc += "%REASON%\n1\n\n";
         }
         if (pkg.install_date > 0) {
             desc += std::format("%INSTALLDATE%\n{}\n\n", pkg.install_date);

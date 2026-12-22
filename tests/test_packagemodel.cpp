@@ -77,6 +77,18 @@ class TestPackageModel : public QObject {
         QCOMPARE(selection.aur.first().name, aur.name);
     }
 
+    void selectsManyOfOneKind() {
+        PackageSelection selection;
+        const QStringList names{u"alpha"_s, u"zed"_s, u"beta"_s, u"alpha"_s, u"missing"_s};
+        QVERIFY(selection.add(names, false, m_list));
+        QCOMPARE(selection.install, (QStringList{u"alpha"_s, u"beta"_s}));
+        QVERIFY(selection.remove.isEmpty());
+        QVERIFY(!selection.add(names, false, m_list));
+        QVERIFY(selection.add(names, true, m_list));
+        QCOMPARE(selection.remove, QStringList{u"zed"_s});
+        QCOMPARE(selection.count(), 3);
+    }
+
     void aurSelectionBecomesAvailableLocally() {
         PackageSelection selection;
         for (const auto& name : {u"alpha"_s, u"foreign"_s, u"community"_s}) {

@@ -3,6 +3,7 @@
 
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -21,12 +22,15 @@ struct Package {
     Q_PROPERTY(QString url MEMBER url FINAL)
     Q_PROPERTY(QStringList licenses MEMBER licenses FINAL)
     Q_PROPERTY(QStringList depends MEMBER depends FINAL)
+    Q_PROPERTY(QStringList groups MEMBER groups FINAL)
     Q_PROPERTY(qint64 installSize MEMBER installSize FINAL)
     Q_PROPERTY(qint64 downloadSize MEMBER downloadSize FINAL)
     Q_PROPERTY(qint64 buildDate MEMBER buildDate FINAL)
     Q_PROPERTY(qint64 installDate MEMBER installDate FINAL)
     Q_PROPERTY(bool upgradable MEMBER upgradable FINAL)
     Q_PROPERTY(bool ignored MEMBER ignored FINAL)
+    Q_PROPERTY(bool dependency MEMBER dependency FINAL)
+    Q_PROPERTY(bool orphan MEMBER orphan FINAL)
     Q_PROPERTY(bool isApp MEMBER isApp FINAL)
     Q_PROPERTY(QString title MEMBER title FINAL)
     Q_PROPERTY(QString summary MEMBER summary FINAL)
@@ -47,12 +51,16 @@ struct Package {
     QString url;
     QStringList licenses;
     QStringList depends;
+    QStringList optionalDepends;  ///< "name" or "name: what it is for"
+    QStringList groups;
     qint64 installSize  = 0;
     qint64 downloadSize = 0;
     qint64 buildDate    = 0;  ///< seconds since the epoch, 0 when unknown
     qint64 installDate  = 0;  ///< seconds since the epoch, 0 when not installed
     bool upgradable     = false;
     bool ignored        = false;  ///< held back by IgnorePkg or IgnoreGroup in pacman.conf
+    bool dependency     = false;  ///< installed because another package needed it
+    bool orphan         = false;  ///< a dependency that no installed package needs, not even optionally
 
     // AppStream
     bool isApp = false;
@@ -76,7 +84,8 @@ namespace alpmdb {
 
 struct Databases {
     QList<Package> packages;
-    QString dbPath;  ///< pacman's DBPath
+    QSet<QString> provided;  ///< the installed packages and what they provide, by name
+    QString dbPath;          ///< pacman's DBPath
     QStringList repos;  ///< the sync repositories of pacman.conf, in its order
 };
 
