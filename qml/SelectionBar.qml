@@ -15,11 +15,13 @@ Rectangle {
 
     // AUR packages are built only after each of them was reviewed.
     signal reviewAur(items: list<aurPackage>)
+    // Only installed packages carry tags.
+    signal tag(names: list<string>)
     // false while a review is open, which has its own build button
     property bool canReview: true
     readonly property bool showReview: aurCount > 0 && canReview
     // Keep each action's count visible when several different operations are queued.
-    readonly property bool compact: (installCount > 0 && removeCount > 0)
+    readonly property bool compact: root.width < 520 || (installCount > 0 && removeCount > 0)
         || (showReview && (installCount > 0 || removeCount > 0))
 
     visible: total > 0
@@ -27,7 +29,7 @@ Rectangle {
     radius: Look.radiusLarge
     color: Look.surface
     border.width: 1.5
-    border.color: installCount === 0 && aurCount === 0 && removeCount > 0 ? Look.danger : Look.accent
+    border.color: Look.accent
 
     // The summary and the gaps between buttons cover clickable package cards.
     MouseArea {
@@ -79,6 +81,13 @@ Rectangle {
             tone: "soft"
             text: qsTr("Clear")
             onClicked: Backend.clearSelection()
+        }
+
+        ActionButton {
+            visible: root.removeCount > 0
+            tone: "soft"
+            text: root.compact ? qsTr("Tag") : qsTr("Edit tags")
+            onClicked: root.tag(Backend.selectedRemove)
         }
 
         ActionButton {

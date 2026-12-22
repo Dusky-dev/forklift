@@ -12,6 +12,7 @@ ScrollPage {
     signal back
     signal openPackage(string name)
     signal showUpdates
+    signal editTags
 
     readonly property packageInfo pkg: lookup(pkgName, Backend.revision)
     readonly property bool known: pkg.name.length > 0
@@ -20,6 +21,14 @@ ScrollPage {
     // `revision` only makes the binding look the package up again after a reload.
     function lookup(name: string, revision: int): packageInfo {
         return Backend.package(name)
+    }
+
+    function tagsOf(name: string, revision: int): list<appTag> {
+        return Backend.tags.of(name)
+    }
+
+    function optionalDepends(name: string, revision: int): list<optionalDepend> {
+        return Backend.optionalDepends(name)
     }
 
     function size(bytes: real): string {
@@ -116,6 +125,15 @@ ScrollPage {
             value: root.date(root.pkg.installDate)
         }
         InfoItem {
+            label: qsTr("Install reason")
+            value: !root.pkg.installed ? "" : !root.pkg.dependency ? qsTr("Explicitly installed")
+                : root.pkg.orphan ? qsTr("Dependency, no longer needed") : qsTr("Dependency of another package")
+        }
+        InfoItem {
+            label: qsTr("Groups")
+            value: root.pkg.groups.join(", ")
+        }
+        InfoItem {
             label: qsTr("License")
             value: root.pkg.licenses.join(", ")
         }
@@ -123,6 +141,87 @@ ScrollPage {
             label: qsTr("Website")
             value: root.pkg.url
             link: true
+        }
+    }
+
+    Flow {
+        visible: root.pkg.installed
+        width: parent.width
+        spacing: 8
+
+        Repeater {
+            model: root.tagsOf(root.pkgName, Backend.tags.revision)
+
+            TagPill {
+                required property appTag modelData
+
+                implicitHeight: 32
+                maxWidth: 300
+                text: modelData.name
+                dotColor: modelData.color
+            }
+        }
+
+        PillButton {
+            tone: "soft"
+            size: "small"
+            text: qsTr("Edit tags")
+            onClicked: root.editTags()
+        }
+
+        PillButton {
+            tone: "soft"
+            size: "small"
+            text: root.pkg.dependency ? qsTr("Mark as explicitly installed") : qsTr("Mark as dependency")
+            onClicked: Backend.markExplicit(root.pkgName, root.pkg.dependency)
+        }
+    }
+
+    Column {
+        id: extras
+        visible: extraList.count > 0
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: qsTr("Optional dependencies")
+        }
+
+        Repeater {
+            id: extraList
+            model: root.optionalDepends(root.pkgName, Backend.revision)
+
+            Row {
+                id: extra
+
+                required property optionalDepend modelData
+
+                spacing: 10
+
+                Chip {
+                    id: extraName
+                    small: true
+                    text: extra.modelData.name
+                    onClicked: root.openPackage(extra.modelData.name)
+                }
+
+                Pill {
+                    id: extraState
+                    visible: extra.modelData.installed
+                    anchors.verticalCenter: extraName.verticalCenter
+                    text: qsTr("Installed")
+                    glyph: "M5 12.5l4.5 4.5L19 7"
+                    glyphInk: Look.accent
+                    ink: Look.text
+                }
+
+                Muted {
+                    anchors.verticalCenter: extraName.verticalCenter
+                    width: Math.min(implicitWidth, extras.width - extraName.width - (extraState.visible ? extraState.width + 10 : 0) - 10)
+                    text: extra.modelData.description
+                    elide: Text.ElideRight
+                }
+            }
         }
     }
 

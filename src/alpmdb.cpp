@@ -54,12 +54,20 @@ auto toPackage(const pi::alpm::PackageView& pkg, Texts& texts) -> Package {
     p.url              = texts(pkg.url);
     p.licenses         = texts(pkg.licenses);
     p.depends          = texts(pkg.depends);
+    p.groups           = texts(pkg.groups);
+    pi::alpm::detail::for_each_item<const alpm_depend_t>(pkg.optdepends.nodes, [&](const alpm_depend_t* dep) {
+        const auto name    = texts.shared(pi::utils::view_or_empty(dep->name));
+        const auto purpose = pi::utils::view_or_empty(dep->desc);
+        p.optionalDepends << (purpose.empty() ? name : name + ": "_L1 + texts(purpose));
+    });
     p.installSize      = pkg.install_size;
     p.downloadSize     = pkg.download_size;
     p.buildDate        = pkg.build_date;
     p.installDate      = pkg.install_date;
     p.upgradable       = pkg.upgradable;
     p.ignored          = pkg.ignored;
+    p.dependency       = pkg.dependency;
+    p.orphan           = pkg.orphan;
     p.title            = p.name;
     p.summary          = p.description;
     return p;
@@ -94,6 +102,7 @@ auto load() -> std::expected<Databases, QString> {
 
     Databases result{
         .packages = {},
+        .provided = {},
         .dbPath   = qt_utils::to_qstring(config->db_path),
         .repos    = qt_utils::to_qstring_list(config->repos),
     };
@@ -103,6 +112,7 @@ auto load() -> std::expected<Databases, QString> {
         result.packages.append(toPackage(pkg, texts));
     });
     result.packages.squeeze();
+    handle->for_each_provision([&](std::string_view name) { result.provided.insert(texts.shared(name)); });
     return result;
 }
 

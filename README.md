@@ -10,6 +10,15 @@ Flatpak apps and add AppImage files to the menu.
   (`archlinux-appstream-data`, and any other catalog in `/usr/share/swcatalog`).
   Packages without AppStream data fall back to the icon theme and then to a
   generated tile, so every package has an icon.
+- **Installed packages** can be narrowed down by type (apps, explicit, dependencies,
+  orphans, foreign), category, repository, package group and your own tags. Orphans
+  are what `pacman -Qdt` lists; removing them goes through the usual review.
+- **Tags** are categories of your own for installed repository and AUR packages. They
+  are kept in `~/.config/CachyOS/cachyos-pi/tags.json`, which can be backed up or
+  copied to another computer, and stay when a package is removed.
+- **Many at once**: Ctrl+click selects a package, Shift+click a range and Ctrl+A
+  everything listed under Installed or in a group. The selection can be installed,
+  removed or tagged together.
 - **AUR** is opt-in. Search and PKGBUILD review happen in the app; building is
   delegated to `paru`. A package is cloned for the review, and that checkout is
   what gets built, so a later change in the AUR cannot slip in. AUR packages it
@@ -48,7 +57,7 @@ Flatpak apps and add AppImage files to the menu.
   from 30% to 100%. Your compositor controls whether the background blurs.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `cachyos-pi-helper`, a tiny pkexec helper that only accepts
-  `install`, `remove`, `replace`, `upgrade`, `mark-dependencies` and `rate-mirrors` (which runs
+  `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit` and `rate-mirrors` (which runs
   `cachyos-rate-mirrors`), plus the three pacman calls paru makes to
   install what it built. paru is started with the helper in place of sudo, so one
   authentication covers a whole AUR build. Each operation has its own polkit
@@ -188,7 +197,8 @@ the package database, so they are only done in the app.
 | `libpi/include/pi/theme.hpp` | Qt-free theme format and inheritance |
 | `themes/` | packaged colour palettes and home banners |
 | `src/iconprovider.*` | `image://pkgicon/<name>` icon lookup |
-| `src/packagemodel.*` | list model and search/category filter |
+| `src/packagemodel.*` | list model and its search and filters |
+| `src/tagstore.*` | the user's tags and their file |
 | `src/aurclient.*` | AUR RPC search, details and PKGBUILD download |
 | `src/flatpakclient.*` | Flatpak catalogue, installed apps and updates |
 | `src/appimageclient.*`, `src/appimagedesktop.*` | AppImage files: add, list, remove; menu entry rewriting |

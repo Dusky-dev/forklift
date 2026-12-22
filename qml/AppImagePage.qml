@@ -433,28 +433,12 @@ Item {
                 width: githubBody.width
                 spacing: 10
 
-                TextField {
+                TextInputField {
                     id: linkField
                     width: githubBody.width - lookUp.width - 10
-                    implicitHeight: 40
-                    leftPadding: 14
-                    rightPadding: 14
-                    font.pixelSize: Look.fontBody
-                    color: Look.text
                     placeholderText: "https://github.com/owner/project"
-                    placeholderTextColor: Look.textMuted
-                    selectionColor: Look.accent
-                    selectedTextColor: Look.accentInk
-                    selectByMouse: true
                     Accessible.name: qsTr("Link of the project on GitHub")
                     onAccepted: if (lookUp.enabled) lookUp.clicked()
-
-                    background: Rectangle {
-                        radius: height / 2
-                        color: Look.surface
-                        border.width: linkField.activeFocus ? 2 : 1
-                        border.color: linkField.activeFocus ? Look.accent : Look.border
-                    }
                 }
 
                 PillButton {

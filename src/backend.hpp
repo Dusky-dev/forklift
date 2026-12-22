@@ -7,12 +7,14 @@
 #include "flatpakclient.hpp"
 #include "packagemodel.hpp"
 #include "packageselection.hpp"
+#include "tagstore.hpp"
 #include "transaction.hpp"
 #include "updatenotice.hpp"
 
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QProcess>
+#include <QSet>
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
@@ -22,11 +24,26 @@ class IconProvider;
 class QQmlEngine;
 class QJSEngine;
 
+/// A package that adds something to another one, and what.
+struct OptionalDepend {
+    Q_GADGET
+    QML_VALUE_TYPE(optionalDepend)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString description MEMBER description FINAL)
+    Q_PROPERTY(bool installed MEMBER installed FINAL)
+
+ public:
+    QString name;
+    QString description;
+    bool installed = false;  ///< the package, or another one that provides it
+};
+
 class Backend : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(PackageModel* packages READ packages CONSTANT FINAL)
+    Q_PROPERTY(TagStore* tags READ tags CONSTANT FINAL)
     Q_PROPERTY(AurClient* aur READ aur CONSTANT FINAL)
     Q_PROPERTY(Transaction* transaction READ transaction CONSTANT FINAL)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged FINAL)
@@ -60,6 +77,7 @@ class Backend : public QObject {
     static Backend* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
     PackageModel* packages() { return &m_packages; }
+    TagStore* tags() { return &m_tags; }
     AurClient* aur() { return &m_aur; }
     Transaction* transaction() { return &m_transaction; }
     bool loading() const { return m_loading; }
@@ -95,6 +113,8 @@ class Backend : public QObject {
     /// Selects an AUR package for building, or an installed one for removal like any other package.
     Q_INVOKABLE bool isAurSelected(const QString& name) const;
     Q_INVOKABLE void toggleAurSelected(const AurPackage& pkg);
+    /// Adds many at once: the installed ones for removal, or the others for installing.
+    Q_INVOKABLE void selectMany(const QStringList& names, bool installed);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void installSelected();
     Q_INVOKABLE void removeSelected();
@@ -104,8 +124,18 @@ class Backend : public QObject {
     /// Everything known about one package. `name` is empty if it is not in the databases.
     Q_INVOKABLE Package package(const QString& name) const;
 
+    Q_INVOKABLE QList<OptionalDepend> optionalDepends(const QString& name) const;
+    /// What the package list can be filtered by.
+    Q_INVOKABLE QStringList repositories(bool installedOnly) const { return m_list.repositories(installedOnly); }
+    Q_INVOKABLE QStringList groups(bool installedOnly) const { return m_list.groups(installedOnly); }
+    Q_INVOKABLE int typeCount(PackageFilter::Type type) const;
+
     Q_INVOKABLE void install(const QString& name);
     Q_INVOKABLE void remove(const QString& name);
+    /// Removes installed packages after the usual review.
+    Q_INVOKABLE void removeMany(const QStringList& names);
+    /// Records that an installed package was wanted for itself, or only for others.
+    Q_INVOKABLE void markExplicit(const QString& name, bool isExplicit);
     Q_INVOKABLE void upgradeAll();
     /// Sorts the mirror lists by speed with cachyos-rate-mirrors.
     Q_INVOKABLE void rateMirrors();
@@ -145,12 +175,13 @@ class Backend : public QObject {
     void applyKnownUpdates();
     void markUpdates(const QHash<QString, QString>& newVersions);
     void installMany(const QStringList& names);
-    void removeMany(const QStringList& names);
     /// Stores a setting and announces it. Returns false when nothing changed.
     bool store(bool& member, bool value, const QString& key, void (Backend::*changed)());
 
     PackageList m_list;  ///< the only copy of the package data
+    QSet<QString> m_provided;  ///< the installed packages and what they provide
     PackageModel m_packages{m_list};
+    TagStore m_tags;
     AurClient m_aur;
     FlatpakClient m_flatpak;
     AppImageClient m_appImages;
