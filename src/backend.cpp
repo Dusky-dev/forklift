@@ -32,7 +32,10 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
     m_paruAvailable  = !QStandardPaths::findExecutable(u"paru"_s).isEmpty();
 
-    connect(&m_transaction, &Transaction::finished, this, [this](bool) {
+    connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
+        if (success && m_transaction.kind() == Transaction::InstallFile) {
+            m_git.installed();
+        }
         // a Flatpak operation leaves the pacman databases alone
         if (m_transaction.isFlatpak()) {
             m_flatpak.refresh();
@@ -44,7 +47,15 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
     connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
-    connect(&m_git, &GitClient::projectsChanged, this, &Backend::gitUpdateCountChanged);
+    connect(&m_git, &GitClient::projectsChanged, this, [this] {
+        // an AUR package that has the name of one from a project is another package
+        QSet<QString> elsewhere;
+        for (const auto& package : m_git.packages()) {
+            elsewhere << package.name;
+        }
+        m_aur.setElsewhere(elsewhere);
+        emit gitUpdateCountChanged();
+    });
     connect(this, &Backend::gitEnabledChanged, this, &Backend::gitUpdateCountChanged);
     m_checkUpdates.setProcessEnvironment(plainEnvironment());
     connect(&m_checkUpdates, &QProcess::finished, this, &Backend::onUpdatesChecked);
@@ -131,14 +142,28 @@ void Backend::setGitEnabled(bool enabled) {
     }
 }
 
+void Backend::fetchOffered(int file) {
+    const auto& packages = m_appImages.offeredPackages();
+    const auto offer     = m_appImages.offer();
+    if (m_gitEnabled && file >= 0 && file < packages.size()) {
+        m_git.fetch(m_appImages.offeredSource(), packages.at(file), offer.release, offer.preReleases);
+    }
+}
+
+void Backend::installReviewed() {
+    if (const auto review = m_git.review(); !review.name.isEmpty() && review.problem.isEmpty()) {
+        m_transaction.prepareFile(review.name, m_git.reviewedPath(), m_git.reviewedSum());
+    }
+}
+
 void Backend::refreshProjects() {
     // the Git page lists the AppImages that came from a project, whether or not their own page is on
     if (m_appImagesEnabled || m_gitEnabled) {
         m_appImages.refresh();  // cheap, and notices fuse2 being installed
         m_appImages.checkUpdates(false);
     }
+    m_git.refresh();  // also when it is off: its packages are not looked up in the AUR
     if (m_gitEnabled) {
-        m_git.refresh();
         m_git.checkUpdates(false);
     }
 }

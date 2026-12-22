@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "alpm_depends.hpp"
+#include "alpm_package.hpp"
 #include "pi/alpm.hpp"
 #include "pi/names.hpp"
 
@@ -242,8 +243,8 @@ auto Handle::plan_changes(std::span<const std::string> targets, std::span<const 
 }
 
 auto Handle::prepare(Operation op, std::span<const std::string> targets, std::span<const std::string> addons,
-    std::span<const std::string> removals) noexcept -> PlanResult {
-    if ((op != Operation::Upgrade && targets.empty()) || (op != Operation::Install && !addons.empty())
+    std::span<const std::string> removals, const char* file) noexcept -> PlanResult {
+    if ((op != Operation::Upgrade && targets.empty() != (file != nullptr)) || (op != Operation::Install && !addons.empty())
         || !std::ranges::all_of(targets, utils::is_package_name) || !std::ranges::all_of(addons, utils::is_package_name)
         || !std::ranges::all_of(removals, utils::is_package_name)) {
         return make_error(ErrorCode::InvalidArgument, "Invalid transaction targets");
@@ -308,7 +309,7 @@ auto Handle::prepare(Operation op, std::span<const std::string> targets, std::sp
     std::int32_t flags = ALPM_TRANS_FLAG_NOLOCK;
     if (op == Operation::Remove) {
         flags |= ALPM_TRANS_FLAG_RECURSE;
-    } else if (op == Operation::Install) {
+    } else if (op == Operation::Install && file == nullptr) {
         flags |= ALPM_TRANS_FLAG_NEEDED;
     }
     if (alpm_trans_init(handle, flags) != 0) {
@@ -332,6 +333,18 @@ auto Handle::prepare(Operation op, std::span<const std::string> targets, std::sp
         if (alpm_remove_pkg(handle, pkg) != 0) {
             return error();
         }
+    }
+
+    if (file != nullptr) {
+        auto loaded = detail::load(handle, file);
+        if (!loaded) {
+            return std::unexpected{PlanError{std::move(loaded.error())}};
+        }
+        // the transaction frees it, once it has taken it
+        if (alpm_add_pkg(handle, loaded->get()) != 0) {
+            return error();
+        }
+        requested.insert(alpm_pkg_get_name(loaded->release()));
     }
 
     alpm_list_t* data{};
@@ -365,7 +378,7 @@ auto Handle::prepare(Operation op, std::span<const std::string> targets, std::sp
     });
 
     // optionals
-    if (op == Operation::Install) {
+    if (op == Operation::Install && file == nullptr) {
         for (const auto name : requested) {
             if (!alpm_pkg_find(add, name.data()) && !alpm_db_get_pkg(local, name.data())) {
                 return make_error(ErrorCode::InvalidArgument, fmt::format(FMT_COMPILE("Conflicting target: {}"), name));
@@ -374,6 +387,18 @@ auto Handle::prepare(Operation op, std::span<const std::string> targets, std::sp
         plan.optionals = optionals(handle, std::span{packages}.first(roots), addons);
     }
     return plan;
+}
+
+auto Handle::plan_file(const std::string& path) noexcept -> PlanResult {
+    auto result = prepare(Operation::Install, {}, {}, {}, path.c_str());
+    if (result && !result->remove.empty()) {
+        PlanError failure{{ErrorCode::Unsupported, "The package conflicts with installed ones"}};
+        for (auto& pkg : result->remove) {
+            failure.blocked.push_back(std::move(pkg.name));
+        }
+        return std::unexpected{std::move(failure)};
+    }
+    return result;
 }
 
 }  // namespace pi::alpm

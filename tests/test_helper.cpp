@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <QCryptographicHash>
 #include <QFile>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -16,9 +17,12 @@ class TestHelper : public QObject {
         QVERIFY(m_dir.isValid());
         QVERIFY(QFile::copy(u"" TEST_DATA_DIR "/fake-pacman.sh"_s, m_dir.filePath(u"pacman"_s)));
         QVERIFY(QFile::copy(u"" TEST_DATA_DIR "/fake-pacman.sh"_s, m_dir.filePath(u"pacman-conf"_s)));
+        QVERIFY(QFile::link(u"/usr/bin/sha256sum"_s, m_dir.filePath(u"sha256sum"_s)));
         QVERIFY(QDir(m_dir.path()).mkdir(u"my hooks"_s));
         QFile package(m_dir.filePath(u"foo-1-1-x86_64.pkg.tar.zst"_s));
         QVERIFY(package.open(QIODevice::WriteOnly));
+        package.write("the package\n");
+        package.close();
         m_package = QFileInfo(package).canonicalFilePath();
         // the script names itself, so it stands in for both programs
         QVERIFY(QFile::copy(u"" TEST_DATA_DIR "/fake-pacman.sh"_s, m_dir.filePath(u"cachyos-rate-mirrors"_s)));
@@ -108,6 +112,37 @@ class TestHelper : public QObject {
                 QVERIFY(!QFileInfo::exists(dir));
             }
         }
+    }
+
+    void installsPackageFile() {
+        const auto sum = QString::fromLatin1(QCryptographicHash::hash("the package\n", QCryptographicHash::Sha256).toHex());
+        for (bool leader : {false, true}) {
+            const auto [code, output] = run({u"install-file"_s, sum, m_package, u"foo"_s, u"lib"_s}, leader);
+            QCOMPARE(code, 0);
+            QVERIFY(output.startsWith(u"fake pacman -U --noconfirm --hookdir "_s));
+            // pacman gets a copy that is gone afterwards, never the file the caller can change
+            QVERIFY(!output.contains(m_package));
+            const auto copy = output.section(u" -- "_s, 1).section(u' ', 0, 0);
+            QVERIFY(copy.endsWith(u"/package.pkg.tar"_s));
+            QVERIFY(!QFileInfo::exists(QFileInfo(copy).path()));
+            QVERIFY(output.contains(u"content: the package mode: 600 folder: 700"_s));
+            QVERIFY(output.contains(u"Operation = Remove\nType = Package\nTarget = *\n\n"_s));
+            QVERIFY(output.contains(u"Operation = Install\nOperation = Upgrade\nType = Package\nTarget = *\nTarget = !foo\nTarget = !lib\n"_s));
+            QVERIFY(!output.contains(u"--ask"_s));
+        }
+
+        const auto refused = [&](const QStringList& args) {
+            const auto [code, output] = run(QStringList{u"install-file"_s} + args);
+            return code == 2 && output.isEmpty() && !m_errors.contains(u"running"_s);
+        };
+        QVERIFY(refused({QString(64, u'0'), m_package, u"foo"_s}));  // not the file that was reviewed
+        QVERIFY(refused({sum.toUpper(), m_package, u"foo"_s}));
+        QVERIFY(refused({sum, m_package}));
+        QVERIFY(refused({sum, m_package, u"*"_s}));
+        QVERIFY(refused({sum, m_package, u"--overwrite"_s}));
+        QVERIFY(refused({sum, u"foo-1-1-x86_64.pkg.tar.zst"_s, u"foo"_s}));
+        QVERIFY(refused({sum, u"/etc/passwd"_s, u"foo"_s}));
+        QVERIFY(refused({sum, u"https://example.org/foo.pkg.tar.zst"_s, u"foo"_s}));
     }
 
     void rejectsBadInput() {

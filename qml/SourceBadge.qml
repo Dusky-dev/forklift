@@ -1,6 +1,6 @@
 import QtQuick
 
-// Where a package comes from: "cachyos", "arch", "aur", "flatpak", "appimage" or "local".
+// Where a package comes from: "cachyos", "arch", "aur", "flatpak", "appimage", "package" (a file of a project) or "local".
 Pill {
     required property string source
 
@@ -11,6 +11,7 @@ Pill {
         case "aur": return qsTr("AUR");
         case "flatpak": return qsTr("Flatpak");
         case "appimage": return qsTr("AppImage");
+        case "package": return qsTr("Arch package");
         case "local": return qsTr("Local");
         }
         return source;

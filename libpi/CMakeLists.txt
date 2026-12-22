@@ -26,6 +26,7 @@ target_include_directories(pi_names INTERFACE include)
 add_library(pi STATIC
     include/pi/alpm.hpp src/alpm.cpp
     src/alpm_plan.cpp
+    src/alpm_package.hpp src/alpm_package.cpp
     src/alpm_files.hpp src/alpm_files.cpp
     include/pi/conf.hpp src/conf.cpp
     include/pi/error.hpp src/error.cpp

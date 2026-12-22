@@ -3,12 +3,12 @@
 
 #include "appimagedesktop.hpp"
 #include "appimagesource.hpp"
+#include "assetdownload.hpp"
 #include "catalog.hpp"
 #include "releasechecker.hpp"
 
 #include <QDateTime>
 #include <QFutureWatcher>
-#include <QNetworkAccessManager>
 #include <QObject>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
@@ -105,6 +105,7 @@ struct AppImageOffer {
     Q_PROPERTY(QString release MEMBER release FINAL)
     Q_PROPERTY(bool preReleases MEMBER preReleases FINAL)
     Q_PROPERTY(QList<AppImageChoice> files MEMBER files FINAL)
+    Q_PROPERTY(QList<AppImageChoice> packages MEMBER packages FINAL)
     Q_PROPERTY(int preferred MEMBER preferred FINAL)
     Q_PROPERTY(QString error MEMBER error FINAL)
 
@@ -113,6 +114,7 @@ struct AppImageOffer {
     QString release;  ///< name of the newest release; empty when there is none
     bool preReleases = false;  ///< pre-releases counted when it was looked up
     QList<AppImageChoice> files;
+    QList<AppImageChoice> packages;  ///< its Arch packages; the Git page has them
     int preferred = 0;  ///< the file the link named, else the first
     QString error;      ///< why there is nothing to add; `files` is empty then
 };
@@ -194,10 +196,13 @@ class AppImageClient : public QObject {
     QString directory() const;
     bool fuseAvailable() const { return m_fuseAvailable; }
     QString subject() const { return m_subject; }
-    bool downloading() const { return m_download != nullptr; }
-    int progress() const { return m_progress; }
+    bool downloading() const { return m_download.running(); }
+    int progress() const { return m_download.progress(); }
     bool lookingUp() const { return m_lookup != nullptr; }
     AppImageOffer offer() const { return m_offer; }
+    /// Where `offer` is from, and the packages it lists, in that order.
+    const appimage::Source& offeredSource() const { return m_offeredSource; }
+    const QList<appimage::Asset>& offeredPackages() const { return m_offeredPackages; }
     bool checking() const { return m_checker.checking(); }
     bool tracking() const;
     int updateCount() const;
@@ -253,7 +258,7 @@ class AppImageClient : public QObject {
     void iconsLoaded(const IconIndex& icons);
 
  private:
-    struct Download;
+    struct Pending;
 
     void setMessage(const QString& error, const QString& added);
     void setBusy(bool busy, const QString& subject = {});
@@ -262,7 +267,7 @@ class AppImageClient : public QObject {
         const QString& replaces = {});
     /// Writes other update options into the menu entry of an app.
     void changeTracking(const QString& id, const std::function<void(appimage::Tracking&)>& change);
-    void onDownloaded();
+    void onDownloaded(const QString& path, const QString& error);
 
     QFutureWatcher<AppImageResult> m_watcher;
     std::shared_ptr<std::atomic_bool> m_cancel;  ///< set at shutdown to stop the worker
@@ -276,13 +281,13 @@ class AppImageClient : public QObject {
     bool m_importPrompted = false;
     QString m_subject;
     ReleaseChecker m_checker;
-    QNetworkAccessManager m_network;  ///< for the files; m_checker has its own for the questions
     QNetworkReply* m_lookup = nullptr;
     AppImageOffer m_offer;
     appimage::Source m_offeredSource;
     QList<appimage::Asset> m_offeredAssets;
-    std::unique_ptr<Download> m_download;
-    int m_progress       = 0;
+    QList<appimage::Asset> m_offeredPackages;
+    AssetDownload m_download;
+    std::unique_ptr<Pending> m_pending;  ///< set while m_download runs
     bool m_busy          = false;
     bool m_fuseAvailable = false;
 };

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
 // Everything that came from a project on GitHub, Codeberg or GitLab: the apps installed from
@@ -11,10 +12,11 @@ Item {
     readonly property AppImageClient appImages: Backend.appImages
     readonly property bool ready: Backend.gitEnabled
     readonly property list<appImageItem> apps: appImages.apps.filter(app => app.source.length > 0)
-    readonly property bool empty: apps.length === 0 && client.projects.length === 0
+    readonly property bool empty: apps.length === 0 && client.packages.length === 0 && client.projects.length === 0
     readonly property bool checking: client.checking || appImages.checking
 
     signal openSettings
+    signal openPackage(string name)
 
     Component.onCompleted: {
         client.clearError();
@@ -49,7 +51,7 @@ Item {
                 }
             },
             PillButton {
-                enabled: !root.appImages.busy
+                enabled: !root.appImages.busy && root.client.subject.length === 0
                 text: qsTr("Add project…")
                 onClicked: projectDialog.open()
             }
@@ -64,6 +66,38 @@ Item {
         AppImageStatus {
             width: pageHeader.width
             alsoChecking: root.client.checking
+        }
+
+        Row {
+            id: fetching
+            visible: root.client.subject.length > 0
+            width: pageHeader.width
+            spacing: 10
+
+            BusyIndicator {
+                width: 22
+                height: 22
+                running: fetching.visible
+            }
+
+            Muted {
+                anchors.verticalCenter: parent.verticalCenter
+                width: fetching.width - 32 - (stop.visible ? stop.width + 10 : 0)
+                text: !root.client.downloading ? qsTr("Reading %1…").arg(root.client.subject)
+                    : root.client.progress < 0 ? qsTr("Downloading %1…").arg(root.client.subject)
+                    : qsTr("Downloading %1… %2 %").arg(root.client.subject).arg(root.client.progress)
+                font.pixelSize: Look.fontBody
+                elide: Text.ElideMiddle
+            }
+
+            PillButton {
+                id: stop
+                visible: root.client.downloading
+                size: "small"
+                tone: "soft"
+                text: qsTr("Stop")
+                onClicked: root.client.cancelFetch()
+            }
         }
 
         PlainText {
@@ -86,7 +120,7 @@ Item {
 
         Column {
             id: installed
-            visible: root.apps.length > 0
+            visible: root.apps.length > 0 || root.client.packages.length > 0
             width: parent.width
             spacing: 8
 
@@ -101,6 +135,98 @@ Item {
                     width: installed.width
                     onTune: optionsDialog.openFor(modelData)
                     onRemove: removeDialog.openFor(modelData)
+                }
+            }
+
+            Repeater {
+                model: root.client.packages
+
+                Card {
+                    id: packageRow
+
+                    required property gitPackage modelData
+                    readonly property bool hasUpdate: modelData.update.length > 0
+
+                    width: installed.width
+                    height: 72
+
+                    AppIcon {
+                        id: packageIcon
+                        x: 14
+                        anchors.verticalCenter: packageRow.verticalCenter
+                        pkgName: packageRow.modelData.name
+                        size: 44
+                    }
+
+                    Column {
+                        id: packageTexts
+                        anchors.left: packageIcon.right
+                        anchors.leftMargin: 14
+                        anchors.right: packageButtons.left
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: packageRow.verticalCenter
+                        spacing: 2
+
+                        Row {
+                            width: packageTexts.width
+                            spacing: 8
+
+                            PlainText {
+                                width: Math.min(implicitWidth, packageTexts.width - packageBadge.width - 8)
+                                text: packageRow.modelData.name
+                                font.pixelSize: Look.fontLead
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+
+                            SourceBadge {
+                                id: packageBadge
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: "package"
+                            }
+                        }
+
+                        Muted {
+                            width: packageTexts.width
+                            text: packageRow.hasUpdate ? qsTr("Release %1 is available from %2").arg(packageRow.modelData.update).arg(packageRow.modelData.page)
+                                : [packageRow.modelData.version, packageRow.modelData.summary, packageRow.modelData.page].filter(part => part.length > 0).join(" · ")
+                            color: packageRow.hasUpdate ? Look.accent : Look.textMuted
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Row {
+                        id: packageButtons
+                        anchors.right: packageRow.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: packageRow.verticalCenter
+                        spacing: 8
+
+                        PillButton {
+                            visible: packageRow.hasUpdate
+                            enabled: root.client.subject.length === 0
+                            size: "small"
+                            text: qsTr("Review update")
+                            Accessible.name: qsTr("Review the update of %1").arg(packageRow.modelData.name)
+                            onClicked: root.client.fetchUpdate(packageRow.modelData.name)
+                        }
+
+                        PillButton {
+                            size: "small"
+                            tone: "soft"
+                            text: qsTr("Details")
+                            Accessible.name: qsTr("Details of %1").arg(packageRow.modelData.name)
+                            onClicked: root.openPackage(packageRow.modelData.name)
+                        }
+
+                        PillButton {
+                            size: "small"
+                            tone: "danger"
+                            text: qsTr("Remove")
+                            Accessible.name: qsTr("Remove %1").arg(packageRow.modelData.name)
+                            onClicked: Backend.remove(packageRow.modelData.name)
+                        }
+                    }
                 }
             }
         }
@@ -190,7 +316,7 @@ Item {
     }
 
     EmptyState {
-        visible: root.ready && root.empty && !root.appImages.busy
+        visible: root.ready && root.empty && !root.appImages.busy && root.client.subject.length === 0
         anchors.centerIn: root
         plain: true
         title: qsTr("No projects added yet")
@@ -199,7 +325,7 @@ Item {
 
     ProjectDialog {
         id: projectDialog
-        canFollow: true
+        everything: true
     }
 
     AppImageOptionsDialog {

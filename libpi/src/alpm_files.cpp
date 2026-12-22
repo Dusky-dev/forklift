@@ -80,4 +80,36 @@ auto read_file_list(const std::string& path, const std::string& name) -> FileLis
     return result;
 }
 
+auto read_member(const std::string& path, std::string_view name) -> Result<std::string> {
+    constexpr la_int64_t kMaxSize = 1024 * 1024;
+
+    const std::unique_ptr<archive, decltype(&archive_read_free)> reader{archive_read_new(), &archive_read_free};
+    archive_read_support_filter_all(reader.get());
+    archive_read_support_format_all(reader.get());
+    if (archive_read_open_filename(reader.get(), path.c_str(), 65536) != ARCHIVE_OK) {
+        return make_error(ErrorCode::FileIo, "cannot open the package file");
+    }
+    archive_entry* entry{};
+    int status{};
+    while ((status = archive_read_next_header(reader.get(), &entry)) == ARCHIVE_OK || status == ARCHIVE_WARN) {
+        const auto member = utils::view_or_empty(archive_entry_pathname(entry));
+        if (member != name) {
+            continue;
+        }
+        // anything but a plain file would show one text here and run another one later
+        if (archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry) != nullptr || archive_entry_size(entry) > kMaxSize) {
+            return make_error(ErrorCode::Unsupported, "the install script cannot be shown");
+        }
+        std::string text(static_cast<std::size_t>(archive_entry_size(entry)), '\0');
+        if (archive_read_data(reader.get(), text.data(), text.size()) != static_cast<la_ssize_t>(text.size())) {
+            return make_error(ErrorCode::ParseError, "the package file is damaged");
+        }
+        return text;
+    }
+    if (status != ARCHIVE_EOF) {
+        return make_error(ErrorCode::ParseError, "the package file is damaged");
+    }
+    return std::string{};
+}
+
 }  // namespace pi::alpm::detail

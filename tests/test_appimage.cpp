@@ -29,6 +29,27 @@ class TestAppImage : public QObject {
     Q_OBJECT
 
  private slots:
+    void packagesOfRelease() {
+        const auto release = appimage::parseRelease(releaseJson(u"v2.0"_s, {
+            file(1, u"app-2.0-1-x86_64.pkg.tar.zst"_s), file(2, u"app-debug-2.0-1-x86_64.pkg.tar.zst"_s),
+            file(3, u"app-2.0-1-aarch64.pkg.tar.xz"_s), file(4, u"app-data-1.2.0-1-any.pkg.tar.zst"_s),
+            file(5, u"app-2.0-1-x86_64.pkg.tar.zst.sig"_s), file(6, u"app-2.0.tar.gz"_s), file(7, u"App-2.0-x86_64.AppImage"_s),
+            file(8, u"debug-tools-2.0-1-any.pkg.tar.zst"_s)}));
+        QVERIFY(release.has_value());
+        QList<qint64> packages;
+        for (const auto& package : release->packages) {
+            packages << package.id;
+        }
+        QCOMPARE(packages, (QList<qint64>{1, 4, 8}));
+        QCOMPARE(release->assets.size(), 1);  // packages do not get in the way of finding the AppImage
+
+        const appimage::Tracking tracked{.source = u"github:o/r"_s, .asset = 9, .variant = appimage::variant(u"app-1.9-3-x86_64.pkg.tar.zst"_s), .release = u"v1.9"_s};
+        const auto* newer = appimage::newerPackage(*release, tracked);
+        QVERIFY(newer != nullptr);
+        QCOMPARE(newer->id, 1);
+        QVERIFY(appimage::newerAsset(*release, tracked) == nullptr);
+    }
+
     void releasesPage() {
         QCOMPARE(appimage::releasesPage(*appimage::parseSource(u"o/r"_s)).toString(), u"https://github.com/o/r/releases"_s);
         QCOMPARE(appimage::releasesPage(*appimage::parseSource(u"gitlab.com/g/s/r"_s)).toString(), u"https://gitlab.com/g/s/r/-/releases"_s);

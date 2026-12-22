@@ -8,8 +8,8 @@
 
 #include <optional>
 
-/// The projects whose releases the user follows without installing anything from them, and
-/// the text they are kept as. Nothing is read, written or fetched here.
+/// The projects whose releases the user follows without installing anything from them, the
+/// packages that came from one, and the text both are kept as. Nothing is read, written or fetched here.
 namespace gitprojects {
 
 /// No record larger than this is read.
@@ -23,10 +23,30 @@ struct Project {
     bool operator==(const Project&) const = default;
 };
 
-/// Reads the record. Entries that name no project, or one that was named before, are left
-/// out. Nothing when the text is no record at all, which is then better not written over.
-std::optional<QList<Project>> parse(const QByteArray& text);
-QByteArray serialize(const QList<Project>& projects);
+/// A package of the system that was installed from a file of a project.
+struct Package {
+    QString name;              ///< of the package
+    QString version;           ///< as installed; with another one the package is from elsewhere by now
+    QString source;            ///< as appimage::sourceValue() writes it
+    bool preReleases = false;  ///< pre-releases are updates too
+    QString release;           ///< the release the file was in
+    qint64 asset = 0;          ///< the upload
+    QString variant;           ///< which file of a release it is, see appimage::variant()
+
+    bool operator==(const Package&) const = default;
+};
+
+struct Record {
+    QList<Project> projects;
+    QList<Package> packages;
+
+    bool operator==(const Record&) const = default;
+};
+
+/// Reads the record. Entries that name no project, or one or a package that was named before,
+/// are left out. Nothing when the text is no record at all, which is then better not written over.
+std::optional<Record> parse(const QByteArray& text);
+QByteArray serialize(const Record& record);
 
 /// Whether two sources name one project; none of the forges tells upper from lower case.
 bool sameProject(QStringView one, QStringView other);

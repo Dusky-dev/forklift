@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "pi/alpm.hpp"
+
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -118,5 +120,30 @@ struct FileList {
 
 /// May run on any thread.
 FileList fileList(const QString& name);
+
+/// A package file, read before anyone decides to install it; see pi::alpm::PackageFile.
+struct PackageFile {
+    struct Exposure {
+        pi::alpm::PackageFile::Exposure::Kind kind{};
+        QString path;
+    };
+
+    QString name;
+    QString version;
+    QString description;
+    QString url;
+    QString packager;
+    QStringList depends;
+    qint64 installSize = 0;
+    qint64 buildDate   = 0;  ///< seconds since the epoch, 0 when unknown
+    QString script;
+    QString installedVersion;  ///< of the installed package of that name; empty when there is none
+    QString installedScript;
+    QList<Exposure> exposures;
+    QStringList claims;
+};
+
+/// Unpacks the file, so not for the GUI thread. The error is a sentence for the user.
+std::expected<PackageFile, QString> inspect(const QString& path);
 
 }  // namespace alpmdb

@@ -19,7 +19,8 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade, Transaction::RateMirrors,
-    Transaction::RefreshFiles, Transaction::MarkExplicit, Transaction::MarkDependency, Transaction::Apply};
+    Transaction::RefreshFiles, Transaction::MarkExplicit, Transaction::MarkDependency, Transaction::InstallFile,
+    Transaction::Apply};
 /// Nothing is installed or removed, so there is no plan to work out.
 constexpr std::array MARK_KINDS{Transaction::MarkExplicit, Transaction::MarkDependency};
 constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup};
@@ -34,6 +35,7 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::RefreshFiles: return u"refresh-files"_s;
     case Transaction::MarkExplicit: return u"mark-explicit"_s;
     case Transaction::MarkDependency: return u"mark-dependencies"_s;
+    case Transaction::InstallFile: return u"install-file"_s;
     case Transaction::Apply:  // two of the above
     case Transaction::AurInstall:
     case Transaction::FlatpakInstall:
@@ -83,6 +85,7 @@ QString Transaction::title() const {
     case Install:
         return count > 1 ? tr("Install %n package(s)", "", count)
                          : tr("Install %1").arg(target);
+    case InstallFile:
     case FlatpakInstall: return tr("Install %1").arg(target);
     case Remove:
         return count > 1 ? tr("Remove %n package(s)", "", count)
@@ -127,6 +130,11 @@ QString Transaction::summary() const {
             ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
             : tr("paru will download the sources, build the package as your user and then ask for permission to install it. This can take a while.");
     case Remove: return tr("%n package(s) will be removed:", "", planCount());
+    case InstallFile:
+        return planCount() > 1
+            ? tr("%1 will be installed from the file you reviewed, and %n package(s) it needs from the repositories (%2 to download):", "", planCount() - 1)
+                  .arg(m_targets.value(0), qt_utils::format_size(m_downloadSize))
+            : tr("%1 will be installed from the file you reviewed:").arg(m_targets.value(0));
     case Apply: {
         const auto removing = std::ranges::count_if(m_plan, &PlanEntry::removing);
         return tr("Packages to install: %1 (%2 to download). Packages to remove: %3.")
@@ -215,7 +223,7 @@ void Transaction::appendLog(const QString& text) {
 
 void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Addon>& companions) {
     // AUR packages are only built from reviewed checkouts, see prepareAur()
-    if (m_state != Idle || kind == Apply || !std::ranges::contains(HELPER_KINDS, kind)) {
+    if (m_state != Idle || !std::ranges::contains(HELPER_KINDS, kind) || kind == InstallFile || kind == Apply) {
         return;
     }
     m_program = u"pkexec"_s;
@@ -255,6 +263,17 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
         + directories;
     m_workingDirectory = workingDirectory;
     begin(AurInstall, names);
+}
+
+void Transaction::prepareFile(const QString& name, const QString& path, const QByteArray& sha256) {
+    if (m_state != Idle) {
+        return;
+    }
+    m_program          = u"pkexec"_s;
+    m_file             = {QString::fromLatin1(sha256.toHex()), path};
+    m_args             = QStringList{helperPath(), helperVerb(InstallFile)} + m_file;
+    m_workingDirectory = u"/"_s;
+    begin(InstallFile, {name});
 }
 
 void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup) {
@@ -306,7 +325,7 @@ void Transaction::begin(Kind kind, const QStringList& targets, const QStringList
         m_planError = tr("%1 is missing. Reinstall the package installer.").arg(helperPath());
     }
     emit optionalsChanged();
-    if (m_planError.isEmpty() && (plansInstall() || kind == Remove || kind == Upgrade)) {
+    if (m_planError.isEmpty() && (plansInstall() || kind == InstallFile || kind == Remove || kind == Upgrade)) {
         replan();
     } else {
         emit planChanged();
@@ -337,7 +356,8 @@ void Transaction::replan() {
     m_replanning          = m_state != Idle;
     setState(Planning);
     emit planChanged();
-    QtConcurrent::run([op, targets, addons, removals = m_removals]() -> ChangePlanResult {
+    const auto file = m_kind == InstallFile ? qt_utils::to_std(m_file.value(1)) : std::string();
+    QtConcurrent::run([op, targets, addons, file, removals = m_removals]() -> ChangePlanResult {
         auto handle = Handle::open();
         if (!handle) {
             return std::unexpected(handle.error());
@@ -345,7 +365,8 @@ void Transaction::replan() {
         if (!removals.isEmpty()) {
             return handle->plan_changes(qt_utils::to_std_strings(targets), qt_utils::to_std_strings(removals), qt_utils::to_std_strings(addons));
         }
-        auto plan = handle->plan(op, qt_utils::to_std_strings(targets), qt_utils::to_std_strings(addons));
+        auto plan = file.empty() ? handle->plan(op, qt_utils::to_std_strings(targets), qt_utils::to_std_strings(addons))
+                                 : handle->plan_file(file);
         if (!plan) {
             return std::unexpected(std::move(plan.error()));
         }
@@ -391,6 +412,9 @@ void Transaction::replan() {
                     ? tr("%1 cannot be removed: %n installed package(s) depend on them.", nullptr, total).arg(names)
                     : tr("%1 cannot be removed: %n installed package(s) depend on it.", nullptr, total).arg(names);
                 m_planError      = head + u'\n' + (total > 8 ? tr("Among them: %1, …").arg(shown) : tr("Needed by: %1").arg(shown));
+            } else if (m_kind == InstallFile && failure.error.code == pi::ErrorCode::Unsupported) {
+                m_planError = tr("%1 cannot be installed next to %2. Remove that first if you want this package instead.")
+                                  .arg(m_targets.value(0), qt_utils::to_qstring_list(failure.blocked).join(u", "_s));
             } else if (m_kind != Upgrade || !m_targets.isEmpty() || failure.error.code == pi::ErrorCode::PermissionDenied) {
                 m_planError = qt_utils::to_qstring(failure.error.context);
                 if (m_kind == Upgrade && failure.error.code == pi::ErrorCode::InvalidArgument) {
@@ -431,7 +455,15 @@ void Transaction::replan() {
             }
             m_args << u"--"_s;
         }
-        m_args << targets << addons;
+        if (m_kind == InstallFile) {
+            // pacman is held to exactly these
+            m_args << m_file;
+            for (const auto& pkg : std::as_const(m_plan)) {
+                m_args << pkg.name;
+            }
+        } else {
+            m_args << targets << addons;
+        }
         if (result && m_kind == Apply && !result->removals.empty()) {
             const auto removal = QStringList{helperPath(), helperVerb(Remove)} + qt_utils::to_qstring_list(result->removals);
             if (result->remove_first) {

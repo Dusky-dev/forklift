@@ -49,6 +49,7 @@ struct Finding {
     QString excerpt;
 
     QString severityText() const;
+    bool operator==(const Finding&) const = default;
 };
 
 struct Analysis {

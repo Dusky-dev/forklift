@@ -94,6 +94,7 @@ class Transaction : public QObject {
         RefreshFiles,
         MarkExplicit,
         MarkDependency,
+        InstallFile,
         /// Installs and removes in one go.
         Apply };
     Q_ENUM(Kind)
@@ -132,6 +133,9 @@ class Transaction : public QObject {
     /// Builds reviewed AUR checkouts. `directories` hold the PKGBUILDs of `names`;
     /// `workingDirectory` must be empty, paru also looks for PKGBUILDs below it.
     void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory);
+    /// Installs the package `name` from the file `path`, which has to have the checksum
+    /// `sha256`, with the dependencies the repositories have.
+    void prepareFile(const QString& name, const QString& path, const QByteArray& sha256);
     /// Runs `flatpak` with `arguments`; `names` is what the dialog calls the operation.
     /// `cleanup` is a second run that follows a successful first one and may fail.
     void prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup = {});
@@ -178,6 +182,7 @@ class Transaction : public QObject {
     quint64 m_generation = 0;
     QString m_program;
     QStringList m_args;
+    QStringList m_file;         ///< of InstallFile: the checksum and the path
     /// A run of `m_program` that follows a successful one.
     struct FollowUp {
         QStringList args;

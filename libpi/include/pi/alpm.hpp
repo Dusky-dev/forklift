@@ -9,6 +9,7 @@
 
 #include <functional>   // for function_ref, identity
 #include <memory>       // for unique_ptr
+#include <optional>     // for optional
 #include <span>         // for span
 #include <string>       // for string
 #include <string_view>  // for string_view
@@ -160,6 +161,40 @@ struct FileList {
 /// that database up to the entry, so not for the GUI thread.
 [[nodiscard]] auto file_list(const pacman_conf::Config& config, const std::string& name) -> FileList;
 
+/// A package file, read before anyone decides to install it.
+struct PackageFile {
+    /// Something in a package that acts with root's rights or by itself, apart from the install script.
+    struct Exposure {
+        enum class Kind : std::uint8_t {
+            SetId,       ///< a program that runs as its owner or group, whoever starts it
+            Hook,        ///< run by pacman during later transactions
+            Privileges,  ///< rules for sudo, doas or polkit
+            Service,     ///< units and rules of the system: systemd, udev, cron
+            Login,       ///< run when someone logs in
+        };
+        Kind kind{};
+        std::string path;  ///< absolute
+    };
+
+    std::string name;
+    std::string version;
+    std::string description;
+    std::string url;
+    std::string packager;
+    /// As written by the package, with versions.
+    std::vector<std::string> depends;
+    std::vector<std::string> conflicts;
+    std::int64_t install_size{};
+    std::int64_t build_date{};
+    std::size_t file_count{};
+    /// The text of the script pacman runs as root when the package is installed, updated or removed.
+    std::string install_script;
+    std::vector<Exposure> exposures;
+    /// Packages of the repositories whose place it wants to take: by its name, or by what it
+    /// provides or replaces. Sorted. A package that names any is not one to install.
+    std::vector<std::string> claims;
+};
+
 /// A read-only libalpm handle.
 class Handle final {
  public:
@@ -185,6 +220,16 @@ class Handle final {
     /// Everything empty for a name the databases do not have.
     [[nodiscard]] auto relations(const std::string& name) const -> Relations;
 
+    /// Reads the package file at `path`. Its signature is not looked at.
+    [[nodiscard]] auto inspect(const std::string& path) const -> Result<PackageFile>;
+
+    /// The version and the install script of an installed package; the rest is not filled in.
+    [[nodiscard]] auto installed(const std::string& name) const -> std::optional<PackageFile>;
+
+    /// What installing the package file at `path` does, with the dependencies the repositories
+    /// have. One that would remove a package is an error with its name in `blocked`.
+    [[nodiscard]] auto plan_file(const std::string& path) noexcept -> PlanResult;
+
     /// Prepare without taking the database lock. All results outlive the handle.
     /// For an upgrade, `targets` are the packages it leaves as they are, like `pacman -Syu --ignore`.
     [[nodiscard]] auto plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons = {}) noexcept -> PlanResult;
@@ -197,7 +242,7 @@ class Handle final {
     using Raw = std::unique_ptr<alpm_handle_t, decltype(&alpm_release)>;
     /// `removals` go along with an installation and are not in the result, unlike what conflicts with it.
     [[nodiscard]] auto prepare(Operation op, std::span<const std::string> targets, std::span<const std::string> addons,
-        std::span<const std::string> removals) noexcept -> PlanResult;
+        std::span<const std::string> removals, const char* file = nullptr) noexcept -> PlanResult;
     [[nodiscard]] auto is_held(const char* name) const noexcept -> bool;
 
     Handle(Raw raw, std::vector<std::string> held) noexcept : m_raw(std::move(raw)), m_held(std::move(held)) { }

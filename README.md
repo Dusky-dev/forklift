@@ -59,11 +59,16 @@ Flatpak apps and add AppImage files to the menu.
   and checksum listed for it. Codeberg lists no checksum and GitLab neither, and
   the dialog says so.
 - **Git** is opt-in like the others. Its page takes the link of a project on
-  GitHub, Codeberg or GitLab.com, shows what the newest release offers, and either
-  adds its AppImage or only follows the project: nothing is installed then, and a
-  newer release is shown until it is marked as seen. The page lists everything that
-  came from a project, AppImages included, and the Updates page points to it when
-  there is something new. Followed projects are kept in
+  GitHub, Codeberg or GitLab.com, shows what the newest release offers, and
+  adds its AppImage, installs its Arch package (`.pkg.tar.*`) or only follows the
+  project: nothing is installed then, and a newer release is shown until it is
+  marked as seen. A package is downloaded and reviewed first, every update too:
+  the page shows who built it, its install script with the marks of the check and
+  what changed in it, and the files that act on their own, such as services, hooks
+  or programs that run as root. A package that has the name of one in the
+  repositories, or provides or replaces one, is refused. The page lists everything
+  that came from a project, AppImages included, and the Updates page points to it
+  when there is something new. Projects and packages are recorded in
   `~/.local/share/cachyos-pi/git-projects.json`.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
@@ -80,13 +85,16 @@ Flatpak apps and add AppImage files to the menu.
   Plasma the background and buttons of your window decoration.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `cachyos-pi-helper`, a tiny pkexec helper that only accepts
-  `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit`, `rate-mirrors` (which runs
+  `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit`, `install-file`, `rate-mirrors` (which runs
   `cachyos-rate-mirrors`) and `refresh-files` (`pacman -Fy`), plus the three pacman calls paru makes to
   install what it built. paru is started with the helper in place of sudo, so one
   authentication covers a whole AUR build. Each operation has its own polkit
   action and prompt: being allowed to install from the repositories does not
   allow installing a package file. pacman runs in a session of its own and is
   never interrupted. Replacing conflicting packages requires a fresh authorization.
+  `install-file` copies the package to a folder only root can write to, compares the
+  copy with the checksum of the file that was reviewed and installs that copy. pacman
+  is held to the package names in the preview, and the password is asked for every time.
   After installing new optional dependencies, the app requests separate authorization
   to mark them with `pacman -D --asdeps` so they can be cleaned up as orphans.
   For an upgrade or replacement, the helper reads the configured hook directories
@@ -231,7 +239,8 @@ the package database, so they are only done in the app.
 | `src/appimageclient.*`, `src/appimagedesktop.*` | AppImage files: add, list, remove; menu entry rewriting |
 | `src/appimagesource.*` | releases on GitHub, Codeberg and GitLab: links, answers, which file to take |
 | `src/releasechecker.*` | asks those sites about the newest releases and keeps the answers |
-| `src/gitclient.*`, `src/gitprojects.*` | projects that are followed without installing anything |
+| `src/gitclient.*`, `src/gitprojects.*` | projects that are followed, and Arch packages from them: download, review, record |
+| `src/assetdownload.*` | downloads a file of a release and checks its size and checksum |
 | `src/pkgscan.*` | static PKGBUILD and script check |
 | `src/scan/` | the `cachyos-pi-scan` command line tool |
 | `tests/` | unit tests for the check, the AppImage menu entries and `pkglist.yaml` |

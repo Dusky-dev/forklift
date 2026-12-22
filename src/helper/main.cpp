@@ -8,6 +8,10 @@
 // sudo. It accepts only the three operations paru uses to install what it built, so
 // that one authentication covers a whole build instead of one per step.
 //
+// "install-file" installs one package file the user downloaded or built. The file is first
+// copied to where only root can write, and the copy has to have the checksum the user was
+// shown. What pacman then does is held to the packages named with it, and removes none.
+//
 // One more verb ranks the mirrors with cachyos-rate-mirrors, which takes no arguments.
 
 #include "shared.hpp"
@@ -34,6 +38,9 @@
 #include <utility>       // for pair
 #include <vector>        // for vector
 
+#include <fcntl.h>         // for open
+#include <sys/sendfile.h>  // for sendfile
+#include <sys/stat.h>      // for fstat
 #include <sys/wait.h>  // for waitpid, WIFEXITED
 #include <unistd.h>    // for fork, setsid, execve, _exit
 
@@ -70,6 +77,9 @@ struct Command {
     const char* program;
     Args args;
     std::string guard{};
+    /// A package file that is copied out of the caller's reach and then added to `args`.
+    std::string file{};
+    std::string sha256{};
 };
 
 constexpr auto is_package_file_name(std::string_view name) noexcept -> bool {
@@ -102,6 +112,7 @@ auto usage() noexcept -> std::optional<Args> {
     std::println(stderr, "usage: cachyos-pi-helper install <pkg>... | remove <pkg>... | upgrade [left out]... | rate-mirrors | refresh-files\n"
                          "       cachyos-pi-helper mark-dependencies <pkg>... | mark-explicit <pkg>...\n"
                          "       cachyos-pi-helper replace install|upgrade <removal>... -- <incoming>... -- [target...]\n"
+                         "       cachyos-pi-helper install-file <sha256> <file> <incoming>...\n"
                          "       cachyos-pi-helper pacman --sync|--upgrade|--database [options] -- <target>...");
     return std::nullopt;
 }
@@ -199,6 +210,39 @@ auto pacman_args(std::string_view verb, Arguments rest) noexcept -> std::optiona
     return usage();
 }
 
+/// The hook that stops pacman when it would do more than was agreed to: install a package that
+/// is not one of `incoming`, when there are any, or remove one that is not one of `removals`.
+auto guard_for(Arguments removals, Arguments incoming) noexcept -> std::string {
+    std::string guard = "[Trigger]\nOperation = Remove\nType = Package\nTarget = *\n";
+    for (auto name : removals) {
+        guard += std::format("Target = !{}\n", name);
+    }
+    if (!incoming.empty()) {
+        guard += "\n[Trigger]\nOperation = Install\nOperation = Upgrade\nType = Package\nTarget = *\n";
+        for (auto name : incoming) {
+            guard += std::format("Target = !{}\n", name);
+        }
+    }
+    guard += "\n[Action]\nWhen = PreTransaction\nDescription = The transaction changed. Review it again.\nExec = /usr/bin/false\nAbortOnFail\n";
+    return guard;
+}
+
+auto install_file(Arguments arguments) noexcept -> std::optional<Command> {
+    if (arguments.size() < 3) {
+        usage();
+        return std::nullopt;
+    }
+    const auto sha256   = arguments[0];
+    const auto incoming = arguments.subspan(2);
+    auto file           = resolve_package_file(arguments[1]);
+    const bool checksum = sha256.size() == 64 && std::ranges::all_of(sha256, [](char c) { return is_digit(c) || (c >= 'a' && c <= 'f'); });
+    if (!checksum || !file || !std::ranges::all_of(incoming, is_package_name)) {
+        refuse("invalid package file or name:", arguments[1]);
+        return std::nullopt;
+    }
+    return Command{kPacman, {"pacman", "-U", "--noconfirm", "--"}, guard_for({}, incoming), *std::move(file), std::string{sha256}};
+}
+
 auto command_for(Arguments arguments) noexcept -> std::optional<Command> {
     if (arguments.size() == 1 && arguments.front() == "rate-mirrors"sv) {
         return Command{helper::kRateMirrors, {"cachyos-rate-mirrors"}};
@@ -206,6 +250,9 @@ auto command_for(Arguments arguments) noexcept -> std::optional<Command> {
     if (arguments.empty()) {
         usage();
         return std::nullopt;
+    }
+    if (arguments.front() == "install-file"sv) {
+        return install_file(arguments.subspan(1));
     }
     auto verb    = arguments.front();
     auto targets = arguments.subspan(1);
@@ -236,18 +283,10 @@ auto command_for(Arguments arguments) noexcept -> std::optional<Command> {
     // approved literal names from each trigger. The name whitelist forbids glob syntax.
     std::string guard;
     if (!removals.empty() || verb == "upgrade"sv) {
-        guard = "[Trigger]\nOperation = Remove\nType = Package\nTarget = *\n";
-        for (auto name : removals) {
-            guard += std::format("Target = !{}\n", name);
-        }
+        guard = guard_for(removals, incoming);
         if (!incoming.empty()) {
             args->insert(std::ranges::find(*args, "--"sv), "--ask=4");
-            guard += "\n[Trigger]\nOperation = Install\nOperation = Upgrade\nType = Package\nTarget = *\n";
-            for (auto name : incoming) {
-                guard += std::format("Target = !{}\n", name);
-            }
         }
-        guard += "\n[Action]\nWhen = PreTransaction\nDescription = The transaction changed. Review it again.\nExec = /usr/bin/false\nAbortOnFail\n";
     }
     return Command{kPacman, std::move(*args), std::move(guard)};
 }
@@ -318,6 +357,77 @@ struct Guard {
     }
 };
 
+/// The copy of a package file that pacman is given. Whoever called can change the file it was
+/// made from at any time, but not the copy, so what is checked is what gets installed.
+struct Staged {
+    std::string dir, file;
+    ~Staged() {
+        if (!file.empty() && unlink(file.c_str()) != 0 && errno != ENOENT) {
+            std::perror("unlink");
+        }
+        if (!dir.empty() && rmdir(dir.c_str()) != 0) {
+            std::perror("rmdir");
+        }
+    }
+
+    bool prepare(Command& command) {
+        // not /run, which is in memory: packages can be large
+#ifdef PI_HELPER_TESTING
+        char path[] = "/tmp/cachyos-pi-XXXXXX";
+#else
+        char path[] = "/var/tmp/cachyos-pi-XXXXXX";
+#endif
+        // the name was resolved before; a link that took its place since is not followed, and a
+        // pipe does not block
+        const Descriptor source{open(command.file.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)};
+        struct stat info{};
+        if (source.fd < 0 || fstat(source.fd, &info) != 0 || !S_ISREG(info.st_mode) || !mkdtemp(path)) {
+            return false;
+        }
+        dir  = path;
+        file = dir + "/package.pkg.tar";
+        const Descriptor target{open(file.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600)};
+        if (target.fd < 0 || !copy(source.fd, target.fd, info.st_size)) {
+            return false;
+        }
+        // a program of its own: a library for this would come with many others, all running as root
+        const auto sum = pi::utils::run({program_path("/usr/bin/sha256sum"), file});
+        if (!sum.ok() || !sum.output.starts_with(command.sha256 + ' ')) {
+            return false;
+        }
+        command.args.push_back(file);
+        return true;
+    }
+
+ private:
+    struct Descriptor {
+        int fd;
+        explicit Descriptor(int opened) : fd(opened) { }
+        Descriptor(const Descriptor&)                    = delete;
+        auto operator=(const Descriptor&) -> Descriptor& = delete;
+        ~Descriptor() {
+            if (fd >= 0) {
+                close(fd);
+            }
+        }
+    };
+
+    /// No more than `size` bytes: a file that keeps growing must not fill the disk.
+    static bool copy(int source, int target, off_t size) {
+        while (size > 0) {
+            const auto copied = sendfile(target, source, nullptr, static_cast<std::size_t>(std::min<off_t>(size, 1 << 30)));
+            if (copied < 0 && errno == EINTR) {
+                continue;
+            }
+            if (copied <= 0) {
+                return false;
+            }
+            size -= copied;
+        }
+        return true;
+    }
+};
+
 // TODO(vnepogodin): also gucc function
 auto c_strings(std::span<std::string> strings) noexcept -> std::vector<char*> {
     auto pointers = strings
@@ -353,6 +463,11 @@ auto run(Command& command) noexcept -> int {
     Guard guard;
     if (!command.guard.empty() && !guard.prepare(command)) {
         std::println(stderr, "Cannot verify package changes. Review the transaction again.");
+        return kRefused;
+    }
+    Staged staged;
+    if (!command.file.empty() && !staged.prepare(command)) {
+        std::println(stderr, "The package file could not be copied, or it is not the one that was reviewed.");
         return kRefused;
     }
     std::array environment{"PATH=/usr/bin"s, "LC_ALL=C.UTF-8"s};

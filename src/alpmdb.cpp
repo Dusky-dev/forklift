@@ -116,6 +116,40 @@ auto fileList(const QString& name) -> FileList {
     };
 }
 
+auto inspect(const QString& path) -> std::expected<PackageFile, QString> {
+    const auto handle = pi::alpm::Handle::open();
+    if (!handle) {
+        return std::unexpected(openError(handle.error()));
+    }
+    const auto found = handle->inspect(qt_utils::to_std(path));
+    if (!found) {
+        return std::unexpected(QCoreApplication::translate("alpmdb", "This file cannot be used as a package: %1").arg(qt_utils::to_qstring(found.error().context)));
+    }
+    PackageFile result{
+        .name             = qt_utils::to_qstring(found->name),
+        .version          = qt_utils::to_qstring(found->version),
+        .description      = qt_utils::to_qstring(found->description),
+        .url              = qt_utils::to_qstring(found->url),
+        .packager         = qt_utils::to_qstring(found->packager),
+        .depends          = qt_utils::to_qstring_list(found->depends),
+        .installSize      = found->install_size,
+        .buildDate        = found->build_date,
+        .script           = qt_utils::to_qstring(found->install_script),
+        .installedVersion = {},
+        .installedScript  = {},
+        .exposures        = {},
+        .claims           = qt_utils::to_qstring_list(found->claims),
+    };
+    for (const auto& exposure : found->exposures) {
+        result.exposures << PackageFile::Exposure{exposure.kind, qt_utils::to_qstring(exposure.path)};
+    }
+    if (const auto installed = handle->installed(found->name)) {
+        result.installedVersion = qt_utils::to_qstring(installed->version);
+        result.installedScript  = qt_utils::to_qstring(installed->install_script);
+    }
+    return result;
+}
+
 auto load() -> std::expected<Databases, QString> {
     const auto config = pi::pacman_conf::read_checked();
     if (!config) {
