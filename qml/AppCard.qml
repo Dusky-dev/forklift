@@ -11,25 +11,30 @@ AbstractButton {
     property string source
     property bool installed: false
     property bool upgradable: false
+    /// Tick boxes are shown on every card, not only on the one under the mouse.
     property bool selectMode: false
-    /// Selected packages can be tagged as well as removed: do not announce a removal yet.
-    property bool neutralSelection: false
+    /// The card can be ticked, apart from its install or remove icon.
+    property bool markable: false
     property bool showTags: false
 
     /// Shift+click selects everything up to this card. Without it, it is a plain click.
     property bool selectsRanges: false
 
-    /// It was selected or deselected here.
-    signal marked
+    /// It was ticked, or put on the pending list, here.
+    signal toggled
     signal rangeClicked
 
     function toggle(): void {
-        Backend.toggleSelected(pkgName);
-        marked();
+        if (markable)
+            Backend.toggleMarked(pkgName);
+        else
+            Backend.togglePending(pkgName);
+        toggled();
     }
 
     // AppCard is only used for alpm packages, where foreign entries exist only when installed.
-    readonly property bool selected: Backend.selectedCount > 0 && Backend.isSelected(pkgName)
+    readonly property bool queued: Backend.pendingCount > 0 && Backend.isPending(pkgName)
+    readonly property bool marked: markable && Backend.markedCount > 0 && Backend.isMarked(pkgName)
 
     implicitWidth: 300
     implicitHeight: 104
@@ -43,7 +48,6 @@ AbstractButton {
         }
     }
 
-    readonly property bool removing: selected && installed && !neutralSelection
     // `revision` only makes the binding look again after a change.
     readonly property list<appTag> tags: showTags ? tagsOf(pkgName, Backend.tags.revision) : []
 
@@ -67,11 +71,11 @@ AbstractButton {
     }
 
     background: Card {
-        hovered: root.hovered || selectButton.hovered
+        hovered: root.hovered || selectButton.hovered || queueButton.hovered
         focused: root.visualFocus
-        selected: root.selected
-        forRemoval: root.installed && !root.neutralSelection
-        marking: selectButton.hovered
+        selected: root.queued || root.marked
+        forRemoval: root.installed && (root.queued || queueButton.hovered)
+        marking: selectButton.hovered || queueButton.hovered
     }
 
     contentItem: Item {
@@ -95,13 +99,13 @@ AbstractButton {
             spacing: 4
 
             SectionTitle {
-                width: texts.width - (selectButton.visible ? 26 : 0)
+                width: texts.width - 32
                 text: root.title
                 elide: Text.ElideRight
             }
 
             Muted {
-                width: texts.width
+                width: texts.width - 32
                 text: root.summary
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
@@ -119,7 +123,7 @@ AbstractButton {
                 }
 
                 Pill {
-                    visible: root.installed && !root.selected
+                    visible: root.installed && !root.queued
                     text: root.upgradable ? qsTr("Update available") : qsTr("Installed")
                     glyph: root.upgradable ? "M12 19V5M6 11l6-6l6 6" : "M5 12.5l4.5 4.5L19 7"
                     ink: root.upgradable ? Look.warning : Look.text
@@ -128,10 +132,10 @@ AbstractButton {
                 }
 
                 Pill {
-                    visible: root.selected
-                    text: root.removing ? qsTr("Will be removed") : root.installed ? qsTr("Selected") : qsTr("Will be installed")
-                    glyph: root.removing ? "M6 12h12" : root.installed ? "M5 12.5l4.5 4.5L19 7" : "M12 6v12M6 12h12"
-                    ink: selectButton.ink
+                    visible: root.queued
+                    text: root.installed ? qsTr("Will be removed") : qsTr("Will be installed")
+                    glyph: root.installed ? "M6 12h12" : "M12 6v12M6 12h12"
+                    ink: queueButton.ink
                     color: Look.surface
                 }
 
@@ -150,16 +154,23 @@ AbstractButton {
             }
         }
 
+        QueueButton {
+            id: queueButton
+            anchors.verticalCenter: content.verticalCenter
+            anchors.right: content.right
+            anchors.rightMargin: 12
+            queued: root.queued
+            forRemoval: root.installed
+            itemName: root.title
+            onClicked: Backend.togglePending(root.pkgName)
+        }
+
         SelectToggle {
             id: selectButton
-            anchors.top: content.top
-            anchors.topMargin: 8
-            anchors.right: content.right
-            anchors.rightMargin: 8
-            visible: root.selectMode || root.selected || root.hovered || root.visualFocus || hovered || Backend.selectedCount > 0
-            selected: root.selected
-            forRemoval: root.installed
-            neutral: root.neutralSelection
+            x: 4
+            y: 4
+            visible: root.markable && (root.selectMode || root.hovered || root.visualFocus || hovered || Backend.markedCount > 0)
+            selected: root.marked
             itemName: root.title
             onClicked: root.toggle()
         }

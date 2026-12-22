@@ -62,6 +62,9 @@ class PackageFilter : public QSortFilterProxyModel {
     Q_PROPERTY(QStringList names READ names WRITE setNames NOTIFY namesChanged FINAL)
     /// At most this many of names.
     Q_PROPERTY(int limit READ limit WRITE setLimit NOTIFY limitChanged FINAL)
+    Q_PROPERTY(Order order READ order WRITE setOrder NOTIFY orderChanged FINAL)
+    /// The other way round: the smallest or the oldest first, names from Z to A.
+    Q_PROPERTY(bool reversed READ reversed WRITE setReversed NOTIFY reversedChanged FINAL)
     Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
 
  public:
@@ -70,6 +73,10 @@ class PackageFilter : public QSortFilterProxyModel {
     /// Why a package is installed, or what it is.
     enum Type { AnyType, AppType, ExplicitType, DependencyType, OrphanType, ForeignType };
     Q_ENUM(Type)
+    /// Relevance is the best match first, then apps, then the rest by name. Sizes and dates go
+    /// from the largest and the newest down.
+    enum Order { RelevanceOrder, NameOrder, RepositoryOrder, SizeOrder, InstallDateOrder, BuildDateOrder };
+    Q_ENUM(Order)
 
     explicit PackageFilter(QObject* parent = nullptr);
 
@@ -95,6 +102,10 @@ class PackageFilter : public QSortFilterProxyModel {
     void setNames(const QStringList& names);
     int limit() const { return m_limit; }
     void setLimit(int limit);
+    Order order() const { return m_order; }
+    void setOrder(Order order);
+    bool reversed() const { return m_reversed; }
+    void setReversed(bool reversed);
     int count() const { return rowCount(); }
 
     [[nodiscard]] static bool isOfType(const Package& pkg, Type type);
@@ -116,6 +127,8 @@ class PackageFilter : public QSortFilterProxyModel {
     void untaggedChanged();
     void namesChanged();
     void limitChanged();
+    void orderChanged();
+    void reversedChanged();
     void countChanged();
 
  protected:
@@ -145,6 +158,8 @@ class PackageFilter : public QSortFilterProxyModel {
     QStringList m_names;
     QHash<QString, int> m_position;  ///< in `m_names`
     int m_limit = -1;
+    Order m_order   = RelevanceOrder;
+    bool m_reversed = false;
     mutable QList<int> m_rank;  ///< search rank per source row, filled by filterAcceptsRow
     int m_count        = 0;
     bool m_refiltering = false;

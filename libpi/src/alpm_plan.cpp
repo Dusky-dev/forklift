@@ -129,13 +129,124 @@ auto optionals(alpm_handle_t* handle, std::span<alpm_pkg_t* const> roots, std::s
     return result;
 }
 
+/// What `pacman -Rs` removes: `names` and the dependencies nothing else needs. Whether something
+/// still needs `names` is not checked.
+auto with_unneeded(alpm_handle_t* handle, std::span<const std::string> names) noexcept -> std::vector<alpm_pkg_t*> {
+    Preview preview{handle};
+    auto* local = alpm_get_localdb(handle);
+    if (alpm_trans_init(handle, ALPM_TRANS_FLAG_NOLOCK | ALPM_TRANS_FLAG_RECURSE | ALPM_TRANS_FLAG_NODEPS) != 0) {
+        return {};
+    }
+    preview.started = true;
+    for (const auto& name : names) {
+        if (auto* pkg = alpm_db_get_pkg(local, name.c_str()); !pkg || alpm_remove_pkg(handle, pkg) != 0) {
+            return {};
+        }
+    }
+    alpm_list_t* data{};
+    if (alpm_trans_prepare(handle, &data) != 0) {
+        return {};
+    }
+    // the transaction has copies of its own
+    std::vector<alpm_pkg_t*> packages;
+    for_each_item<alpm_pkg_t>(alpm_trans_get_remove(handle), [&](auto* pkg) {
+        packages.push_back(alpm_db_get_pkg(local, alpm_pkg_get_name(pkg)));
+    });
+    return packages;
+}
+
+auto depends_on(alpm_pkg_t* pkg, alpm_pkg_t* dependency) noexcept -> bool {
+    const Packages candidate{alpm_list_add(nullptr, dependency), alpm_list_free};
+    bool found{};
+    for_each_item<alpm_depend_t>(alpm_pkg_get_depends(pkg), [&](auto* dep) {
+        const auto spec = expression(*dep);
+        found           = found || (spec && alpm_find_satisfier(candidate.get(), spec.get()));
+    });
+    return found;
+}
+
 }  // namespace
 
 namespace pi::alpm {
 
-auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons, const char* file) noexcept -> PlanResult {
+auto Handle::is_held(const char* name) const noexcept -> bool {
+    return std::ranges::any_of(m_held, [name](const auto& pattern) { return fnmatch(pattern.c_str(), name, 0) == 0; });
+}
+
+auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons) noexcept -> PlanResult {
+    return prepare(op, targets, addons, {});
+}
+
+auto Handle::plan_changes(std::span<const std::string> targets, std::span<const std::string> removals,
+    std::span<const std::string> addons) noexcept -> ChangePlanResult {
+    if (removals.empty() || std::ranges::any_of(removals, [&](const auto& name) { return std::ranges::contains(targets, name); })) {
+        return make_error(ErrorCode::InvalidArgument, "Invalid transaction targets");
+    }
+    const auto is_removal = [&](const std::string& name) { return std::ranges::contains(removals, name); };
+
+    // Both at once says whether the result holds together, each run alone which one can go first.
+    auto both = prepare(Operation::Install, targets, addons, removals);
+    if (!both) {
+        return std::unexpected{std::move(both.error())};
+    }
+    ChangePlan plan{{std::move(*both)}, {}, {}, false};
+    if (const auto alone = prepare(Operation::Install, targets, addons, {}); alone) {
+        for (const auto& pkg : alone->remove) {
+            plan.replaced.push_back(pkg.name);
+        }
+    } else if (plan.remove.empty() && prepare(Operation::Remove, removals, {}, {})) {
+        plan.remove_first = true;
+    } else {
+        return std::unexpected{alone.error()};
+    }
+    for (const auto& name : removals) {
+        if (!std::ranges::contains(plan.replaced, name)) {
+            plan.removals.push_back(name);
+        }
+    }
+
+    // prepare() left out the removals, and pacman -Rs takes their unneeded dependencies along
+    auto* handle = m_raw.get();
+    auto* local  = alpm_get_localdb(handle);
+    auto* sync   = alpm_get_syncdbs(handle);
+    auto going   = with_unneeded(handle, removals);
+    if (going.empty()) {
+        return make_error(ErrorCode::Unknown, alpm_strerror(alpm_errno(handle)));
+    }
+    std::vector<alpm_pkg_t*> staying;
+    for (const auto& pkg : plan.add) {
+        if (auto* added = alpm_find_dbs_satisfier(handle, sync, pkg.name.c_str())) {
+            staying.push_back(added);
+        }
+    }
+    // an unneeded dependency that a new package needs is not unneeded any more, nor is what it needs itself
+    for (std::size_t i = 0; i < staying.size(); ++i) {
+        std::erase_if(going, [&](auto* pkg) {
+            if (is_removal(alpm_pkg_get_name(pkg)) || !depends_on(staying[i], pkg)) {
+                return false;
+            }
+            staying.push_back(pkg);
+            return true;
+        });
+    }
+    for (auto* pkg : going) {
+        const std::string name{alpm_pkg_get_name(pkg)};
+        if (is_held(name.c_str())) {
+            return make_error(ErrorCode::PermissionDenied, fmt::format(FMT_COMPILE("HoldPkg: {}"), name));
+        }
+        if (alpm_db_get_pkg(local, name.c_str()) && !std::ranges::contains(plan.remove, name, &Plan::Package::name)
+            && !std::ranges::contains(plan.add, name, &Plan::Package::name)) {
+            plan.remove.emplace_back(name, alpm_pkg_get_version(pkg), is_removal(name), true);
+        }
+    }
+    return plan;
+}
+
+auto Handle::prepare(Operation op, std::span<const std::string> targets, std::span<const std::string> addons,
+    std::span<const std::string> removals, const char* file) noexcept -> PlanResult {
     if ((op != Operation::Upgrade && targets.empty() != (file != nullptr)) || (op != Operation::Install && !addons.empty())
-        || !std::ranges::all_of(targets, utils::is_package_name) || !std::ranges::all_of(addons, utils::is_package_name)) {
+        || !std::ranges::all_of(targets, utils::is_package_name) || !std::ranges::all_of(addons, utils::is_package_name)
+        || !std::ranges::all_of(removals, utils::is_package_name)) {
         return make_error(ErrorCode::InvalidArgument, "Invalid transaction targets");
     }
 
@@ -214,6 +325,15 @@ auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<
             return error();
         }
     }
+    for (const auto& name : removals) {
+        auto* pkg = alpm_db_get_pkg(local, name.c_str());
+        if (!pkg) {
+            return make_error(ErrorCode::NotFound, fmt::format(FMT_COMPILE("{}: {}"), name, alpm_strerror(ALPM_ERR_PKG_NOT_FOUND)));
+        }
+        if (alpm_remove_pkg(handle, pkg) != 0) {
+            return error();
+        }
+    }
 
     if (file != nullptr) {
         auto loaded = detail::load(handle, file);
@@ -239,7 +359,10 @@ auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<
         if (op == Operation::Install && requested.contains(name)) {
             return make_error(ErrorCode::InvalidArgument, fmt::format(FMT_COMPILE("Conflicting target: {}"), name));
         }
-        if (std::ranges::any_of(m_held, [name](const auto& pattern) { return fnmatch(pattern.c_str(), name, 0) == 0; })) {
+        if (std::ranges::contains(removals, std::string_view{name})) {
+            continue;
+        }
+        if (is_held(name)) {
             return make_error(ErrorCode::PermissionDenied, fmt::format(FMT_COMPILE("HoldPkg: {}"), name));
         }
         // removals
@@ -267,7 +390,7 @@ auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<
 }
 
 auto Handle::plan_file(const std::string& path) noexcept -> PlanResult {
-    auto result = plan(Operation::Install, {}, {}, path.c_str());
+    auto result = prepare(Operation::Install, {}, {}, {}, path.c_str());
     if (result && !result->remove.empty()) {
         PlanError failure{{ErrorCode::Unsupported, "The package conflicts with installed ones"}};
         for (auto& pkg : result->remove) {

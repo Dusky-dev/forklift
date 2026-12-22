@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "packagerelations.hpp"
+#include "launcher.hpp"
 #include "memory.hpp"
 
 #include <QtConcurrent/QtConcurrentRun>
@@ -10,6 +11,7 @@ void PackageRelations::setName(const QString& name) {
     }
     m_name      = name;
     m_relations = {};
+    m_menuEntry.clear();
     m_list      = {};
     emit nameChanged();
     read();
@@ -48,11 +50,16 @@ void PackageRelations::read() {
     }
     ++m_loading;
     emit changed();
-    QtConcurrent::run(alpmdb::relations, m_name).then(this, [this, generation = ++m_generation](const alpmdb::Relations& result) {
+    QtConcurrent::run([name = m_name] {
+        auto relations = alpmdb::relations(name);
+        auto menuEntry = launcher::menuEntry(relations.files, name);
+        return std::pair{std::move(relations), std::move(menuEntry)};
+    }).then(this, [this, generation = ++m_generation](const std::pair<alpmdb::Relations, QString>& result) {
         releaseFreedMemory();  // the databases read for this
         --m_loading;
         if (generation == m_generation) {
-            m_relations = result;
+            m_relations = result.first;
+            m_menuEntry = result.second;
         }
         emit changed();
     });

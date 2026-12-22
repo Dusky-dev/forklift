@@ -23,6 +23,8 @@ class PackageRelations : public QObject, public QQmlParserStatus {
     Q_PROPERTY(QStringList provides READ provides NOTIFY changed FINAL)
     Q_PROPERTY(QStringList requiredBy READ requiredBy NOTIFY changed FINAL)
     Q_PROPERTY(QStringList files READ files NOTIFY changed FINAL)
+    /// The menu entry that starts the installed app; empty when it has none.
+    Q_PROPERTY(QString menuEntry READ menuEntry NOTIFY changed FINAL)
     /// What `listFiles` found: whether pacman has file lists, their version and the files.
     Q_PROPERTY(bool listsDownloaded READ listsDownloaded NOTIFY changed FINAL)
     Q_PROPERTY(QString listedVersion READ listedVersion NOTIFY changed FINAL)
@@ -41,6 +43,7 @@ class PackageRelations : public QObject, public QQmlParserStatus {
     QStringList provides() const { return m_relations.provides; }
     QStringList requiredBy() const { return m_relations.requiredBy; }
     QStringList files() const { return m_relations.files; }
+    QString menuEntry() const { return m_menuEntry; }
     bool listsDownloaded() const { return m_list.downloaded; }
     QString listedVersion() const { return m_list.version; }
     QStringList listedFiles() const { return m_list.files; }
@@ -59,6 +62,7 @@ class PackageRelations : public QObject, public QQmlParserStatus {
     void readList();
 
     alpmdb::Relations m_relations;
+    QString m_menuEntry;
     alpmdb::FileList m_list;
     QString m_name;
     int m_revision   = 0;

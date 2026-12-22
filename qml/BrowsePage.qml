@@ -25,19 +25,27 @@ Item {
 
     signal openPackage(string name)
 
+    // Installed packages are ticked, to tag or remove them. The others can only be installed.
+    function pick(names: list<string>): void {
+        if (installedOnly)
+            Backend.mark(names);
+        else
+            Backend.queueMany(names, false);
+    }
+
     function selectAll(): void {
-        selecting = true;
-        Backend.selectMany(filter.shownNames(), installedOnly);
+        selecting = installedOnly;
+        pick(filter.shownNames());
     }
 
     function selectRange(name: string): void {
         const shown = filter.shownNames();
         const from = shown.indexOf(anchorName);
         if (from < 0) {
-            Backend.toggleSelected(name);
+            pick([name]);
             anchorName = name;
         } else {
-            Backend.selectMany(filter.namesBetween(from, shown.indexOf(name)), installedOnly);
+            pick(filter.namesBetween(from, shown.indexOf(name)));
         }
     }
 
@@ -62,6 +70,8 @@ Item {
     }
 
     Component.onCompleted: if (installedOnly) type = types.has(remembered.type) ? remembered.type : ""
+
+    Component.onDestruction: Backend.clearMarked()
 
     Connections {
         target: Backend.tags
@@ -93,6 +103,8 @@ Item {
         tagStore: Backend.tags
         tag: root.tag === root.untagged ? "" : root.tag
         untagged: root.tag === root.untagged
+        order: sorting.order
+        reversed: sorting.reversed
         // A search, a group or the installed view covers every package, not only desktop apps.
         mode: root.installedOnly ? PackageFilter.Installed
             : (root.appsOnly && root.query.length === 0 && root.group.length === 0) || root.category.length > 0 ? PackageFilter.Apps : PackageFilter.All
@@ -165,14 +177,14 @@ Item {
                 onClicked: Backend.removeMany(filter.shownNames())
             },
             PillButton {
-                visible: root.canSelectAll && root.selecting
+                visible: root.canSelectAll && (root.selecting || !root.installedOnly)
                 tone: "soft"
                 implicitHeight: 30
-                text: qsTr("Select all")
+                text: root.installedOnly ? qsTr("Select all") : qsTr("Add all to install")
                 onClicked: root.selectAll()
             },
             PillButton {
-                visible: filter.count > 0 || root.selecting
+                visible: root.installedOnly && (filter.count > 0 || root.selecting)
                 tone: root.selecting ? "primary" : "soft"
                 implicitHeight: 30
                 text: root.selecting ? qsTr("Done") : qsTr("Select")
@@ -270,6 +282,23 @@ Item {
                 onPicked: value => root.tag = value
             }
 
+            SortBox {
+                id: sorting
+                list: root.installedOnly ? "installed" : "browse"
+                defaultOrder: PackageFilter.RelevanceOrder
+                options: {
+                    const list = [
+                        {"value": "name", "text": qsTr("Name"), "order": PackageFilter.NameOrder},
+                        {"value": "repository", "text": qsTr("Repository"), "order": PackageFilter.RepositoryOrder},
+                        {"value": "size", "text": qsTr("Installed size"), "order": PackageFilter.SizeOrder},
+                        {"value": "built", "text": qsTr("Last updated"), "order": PackageFilter.BuildDateOrder}
+                    ];
+                    if (root.installedOnly)
+                        list.push({"value": "installed", "text": qsTr("Install date"), "order": PackageFilter.InstallDateOrder});
+                    return list;
+                }
+            }
+
             PillButton {
                 visible: root.installedOnly && Backend.tags.tags.length > 0
                 tone: "soft"
@@ -308,7 +337,7 @@ Item {
         width: root.width - 2 * Look.pagePadding + Look.gutter
         cellWidth: Math.floor(width / columns)
         cellHeight: 116
-        bottomMargin: Backend.selectedCount > 0 ? Look.selectionBarInset : 0
+        bottomMargin: Backend.pendingCount > 0 || Backend.markedCount > 0 ? Look.selectionBarInset : 0
         boundsBehavior: Flickable.StopAtBounds
         model: filter
         cacheBuffer: 600
@@ -333,10 +362,10 @@ Item {
             height: grid.cellHeight - Look.gutter
             pkgName: card.name
             selectMode: root.selecting
-            neutralSelection: root.installedOnly
+            markable: root.installedOnly
             showTags: root.installedOnly
             selectsRanges: true
-            onMarked: root.anchorName = card.name
+            onToggled: root.anchorName = card.name
             onRangeClicked: root.selectRange(card.name)
             onClicked: {
                 if (root.selecting)

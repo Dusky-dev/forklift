@@ -115,6 +115,17 @@ struct Plan {
     std::int64_t download_size{};
 };
 
+/// Installations and removals wanted together. pacman takes only one kind at a time, so they
+/// are two runs, and the plan is what both of them do.
+struct ChangePlan : Plan {
+    /// Installed packages that make way for a conflicting one, among those in `remove`.
+    std::vector<std::string> replaced;
+    /// What is left for the removal run: a package that is replaced is gone by then.
+    std::vector<std::string> removals;
+    /// Installing comes first, as downloads are what fails most, unless only the removal makes it possible.
+    bool remove_first{};
+};
+
 struct PlanError {
     PlanError(Error reason)
       : error(std::move(reason)) { }
@@ -124,6 +135,7 @@ struct PlanError {
     std::vector<std::string> dependents;
 };
 using PlanResult = std::expected<Plan, PlanError>;
+using ChangePlanResult = std::expected<ChangePlan, PlanError>;
 
 /// What one package offers to others, who needs it and what it installed.
 struct Relations {
@@ -220,15 +232,20 @@ class Handle final {
 
     /// Prepare without taking the database lock. All results outlive the handle.
     /// For an upgrade, `targets` are the packages it leaves as they are, like `pacman -Syu --ignore`.
-    [[nodiscard]] auto plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons = {}) noexcept -> PlanResult {
-        return plan(op, targets, addons, nullptr);
-    }
+    [[nodiscard]] auto plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons = {}) noexcept -> PlanResult;
+
+    /// Prepares installing `targets` and `addons` together with removing `removals`.
+    [[nodiscard]] auto plan_changes(std::span<const std::string> targets, std::span<const std::string> removals,
+        std::span<const std::string> addons = {}) noexcept -> ChangePlanResult;
 
  private:
     using Raw = std::unique_ptr<alpm_handle_t, decltype(&alpm_release)>;
-    Handle(Raw raw, std::vector<std::string> held) noexcept : m_raw(std::move(raw)), m_held(std::move(held)) { }
+    /// `removals` go along with an installation and are not in the result, unlike what conflicts with it.
+    [[nodiscard]] auto prepare(Operation op, std::span<const std::string> targets, std::span<const std::string> addons,
+        std::span<const std::string> removals, const char* file = nullptr) noexcept -> PlanResult;
+    [[nodiscard]] auto is_held(const char* name) const noexcept -> bool;
 
-    [[nodiscard]] auto plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons, const char* file) noexcept -> PlanResult;
+    Handle(Raw raw, std::vector<std::string> held) noexcept : m_raw(std::move(raw)), m_held(std::move(held)) { }
 
     Raw m_raw;
     std::vector<std::string> m_held;

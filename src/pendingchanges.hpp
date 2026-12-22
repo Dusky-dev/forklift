@@ -4,8 +4,8 @@
 #include "aurclient.hpp"
 #include "packagelist.hpp"
 
-/// Pending actions survive navigation and are reconciled after a database reload.
-struct PackageSelection {
+/// What the user collected to install and remove. Pending actions survive navigation and are reconciled after a database reload.
+struct PendingChanges {
     QStringList install;
     QStringList remove;
     QList<AurPackage> aur;

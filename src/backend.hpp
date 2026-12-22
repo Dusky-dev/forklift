@@ -7,7 +7,7 @@
 #include "flatpakclient.hpp"
 #include "gitclient.hpp"
 #include "packagemodel.hpp"
-#include "packageselection.hpp"
+#include "pendingchanges.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
 #include "updatenotice.hpp"
@@ -71,11 +71,14 @@ class Backend : public QObject {
     Q_PROPERTY(int gitUpdateCount READ gitUpdateCount NOTIFY gitUpdateCountChanged FINAL)
     /// The app was started with an AppImage file to add.
     Q_PROPERTY(bool hasStartupFile READ hasStartupFile NOTIFY startupFileChanged FINAL)
-    Q_PROPERTY(QStringList selectedInstall READ selectedInstall NOTIFY selectionChanged FINAL)
-    Q_PROPERTY(QStringList selectedRemove READ selectedRemove NOTIFY selectionChanged FINAL)
-    /// AUR packages selected for building; each one is reviewed before it is built.
-    Q_PROPERTY(QList<AurPackage> selectedAur READ selectedAur NOTIFY selectionChanged FINAL)
-    Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged FINAL)
+    Q_PROPERTY(QStringList pendingInstall READ pendingInstall NOTIFY pendingChanged FINAL)
+    Q_PROPERTY(QStringList pendingRemove READ pendingRemove NOTIFY pendingChanged FINAL)
+    /// AUR packages to build; each one is reviewed before it is built.
+    Q_PROPERTY(QList<AurPackage> pendingAur READ pendingAur NOTIFY pendingChanged FINAL)
+    Q_PROPERTY(int pendingCount READ pendingCount NOTIFY pendingChanged FINAL)
+    /// Installed packages ticked to do something with all of them. Nothing happens to them yet.
+    Q_PROPERTY(QStringList marked READ marked NOTIFY markedChanged FINAL)
+    Q_PROPERTY(int markedCount READ markedCount NOTIFY markedChanged FINAL)
 
  public:
     explicit Backend(IconProvider* icons, QObject* parent = nullptr);
@@ -123,20 +126,35 @@ class Backend : public QObject {
     /// The file from the command line; handed out once.
     Q_INVOKABLE QUrl takeStartupFile();
 
-    QStringList selectedInstall() const { return m_selection.install; }
-    QStringList selectedRemove() const { return m_selection.remove; }
-    QList<AurPackage> selectedAur() const { return m_selection.aur; }
-    int selectedCount() const { return m_selection.count(); }
-    Q_INVOKABLE bool isSelected(const QString& name) const;
-    Q_INVOKABLE void toggleSelected(const QString& name);
-    /// Selects an AUR package for building, or an installed one for removal like any other package.
-    Q_INVOKABLE bool isAurSelected(const QString& name) const;
-    Q_INVOKABLE void toggleAurSelected(const AurPackage& pkg);
+    QStringList pendingInstall() const { return m_pending.install; }
+    QStringList pendingRemove() const { return m_pending.remove; }
+    QList<AurPackage> pendingAur() const { return m_pending.aur; }
+    int pendingCount() const { return m_pending.count(); }
+    Q_INVOKABLE bool isPending(const QString& name) const;
+    Q_INVOKABLE void togglePending(const QString& name);
+    /// Adds an AUR package for building, or one that is installed or in a repository like any other package.
+    Q_INVOKABLE bool isAurPending(const QString& name) const;
+    Q_INVOKABLE void toggleAurPending(const AurPackage& pkg);
     /// Adds many at once: the installed ones for removal, or the others for installing.
-    Q_INVOKABLE void selectMany(const QStringList& names, bool installed);
-    Q_INVOKABLE void clearSelection();
-    Q_INVOKABLE void installSelected();
-    Q_INVOKABLE void removeSelected();
+    Q_INVOKABLE void queueMany(const QStringList& names, bool installed);
+    Q_INVOKABLE void clearPending();
+    /// Prepares every pending change of the repositories as one operation. The AUR packages are
+    /// not part of it, as each of them is reviewed first.
+    Q_INVOKABLE void applyPending();
+
+    QStringList marked() const { return m_marked; }
+    int markedCount() const { return static_cast<int>(m_marked.size()); }
+    Q_INVOKABLE bool isMarked(const QString& name) const { return m_marked.contains(name); }
+    Q_INVOKABLE void toggleMarked(const QString& name);
+    Q_INVOKABLE void mark(const QStringList& names);
+    Q_INVOKABLE void clearMarked();
+    /// Adds what is marked to the pending removals.
+    Q_INVOKABLE void removeMarked();
+
+    /// Starts an installed app by its menu entry, see PackageRelations::menuEntry.
+    Q_INVOKABLE void launch(const QString& menuEntry);
+    /// Starts one installed Flatpak app, named by its `key`.
+    Q_INVOKABLE void launchFlatpak(const QString& key);
 
     /// Re-reads the pacman databases and the AppStream catalog in the background.
     Q_INVOKABLE void reload();
@@ -186,7 +204,8 @@ class Backend : public QObject {
     void gitEnabledChanged();
     void gitUpdateCountChanged();
     void startupFileChanged();
-    void selectionChanged();
+    void pendingChanged();
+    void markedChanged();
     /// Something the user asked for could not be done, and `text` says why.
     void notice(const QString& text);
 
@@ -202,6 +221,8 @@ class Backend : public QObject {
     void applyKnownUpdates();
     void markUpdates(const QHash<QString, QString>& newVersions);
     void installMany(const QStringList& names);
+    /// What pkglist.yaml suggests to install along with `names`.
+    QList<Addon> companionsOf(const QStringList& names) const;
     /// Stores a setting and announces it. Returns false when nothing changed.
     bool store(bool& member, bool value, const QString& key, void (Backend::*changed)());
 
@@ -236,6 +257,7 @@ class Backend : public QObject {
     bool m_appImagesEnabled = false;
     bool m_gitEnabled = false;
     QUrl m_startupFile;
-    PackageSelection m_selection;
+    PendingChanges m_pending;
+    QStringList m_marked;
     bool m_paruAvailable   = false;
 };

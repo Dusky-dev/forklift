@@ -315,6 +315,22 @@ void AurClient::gitRead(const QStringList& arguments, qsizetype maxSize, std::fu
         environment, maxSize, std::move(done), timeout);
 }
 
+QList<AurPackage> AurClient::sorted(QList<AurPackage> packages, Order order, bool reversed) {
+    const auto by = [&](auto field, bool ascending) {
+        std::ranges::stable_sort(packages, [&](const AurPackage& a, const AurPackage& b) {
+            return ascending ? a.*field < b.*field : b.*field < a.*field;
+        });
+    };
+    switch (order) {
+    case RelevanceOrder: break;
+    case NameOrder: by(&AurPackage::name, !reversed); break;
+    case VotesOrder: by(&AurPackage::votes, reversed); break;
+    case PopularityOrder: by(&AurPackage::popularity, reversed); break;
+    case UpdatedOrder: by(&AurPackage::lastModified, reversed); break;
+    }
+    return packages;
+}
+
 void AurClient::search(const QString& query) {
     const auto term       = query.trimmed();
     const int generation  = ++m_generation;

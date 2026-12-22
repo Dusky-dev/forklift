@@ -16,9 +16,15 @@ Flatpak apps and add AppImage files to the menu.
 - **Tags** are categories of your own for installed repository and AUR packages. They
   are kept in `~/.config/CachyOS/cachyos-pi/tags.json`, which can be backed up or
   copied to another computer, and stay when a package is removed.
-- **Many at once**: Ctrl+click selects a package, Shift+click a range and Ctrl+A
-  everything listed under Installed or in a group. The selection can be installed,
-  removed or tagged together.
+- **Pending changes**: the install or remove icon of an app adds it to a list, which the
+  Pending page shows. "Apply" shows everything that will change and then does it: first
+  the installations, then the removals (each asks for its own permission), and last the AUR
+  packages, after the usual review. Flatpak apps are installed and removed one by one.
+- **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
+  Ctrl+A everything listed. The selection can be tagged or added to the removals. Elsewhere
+  the same clicks add packages to the installations.
+- **Sorting** by name, repository, size or date, and by votes or popularity in the AUR.
+- **Launch** starts an installed app from its page.
 - **Updates** are all ticked at first. Untick a package to leave it as it is this time;
   the app warns about it, as Arch and CachyOS only support updating everything. When
   another update needs the one that is left out, nothing is updated and the app says which.

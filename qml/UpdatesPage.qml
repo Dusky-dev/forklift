@@ -84,7 +84,6 @@ Item {
             trailing: row.installedVersion + "  →  " + row.version
             trailingColor: selected ? Look.accent : Look.textMuted
             selectable: true
-            selectedByDefault: true
             selected: !Backend.skippedUpdates.includes(row.name)
             onToggleSelection: Backend.toggleUpdate(row.name)
             onClicked: root.openPackage(row.name)
@@ -98,7 +97,7 @@ Item {
         visible: root.skippedCount > 0 && root.chosenCount > 0
         x: Look.pagePadding
         anchors.bottom: root.bottom
-        anchors.bottomMargin: Backend.selectedCount > 0 ? Look.selectionBarInset : 18
+        anchors.bottomMargin: Backend.pendingCount > 0 ? Look.selectionBarInset : 18
         width: list.rowWidth
         tone: Notice.Warning
         text: qsTr("Leaving out updates is not supported by Arch or CachyOS. Programs can stop working when only some packages are new, so update the rest soon.")

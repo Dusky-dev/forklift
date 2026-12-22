@@ -6,8 +6,6 @@ Item {
     id: root
 
     property string query
-    // a click on a row selects it instead of opening it
-    property bool selecting: false
     readonly property AurClient aur: Backend.aur
     readonly property bool searching: query.trim().length >= 2
 
@@ -41,12 +39,17 @@ Item {
         title: qsTr("AUR")
         subtitle: qsTr("Community packages, built on your machine. Not reviewed by CachyOS.")
         actions: [
-            PillButton {
-                visible: list.count > 0
-                tone: root.selecting ? "primary" : "soft"
-                implicitHeight: 30
-                text: root.selecting ? qsTr("Done") : qsTr("Select")
-                onClicked: root.selecting = !root.selecting
+            SortBox {
+                id: sorting
+                visible: list.count > 1
+                list: "aur"
+                defaultOrder: AurClient.RelevanceOrder
+                options: [
+                    {"value": "name", "text": qsTr("Name"), "order": AurClient.NameOrder},
+                    {"value": "votes", "text": qsTr("Votes"), "order": AurClient.VotesOrder},
+                    {"value": "popularity", "text": qsTr("Popularity"), "order": AurClient.PopularityOrder},
+                    {"value": "updated", "text": qsTr("Last updated"), "order": AurClient.UpdatedOrder}
+                ]
             }
         ]
 
@@ -69,7 +72,7 @@ Item {
         anchors.topMargin: 14
         anchors.bottom: root.bottom
         // without a search: the installed AUR packages, those with updates first
-        model: root.searching ? root.aur.results : root.aur.installed
+        model: root.aur.sorted(root.searching ? root.aur.results : root.aur.installed, sorting.order, sorting.reversed)
 
         delegate: PackageRow {
             required property aurPackage modelData
@@ -93,17 +96,11 @@ Item {
                 ? qsTr("Version %1 is held back in pacman.conf").arg(modelData.version)
                 : modelData.newSource ? qsTr("Update from %1 to the newest commit of its source").arg(modelData.installedVersion)
                 : modelData.upgradable ? qsTr("Update from %1 to %2").arg(modelData.installedVersion).arg(modelData.version) : ""
-            // installed packages are selected for removal, others for review and building
-            selectable: !modelData.inRepos
-            selected: selectable && Backend.selectedCount > 0 && Backend.isAurSelected(modelData.name)
+            queueable: true
+            queued: Backend.pendingCount > 0 && Backend.isAurPending(modelData.name)
             forRemoval: modelData.installed
-            onToggleSelection: Backend.toggleAurSelected(modelData)
-            onClicked: {
-                if (root.selecting)
-                    toggleSelection();
-                else
-                    root.openAur(modelData);
-            }
+            onToggleQueued: Backend.toggleAurPending(modelData)
+            onClicked: root.openAur(modelData)
         }
     }
 
