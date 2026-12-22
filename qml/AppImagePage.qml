@@ -70,26 +70,6 @@ Item {
         onOpened: firstButton.forceActiveFocus(Qt.TabFocusReason)
     }
 
-    component InputField: TextField {
-        id: input
-        implicitHeight: 40
-        leftPadding: 14
-        rightPadding: 14
-        font.pixelSize: Look.fontBody
-        color: Look.text
-        placeholderTextColor: Look.textMuted
-        selectionColor: Look.accent
-        selectedTextColor: Look.accentInk
-        selectByMouse: true
-
-        background: Rectangle {
-            radius: height / 2
-            color: Look.surface
-            border.width: input.activeFocus ? 2 : 1
-            border.color: input.activeFocus ? Look.accent : Look.border
-        }
-    }
-
     // A switch with its label
     component OptionRow: Item {
         id: option
@@ -497,7 +477,7 @@ Item {
                 width: projectBody.width
                 spacing: 10
 
-                InputField {
+                TextInputField {
                     id: linkField
                     width: projectBody.width - lookUp.width - 10
                     placeholderText: "https://github.com/owner/project"
@@ -689,7 +669,7 @@ Item {
                     text: qsTr("Which file to take")
                 }
 
-                InputField {
+                TextInputField {
                     id: filterField
                     width: parent.width
                     placeholderText: "*-x86_64.AppImage"

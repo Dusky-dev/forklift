@@ -206,6 +206,7 @@ set(PI_QML_FILES
     qml/TransactionDialog.qml
     qml/SelectionBar.qml
     qml/SelectToggle.qml
+    qml/TextInputField.qml
     qml/ToggleCard.qml
     qml/SettingCard.qml
 )
