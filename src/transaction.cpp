@@ -278,7 +278,10 @@ void Transaction::begin(Kind kind, const QStringList& targets) {
     if ((usesHelper() || kind == AurInstall) && !QFileInfo(helperPath()).isExecutable()) {
         m_optionals.clear();
         m_selected.clear();
-        m_planError = tr("%1 is missing. Reinstall the package installer.").arg(helperPath());
+        // the AppImage comes without the helper, which has to be installed to work
+        m_planError = qEnvironmentVariableIsSet("APPIMAGE")
+            ? tr("The AppImage cannot change system packages by itself. Install the forklift package for that.")
+            : tr("%1 is missing. Reinstall the package installer.").arg(helperPath());
     }
     emit optionalsChanged();
     if (m_planError.isEmpty() && (kind == Install || kind == Remove || kind == Upgrade)) {

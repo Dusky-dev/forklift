@@ -1,0 +1,84 @@
+# Arch package of Forklift, a fork of the CachyOS package installer.
+# `makepkg -si` in this folder builds the newest develop. FORKLIFT_SOURCE builds
+# something else, which the package workflow uses for the commit it runs on.
+
+pkgname=forklift
+pkgver=2.1.0
+pkgrel=1
+pkgdesc="Fork of the CachyOS package installer: a small app store with tags, filters and installs from git projects"
+arch=(x86_64)
+url="https://github.com/Dusky-dev/forklift"
+license=(GPL-3.0-or-later)
+depends=(
+  'appstream-qt'
+  'archlinux-appstream-data'
+  'glibc'
+  'hicolor-icon-theme'
+  'kimageformats'
+  'kwindowsystem'
+  'libarchive'
+  'libelf'
+  'libgcc'
+  'libjxl'
+  'libstdc++'
+  'libx11'
+  'pacman' 'libalpm.so'
+  'polkit'
+  'qt6-base'
+  'qt6-declarative'
+  'wayland'
+)
+makedepends=(
+  'cmake'
+  'git'
+  'kcoreaddons'
+  'kdecoration'
+  'ninja'
+  'qt6-tools'
+  'vulkan-headers'
+  'wayland-protocols'
+)
+optdepends=(
+  'paru: build packages from the AUR'
+  'git: review and build packages from the AUR'
+  'flatpak: install Flatpak apps'
+  'fuse2: start most AppImages'
+  'pacman-contrib: see updates without refreshing the system databases'
+  'cachyos-rate-mirrors: rank the mirrors by speed from the settings'
+  'kdecoration: draw the title bar like the one of Plasma'
+  'kcoreaddons: draw the title bar like the one of Plasma'
+  'vulkan-icd-loader: render with Vulkan instead of OpenGL'
+)
+# It has the same files as the original and takes its place. No provides or replaces:
+# Forklift refuses a release that claims to be a package of the repositories.
+conflicts=('cachyos-packageinstaller')
+# GCC 16 crashes on this code with link time optimisation
+options=('!debug' '!lto')
+source=("forklift::${FORKLIFT_SOURCE:-git+https://github.com/Dusky-dev/forklift.git#branch=develop}")
+sha256sums=('SKIP')
+
+# The version of the project, then the number of commits, which only goes up. Numbers
+# only: Forklift compares the releases by them.
+pkgver() {
+  cd forklift
+  local version
+  version=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\)$/\1/p' CMakeLists.txt | head -n1)
+  printf '%s.%s' "$version" "$(git rev-list --count HEAD)"
+}
+
+build() {
+  # keep the downloads of CPM in $srcdir
+  export CPM_SOURCE_CACHE="${CPM_SOURCE_CACHE:-${srcdir}/cpm}"
+
+  cmake -S forklift -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_TESTING=OFF
+  cmake --build build
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install build
+  install -Dm644 forklift/THIRD-PARTY.md "${pkgdir}/usr/share/licenses/${pkgname}/THIRD-PARTY.md"
+}
