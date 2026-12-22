@@ -131,6 +131,29 @@ its settings folder are still called `cachyos-pi`.
 | ![AUR review page with the findings of the PKGBUILD check](screenshots/aur-review.png) | ![AUR page listing updates for installed AUR packages](screenshots/aur-updates.png) |
 | PKGBUILD review with the automatic check | Updates for AUR packages |
 
+## Installing
+
+Every change on `develop` is published on the
+[releases page](https://github.com/Dusky-dev/forklift/releases) as an Arch package and an
+AppImage, for Arch-based systems.
+
+**Arch package.** Forklift takes the place of the original, so the first install removes
+`cachyos-packageinstaller`; answer yes when pacman asks:
+
+```sh
+sudo pacman -U forklift-*.pkg.tar.zst
+```
+
+To have it update itself, add `https://github.com/Dusky-dev/forklift` on its Git page and
+install the package of the newest release there once. Newer releases are then offered as
+updates. Restart Forklift after an update. `makepkg -si` in `packaging/` builds the same
+package yourself.
+
+**AppImage.** Good for trying it out. It browses the repositories and handles Flatpak apps,
+AppImages and git projects, but cannot install or remove system packages unless the Forklift
+package (or the original) is installed, because the part that runs as root is not in it.
+"From a project…" on the AppImage page keeps it up to date.
+
 ## Dependencies
 
 Build:

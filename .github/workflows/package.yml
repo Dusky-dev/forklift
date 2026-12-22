@@ -1,0 +1,91 @@
+name: Package
+
+# Every change on develop becomes a release with an Arch package and an
+# AppImage, which an installed Forklift finds and updates itself from.
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and publish the package
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: cachyos/cachyos:latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm
+    steps:
+      # git first: checkout needs it for a real clone. The dependencies are
+      # those of packaging/PKGBUILD, which makepkg checks again.
+      - name: Install dependencies
+        run: |
+          sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel git github-cli
+
+      - uses: actions/checkout@v7
+        with:
+          # the version counts the commits
+          fetch-depth: 0
+
+      - name: Install the dependencies of the package
+        run: |
+          source packaging/PKGBUILD
+          pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}"
+
+      - uses: actions/cache@v6
+        with:
+          path: .cpm
+          key: cpm-${{ hashFiles('CMakeLists.txt', 'cmake/**', '**/CMakeLists.txt') }}
+          restore-keys: cpm-
+
+      # makepkg refuses to run as root
+      - name: Build the package
+        run: |
+          useradd -m builder
+          mkdir -p "$CPM_SOURCE_CACHE" /tmp/package
+          cp packaging/PKGBUILD /tmp/package/
+          chown -R builder "$CPM_SOURCE_CACHE" /tmp/package
+          git config --system --add safe.directory '*'
+          cd /tmp/package
+          runuser -u builder -- env \
+            CPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" \
+            FORKLIFT_SOURCE="git+file://$GITHUB_WORKSPACE#commit=$GITHUB_SHA" \
+            makepkg --noconfirm
+
+      # kimageformats reads the icons of the repositories (JPEG XL). The AppImage
+      # tool takes all its plugins along, so what they link to has to be there.
+      - name: Build the AppImage
+        run: |
+          pacman -S --noconfirm --needed qt6-wayland kimageformats \
+            jxrlib karchive libavif libheif libjxl libraw openexr file squashfs-tools
+          cd /tmp/package
+          package=$(ls forklift-*.pkg.tar.zst)
+          version=$(echo "$package" | sed 's/^forklift-//; s/-[0-9]*-x86_64\.pkg\.tar\.zst$//')
+          pacman -U --noconfirm "$package"
+          "$GITHUB_WORKSPACE/packaging/appimage.sh" "$package" "$version"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/package
+          package=$(ls forklift-*.pkg.tar.zst)
+          version=$(echo "$package" | sed 's/^forklift-//; s/-[0-9]*-x86_64\.pkg\.tar\.zst$//')
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$version is already published"
+            exit 0
+          fi
+          gh release create "v$version" "$package" "forklift-$version-x86_64.AppImage" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Forklift $version" --generate-notes
