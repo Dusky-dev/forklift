@@ -157,6 +157,17 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK((tx.lastLine().endsWith(u"replace upgrade legacy -- new codec --"_s) || tx.lastLine().endsWith(u"replace upgrade legacy -- codec new --"_s)));
     tx.dismiss();
 
+    // An update that is left out is not in the plan, and its package is named to the helper.
+    tx.prepare(Transaction::Upgrade, {u"codec"_s});
+    REQUIRE(changed.wait());
+    CHECK(tx.planError().isEmpty());
+    CHECK_FALSE(std::ranges::contains(tx.plan(), u"codec"_s, &PlanEntry::name));
+    CHECK(tx.summary().endsWith(u"except for: codec."_s));
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.lastLine().endsWith(u"replace upgrade legacy -- new -- codec"_s));
+    tx.dismiss();
+
     // Changing the install reason touches no package, so there is nothing to plan.
     for (const auto& [kind, verb] : {std::pair{Transaction::MarkExplicit, u"mark-explicit"_s}, std::pair{Transaction::MarkDependency, u"mark-dependencies"_s}}) {
         tx.prepare(kind, {u"legacy"_s});

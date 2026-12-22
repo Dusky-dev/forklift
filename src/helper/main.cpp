@@ -99,7 +99,7 @@ auto resolve_package_file(std::string_view given) noexcept -> std::optional<std:
 }
 
 auto usage() noexcept -> std::optional<Args> {
-    std::println(stderr, "usage: cachyos-pi-helper install <pkg>... | remove <pkg>... | upgrade | rate-mirrors | refresh-files\n"
+    std::println(stderr, "usage: cachyos-pi-helper install <pkg>... | remove <pkg>... | upgrade [left out]... | rate-mirrors | refresh-files\n"
                          "       cachyos-pi-helper mark-dependencies <pkg>... | mark-explicit <pkg>...\n"
                          "       cachyos-pi-helper replace install|upgrade <removal>... -- <incoming>... -- [target...]\n"
                          "       cachyos-pi-helper pacman --sync|--upgrade|--database [options] -- <target>...");
@@ -178,8 +178,16 @@ auto pacman_args(std::string_view verb, Arguments rest) noexcept -> std::optiona
     if (verb == "remove"sv) {
         return with_package_names({"pacman", "-Rs", "--noconfirm"}, rest);
     }
-    if (verb == "upgrade"sv && rest.empty()) {
-        return Args{"pacman", "-Syu", "--noconfirm"};
+    if (verb == "upgrade"sv) {
+        Args args{"pacman", "-Syu", "--noconfirm"};
+        // the updates to leave out; pacman stops by itself when another one needs them
+        for (const auto name : rest) {
+            if (!is_package_name(name)) {
+                return refuse("invalid package name", name);
+            }
+            args.insert(args.end(), {"--ignore", std::string{name}});
+        }
+        return args;
     }
     // downloads the file lists only, the databases that updates are read from stay as they are
     if (verb == "refresh-files"sv && rest.empty()) {

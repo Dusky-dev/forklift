@@ -52,6 +52,8 @@ class Backend : public QObject {
     Q_PROPERTY(QList<CuratedSection> curated READ curated NOTIFY curatedChanged FINAL)
     Q_PROPERTY(int curatedCount READ curatedCount NOTIFY curatedChanged FINAL)
     Q_PROPERTY(int updateCount READ updateCount NOTIFY revisionChanged FINAL)
+    /// Updates that upgradeAll() leaves out. Empty after a start: updates are wanted unless said otherwise.
+    Q_PROPERTY(QStringList skippedUpdates READ skippedUpdates NOTIFY skippedUpdatesChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
@@ -87,6 +89,10 @@ class Backend : public QObject {
     QList<CuratedSection> curated() const { return m_curated; }
     int curatedCount() const { return static_cast<int>(m_curated.size()); }
     int updateCount() const { return m_list.upgradableCount(); }
+    QStringList skippedUpdates() const { return m_skippedUpdates; }
+    /// Leaves an update out, or takes it back in.
+    Q_INVOKABLE void toggleUpdate(const QString& name);
+    Q_INVOKABLE void skipUpdates(const QStringList& names);
     bool checkingUpdates() const { return m_checkingUpdates; }
     bool aurEnabled() const { return m_aurEnabled; }
     void setAurEnabled(bool enabled);
@@ -136,6 +142,7 @@ class Backend : public QObject {
     Q_INVOKABLE void removeMany(const QStringList& names);
     /// Records that an installed package was wanted for itself, or only for others.
     Q_INVOKABLE void markExplicit(const QString& name, bool isExplicit);
+    /// Every update but the skipped ones.
     Q_INVOKABLE void upgradeAll();
     /// Sorts the mirror lists by speed with cachyos-rate-mirrors.
     Q_INVOKABLE void rateMirrors();
@@ -158,6 +165,7 @@ class Backend : public QObject {
     void revisionChanged();
     void curatedChanged();
     void checkingUpdatesChanged();
+    void skippedUpdatesChanged();
     void aurEnabledChanged();
     void paruAvailableChanged();
     void flatpakEnabledChanged();
@@ -196,6 +204,7 @@ class Backend : public QObject {
     QTimer m_dbChanged;
     catalog::CuratedList m_curatedList;
     QList<CuratedSection> m_curated;
+    QStringList m_skippedUpdates;
     QHash<QString, QString> m_newVersions;  ///< name and new version, as checkupdates last listed them
     QString m_error;
     int m_revision         = 0;

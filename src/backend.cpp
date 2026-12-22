@@ -216,6 +216,10 @@ void Backend::onLoaded(std::expected<catalog::LoadResult, QString> result) {
     if (m_selection.prune(m_list)) {
         emit selectionChanged();
     }
+    // a failed load says nothing about the updates
+    if (m_list.size() > 0) {
+        skipUpdates(m_skippedUpdates);
+    }
 
     m_loading = false;
     ++m_revision;
@@ -311,6 +315,7 @@ void Backend::onUpdatesChecked(int exitCode, QProcess::ExitStatus status) {
     }
     markUpdates(versions);
     m_newVersions = std::move(versions);
+    skipUpdates(m_skippedUpdates);
     ++m_revision;
     emit revisionChanged();
 }
@@ -433,10 +438,26 @@ void Backend::markExplicit(const QString& name, bool isExplicit) {
     }
 }
 
+void Backend::toggleUpdate(const QString& name) {
+    auto names = m_skippedUpdates;
+    if (!names.removeOne(name)) {
+        names << name;
+    }
+    skipUpdates(names);
+}
+
+void Backend::skipUpdates(const QStringList& names) {
+    // an update that was installed or withdrawn has nothing left to leave out
+    if (auto skipped = m_list.upgradable(names); skipped != m_skippedUpdates) {
+        m_skippedUpdates = std::move(skipped);
+        emit skippedUpdatesChanged();
+    }
+}
+
 void Backend::upgradeAll() {
     // a notice may have been published since the last look; the dialog waits for the answer
     m_updateNotice.check();
-    m_transaction.prepare(Transaction::Upgrade, {});
+    m_transaction.prepare(Transaction::Upgrade, m_skippedUpdates);
 }
 
 bool Backend::canRateMirrors() const {

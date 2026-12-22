@@ -404,3 +404,35 @@ TEST_CASE("preview accepts ignored group members and selected optional dependenc
     CHECK_EQ(chosen->add.size(), 2);
     CHECK(handle->plan(Operation::Install, Names{"other"}));
 }
+
+TEST_CASE("an upgrade leaves out what it is told to") {
+    using pi::alpm::Operation;
+    using Names = std::vector<std::string>;
+    pi::tests::AlpmDb db;
+    db.config.ignore_pkg = {"pinned"};
+    for (const auto* name : {"app", "lib", "tool", "pinned"}) {
+        db.local({.name = name});
+    }
+    db.repo("core", {{.name = "app", .version = "2-1", .depends = "lib>=2"}, {.name = "lib", .version = "2-1"}, {.name = "tool", .version = "2-1"}, {.name = "pinned", .version = "2-1"}});
+    auto handle = pi::alpm::Handle::open(db.config);
+    REQUIRE(handle);
+    const auto upgraded = [&](const Names& skipped) {
+        const auto plan = handle->plan(Operation::Upgrade, skipped);
+        REQUIRE(plan);
+        Names names;
+        for (const auto& pkg : plan->add) {
+            names.push_back(pkg.name);
+        }
+        std::ranges::sort(names);
+        return names;
+    };
+    CHECK_EQ(upgraded({}), Names{"app", "lib", "tool"});
+    CHECK_EQ(upgraded({"tool", "pinned"}), Names{"app", "lib"});
+    CHECK_EQ(upgraded({"app", "lib"}), Names{"tool"});
+    // another update needs the one that is left out
+    const auto broken = handle->plan(Operation::Upgrade, Names{"lib"});
+    REQUIRE_FALSE(broken);
+    CHECK(broken.error().error.context.contains("app requires lib>=2"));
+    // nothing sticks to the handle
+    CHECK_EQ(upgraded({}), Names{"app", "lib", "tool"});
+}
