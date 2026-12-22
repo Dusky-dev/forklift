@@ -157,6 +157,23 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK((tx.lastLine().endsWith(u"replace upgrade legacy -- new codec --"_s) || tx.lastLine().endsWith(u"replace upgrade legacy -- codec new --"_s)));
     tx.dismiss();
 
+    // A package file goes to the helper with its checksum and the names the preview showed.
+    REQUIRE(pi::file_utils::write_file((root / ".PKGINFO").native(), "pkgname = filed\npkgver = 1-1\narch = any\ndepend = bonus\n"));
+    const auto file = (root / "filed.pkg.tar").native();
+    REQUIRE(pi::utils::run({(root / "tar").native(), "-cf", file, "-C", root.native(), ".PKGINFO"}).ok());
+    tx.prepare(Transaction::InstallFile, {u"filed"_s});
+    CHECK(tx.state() == Transaction::Idle);
+    tx.prepareFile(u"filed"_s, QString::fromStdString(file), "\x01\xab"_ba);
+    REQUIRE(changed.wait());
+    REQUIRE(tx.planError().isEmpty());
+    CHECK(tx.planCount() == 2);
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.success());
+    const auto call = u" install-file 01ab "_s + QString::fromStdString(file);
+    CHECK((tx.lastLine().endsWith(call + u" filed bonus"_s) || tx.lastLine().endsWith(call + u" bonus filed"_s)));
+    tx.dismiss();
+
     // Changing the install reason touches no package, so there is nothing to plan.
     for (const auto& [kind, verb] : {std::pair{Transaction::MarkExplicit, u"mark-explicit"_s}, std::pair{Transaction::MarkDependency, u"mark-dependencies"_s}}) {
         tx.prepare(kind, {u"legacy"_s});
