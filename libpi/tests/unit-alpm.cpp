@@ -405,6 +405,80 @@ TEST_CASE("preview accepts ignored group members and selected optional dependenc
     CHECK(handle->plan(Operation::Install, Names{"other"}));
 }
 
+TEST_CASE("installations and removals are planned as one change") {
+    using Names = std::vector<std::string>;
+    pi::tests::AlpmDb db;
+    db.local({.name = "viewer", .depends = "codec\nfonts"});
+    db.local({.name = "codec", .depends = "tables", .dependency = true});
+    db.local({.name = "tables", .dependency = true});
+    db.local({.name = "fonts", .dependency = true});
+    db.local({.name = "sound"});
+    db.local({.name = "sound-bluetooth", .depends = "sound"});
+    db.local({.name = "lib"});
+    db.local({.name = "consumer", .depends = "lib"});
+    db.repo("core", {
+                        {.name = "app"},
+                        {.name = "player", .depends = "codec"},
+                        {.name = "plugin", .depends = "viewer"},
+                        {.name = "newsound", .conflicts = "sound"},
+                        {.name = "rival", .conflicts = "viewer"},
+                    });
+    auto handle = pi::alpm::Handle::open(db.config);
+    REQUIRE(handle);
+    const auto names = [](const auto& packages) {
+        Names result;
+        for (const auto& pkg : packages) {
+            result.push_back(pkg.name);
+        }
+        std::ranges::sort(result);
+        return result;
+    };
+
+    const auto plain = handle->plan_changes(Names{"app"}, Names{"viewer"});
+    REQUIRE(plain);
+    CHECK_EQ(names(plain->add), Names{"app"});
+    CHECK_EQ(names(plain->remove), Names{"codec", "fonts", "tables", "viewer"});
+    CHECK_EQ(std::ranges::count_if(plain->remove, &pi::alpm::Plan::Package::requested), 1);
+    CHECK_EQ(plain->removals, Names{"viewer"});
+    CHECK(plain->replaced.empty());
+    CHECK_FALSE(plain->remove_first);
+
+    // what the new package needs stays, along with what that needs
+    const auto shared = handle->plan_changes(Names{"player"}, Names{"viewer"});
+    REQUIRE(shared);
+    CHECK_EQ(names(shared->remove), Names{"fonts", "viewer"});
+
+    // the installation already takes the removed package away
+    const auto rival = handle->plan_changes(Names{"rival"}, Names{"viewer"});
+    REQUIRE(rival);
+    CHECK_EQ(rival->replaced, Names{"viewer"});
+    CHECK(rival->removals.empty());
+    CHECK_FALSE(rival->remove_first);
+
+    // sound-bluetooth is in the way of the replacement until it is gone
+    const auto sound = handle->plan_changes(Names{"newsound"}, Names{"sound", "sound-bluetooth"});
+    REQUIRE(sound);
+    CHECK(sound->remove_first);
+    CHECK(sound->replaced.empty());
+    CHECK_EQ(names(sound->remove), Names{"sound", "sound-bluetooth"});
+
+    const auto needed = handle->plan_changes(Names{"plugin"}, Names{"viewer"});
+    REQUIRE_FALSE(needed);
+    CHECK(needed.error().error.context.contains("plugin requires viewer"));
+    const auto blocked = handle->plan_changes(Names{"app"}, Names{"lib"});
+    REQUIRE_FALSE(blocked);
+    CHECK_EQ(blocked.error().dependents, Names{"consumer"});
+    CHECK_FALSE(handle->plan_changes(Names{"app"}, Names{}));
+    CHECK_FALSE(handle->plan_changes(Names{"app"}, Names{"app"}));
+    CHECK_FALSE(handle->plan_changes(Names{"app"}, Names{"missing"}));
+
+    db.config.hold_pkg = {"font*"};
+    auto held          = pi::alpm::Handle::open(db.config);
+    REQUIRE(held);
+    CHECK_FALSE(held->plan_changes(Names{"app"}, Names{"viewer"}));
+    CHECK_FALSE(std::filesystem::exists(db.root.path() / "db.lck"));
+}
+
 TEST_CASE("an upgrade leaves out what it is told to") {
     using pi::alpm::Operation;
     using Names = std::vector<std::string>;

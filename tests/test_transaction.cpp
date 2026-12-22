@@ -157,6 +157,51 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK((tx.lastLine().endsWith(u"replace upgrade legacy -- new codec --"_s) || tx.lastLine().endsWith(u"replace upgrade legacy -- codec new --"_s)));
     tx.dismiss();
 
+    // Installing and removing together: two runs of the helper under one review.
+    tx.prepareChanges({u"extra"_s}, {});
+    CHECK(tx.state() == Transaction::Idle);
+    tx.prepareChanges({u"extra"_s}, {u"consumer"_s, u"legacy"_s});
+    REQUIRE(changed.wait());
+    REQUIRE(tx.planError().isEmpty());
+    CHECK(tx.summary().startsWith(u"Packages to install: 1 ("_s));
+    CHECK(tx.summary().endsWith(u"Packages to remove: 2."_s));
+    CHECK(tx.planCount() == 3);
+    CHECK(tx.replacements().isEmpty());
+    tx.toggleOptional(u"bonus"_s);
+    REQUIRE(changed.wait());
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.success());
+    CHECK(tx.log()->index(1, 0).data().toString().endsWith(u" install extra bonus"_s));
+    CHECK(tx.log()->index(3, 0).data().toString().endsWith(u" mark-dependencies bonus"_s));
+    CHECK(tx.lastLine().endsWith(u" remove consumer legacy"_s));
+    tx.dismiss();
+
+    // What the new package replaces is gone before the removal run.
+    tx.prepareChanges({u"addon"_s}, {u"consumer"_s, u"legacy"_s});
+    REQUIRE(changed.wait());
+    CHECK(tx.replacements() == QStringList{u"legacy"_s});
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.log()->index(1, 0).data().toString().endsWith(u"replace install legacy -- addon -- addon"_s));
+    CHECK(tx.lastLine().endsWith(u" remove consumer"_s));
+    tx.dismiss();
+
+    // A removal that fails after the installation says what was done.
+    script("pkexec", "echo \"$@\"\nif [ \"$2\" = remove ]; then exit 126; fi");
+    tx.prepareChanges({u"extra"_s}, {u"consumer"_s});
+    REQUIRE(changed.wait());
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK_FALSE(tx.success());
+    CHECK(tx.failureReason().contains(u"Packages were installed"_s));
+    tx.dismiss();
+    script("pkexec", "echo \"$@\"");
+    tx.prepareChanges({u"extra"_s}, {u"old"_s});
+    REQUIRE(changed.wait());
+    CHECK(tx.planError().contains(u"Needed by: consumer"_s));
+    tx.cancel();
+
     // An update that is left out is not in the plan, and its package is named to the helper.
     tx.prepare(Transaction::Upgrade, {u"codec"_s});
     REQUIRE(changed.wait());

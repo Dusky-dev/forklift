@@ -4,11 +4,30 @@
 #include <QScopedValueRollback>
 
 #include <algorithm>
+#include <limits>
 
 namespace {
 
 bool isAscii(QStringView text) {
     return std::ranges::all_of(text, [](QChar c) { return c.unicode() < 0x80; });
+}
+
+/// What a package is sorted by; higher comes first.
+qint64 sortValue(const Package& pkg, PackageFilter::Order order) {
+    switch (order) {
+    case PackageFilter::SizeOrder:
+        return pkg.installSize;
+    case PackageFilter::InstallDateOrder:
+        return pkg.installDate;
+    case PackageFilter::BuildDateOrder:
+        // checkupdates names an update that is newer than any package here, but not its date
+        return pkg.upgradable && pkg.buildDate == 0 ? std::numeric_limits<qint64>::max() : pkg.buildDate;
+    case PackageFilter::RelevanceOrder:
+    case PackageFilter::NameOrder:
+    case PackageFilter::RepositoryOrder:
+        break;
+    }
+    return 0;
 }
 
 }  // namespace
@@ -197,6 +216,20 @@ void PackageFilter::setLimit(int limit) {
     emit limitChanged();
 }
 
+void PackageFilter::setOrder(Order order) {
+    if (order != m_order) {
+        refilter([&] { m_order = order; }, true);
+        emit orderChanged();
+    }
+}
+
+void PackageFilter::setReversed(bool reversed) {
+    if (reversed != m_reversed) {
+        refilter([&] { m_reversed = reversed; }, true);
+        emit reversedChanged();
+    }
+}
+
 /// 0 = no match; lower is better otherwise.
 int PackageFilter::rank(const Package& pkg, const PackageList::SearchKey& key) const {
     if (m_query.isEmpty()) {
@@ -299,6 +332,18 @@ bool PackageFilter::lessThan(const QModelIndex& left, const QModelIndex& right) 
     const auto& list = static_cast<const PackageModel*>(sourceModel())->list();
     if (!m_names.isEmpty()) {
         return m_position.value(list.at(left.row()).name) < m_position.value(list.at(right.row()).name);
+    }
+    if (m_order != RelevanceOrder) {
+        const auto& a     = list.at(left.row());
+        const auto& b     = list.at(right.row());
+        const auto titles = list.titleOrder(left.row()) <=> list.titleOrder(right.row());
+        auto order        = m_order == NameOrder ? titles
+                   : m_order == RepositoryOrder  ? a.repo.compare(b.repo, Qt::CaseInsensitive) <=> 0
+                                                 : sortValue(b, m_order) <=> sortValue(a, m_order);
+        if (m_reversed) {
+            order = 0 <=> order;
+        }
+        return order == 0 ? titles < 0 : order < 0;
     }
     if (const int ra = m_rank.value(left.row()), rb = m_rank.value(right.row()); ra != rb) {
         return ra < rb;

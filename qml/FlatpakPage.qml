@@ -90,6 +90,15 @@ Item {
                 : modelData.installed ? (root.searching ? qsTr("Installed") : installedVersion)
                 : modelData.version
             trailingColor: newVersion.length > 0 ? Look.warning : Look.textMuted
+            queueable: modelData.installed || modelData.available
+            immediate: true
+            forRemoval: modelData.installed
+            onToggleQueued: {
+                if (modelData.installed)
+                    Backend.removeFlatpak(modelData.key);
+                else
+                    Backend.installFlatpak(modelData.id);
+            }
             onClicked: root.openApp(modelData.id, root.searching ? "" : modelData.key)
         }
     }

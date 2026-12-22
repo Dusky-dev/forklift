@@ -302,7 +302,7 @@ Dialog {
                     Pill {
                         id: action
                         anchors.verticalCenter: parent.verticalCenter
-                        text: planRow.modelData.removing ? (root.replacing ? qsTr("Replaced") : qsTr("Remove"))
+                        text: planRow.modelData.removing ? (root.tx.replacements.includes(planRow.modelData.name) ? qsTr("Replaced") : qsTr("Remove"))
                             : planRow.modelData.installed ? qsTr("Update") : qsTr("Install")
                         ink: planRow.modelData.removing ? Look.danger : Look.accent
                         color: planRow.modelData.removing ? Look.dangerSoft : Look.accentSoft

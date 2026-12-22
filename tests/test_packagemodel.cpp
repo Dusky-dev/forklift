@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "packagemodel.hpp"
-#include "packageselection.hpp"
+#include "pendingchanges.hpp"
 
 #include <QJSEngine>
 #include <QSignalSpy>
@@ -57,52 +57,52 @@ class TestPackageModel : public QObject {
         QCOMPARE(m_list.searchKey(0).title, u"zed"_s);
     }
 
-    void selectionSurvivesFailedReload() {
-        PackageSelection selection;
-        selection.install << u"alpha"_s;
-        selection.remove << u"zed"_s;
+    void pendingSurvivesFailedReload() {
+        PendingChanges pending;
+        pending.install << u"alpha"_s;
+        pending.remove << u"zed"_s;
         AurPackage aur;
         aur.name = u"community"_s;
-        selection.aur << aur;
+        pending.aur << aur;
 
-        QVERIFY(!selection.prune(PackageList{}));
-        QVERIFY(!selection.prune(m_list));
-        QCOMPARE(selection.count(), 3);
+        QVERIFY(!pending.prune(PackageList{}));
+        QVERIFY(!pending.prune(m_list));
+        QCOMPARE(pending.count(), 3);
 
         const PackageList refreshed({package("alpha", "Alpha", "1.0-1"), package("zed", "Zed")});
-        QVERIFY(selection.prune(refreshed));
-        QVERIFY(selection.install.isEmpty());
-        QVERIFY(selection.remove.isEmpty());
-        QCOMPARE(selection.count(), 1);
-        QCOMPARE(selection.aur.first().name, aur.name);
+        QVERIFY(pending.prune(refreshed));
+        QVERIFY(pending.install.isEmpty());
+        QVERIFY(pending.remove.isEmpty());
+        QCOMPARE(pending.count(), 1);
+        QCOMPARE(pending.aur.first().name, aur.name);
     }
 
-    void selectsManyOfOneKind() {
-        PackageSelection selection;
+    void queuesManyOfOneKind() {
+        PendingChanges pending;
         const QStringList names{u"alpha"_s, u"zed"_s, u"beta"_s, u"alpha"_s, u"missing"_s};
-        QVERIFY(selection.add(names, false, m_list));
-        QCOMPARE(selection.install, (QStringList{u"alpha"_s, u"beta"_s}));
-        QVERIFY(selection.remove.isEmpty());
-        QVERIFY(!selection.add(names, false, m_list));
-        QVERIFY(selection.add(names, true, m_list));
-        QCOMPARE(selection.remove, QStringList{u"zed"_s});
-        QCOMPARE(selection.count(), 3);
+        QVERIFY(pending.add(names, false, m_list));
+        QCOMPARE(pending.install, (QStringList{u"alpha"_s, u"beta"_s}));
+        QVERIFY(pending.remove.isEmpty());
+        QVERIFY(!pending.add(names, false, m_list));
+        QVERIFY(pending.add(names, true, m_list));
+        QCOMPARE(pending.remove, QStringList{u"zed"_s});
+        QCOMPARE(pending.count(), 3);
     }
 
-    void aurSelectionBecomesAvailableLocally() {
-        PackageSelection selection;
+    void pendingAurBecomesAvailableLocally() {
+        PendingChanges pending;
         for (const auto& name : {u"alpha"_s, u"foreign"_s, u"community"_s}) {
             AurPackage aur;
             aur.name = name;
-            selection.aur << aur;
+            pending.aur << aur;
         }
         auto foreign = package("foreign", "Foreign", "1.0-1");
         foreign.repo = u"local"_s;
         const PackageList refreshed({package("alpha", "Alpha"), foreign});
-        QVERIFY(selection.prune(refreshed));
-        QCOMPARE(selection.count(), 1);
-        QCOMPARE(selection.aur.first().name, u"community"_s);
-        QVERIFY(!selection.prune(refreshed));
+        QVERIFY(pending.prune(refreshed));
+        QCOMPARE(pending.count(), 1);
+        QCOMPARE(pending.aur.first().name, u"community"_s);
+        QVERIFY(!pending.prune(refreshed));
     }
 
     void packageDatesInQml() {

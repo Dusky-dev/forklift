@@ -3,6 +3,7 @@
 #include "helper/shared.hpp"
 #include "iconprovider.hpp"
 #include "icontheme.hpp"
+#include "launcher.hpp"
 #include "memory.hpp"
 #include "process.hpp"
 
@@ -100,9 +101,9 @@ void Backend::setAurEnabled(bool enabled) {
         m_aur.checkUpdates();
     } else {
         m_aur.clearUpdates();
-        if (!m_selection.aur.isEmpty()) {
-            m_selection.aur.clear();
-            emit selectionChanged();
+        if (!m_pending.aur.isEmpty()) {
+            m_pending.aur.clear();
+            emit pendingChanged();
         }
     }
 }
@@ -234,11 +235,15 @@ void Backend::onLoaded(std::expected<catalog::LoadResult, QString> result) {
         emit curatedChanged();
     }
     m_aur.refreshInstalled();
-    if (m_selection.prune(m_list)) {
-        emit selectionChanged();
+    if (m_pending.prune(m_list)) {
+        emit pendingChanged();
     }
-    // a failed load says nothing about the updates
+    // a failed load says nothing about the updates or about what is installed
     if (m_list.size() > 0) {
+        const auto gone = [this](const QString& name) { const auto* pkg = m_list.find(name); return pkg == nullptr || !pkg->installed(); };
+        if (m_marked.removeIf(gone) > 0) {
+            emit markedChanged();
+        }
         skipUpdates(m_skippedUpdates);
     }
 
@@ -358,68 +363,112 @@ int Backend::typeCount(PackageFilter::Type type) const {
     return static_cast<int>(std::ranges::count_if(m_list.packages(), [type](const Package& pkg) { return pkg.installed() && PackageFilter::isOfType(pkg, type); }));
 }
 
-bool Backend::isSelected(const QString& name) const {
-    return m_selection.install.contains(name) || m_selection.remove.contains(name);
+bool Backend::isPending(const QString& name) const {
+    return m_pending.install.contains(name) || m_pending.remove.contains(name);
 }
 
-void Backend::toggleSelected(const QString& name) {
-    if (m_selection.install.removeOne(name) || m_selection.remove.removeOne(name)) {
-        emit selectionChanged();
+void Backend::togglePending(const QString& name) {
+    if (m_pending.install.removeOne(name) || m_pending.remove.removeOne(name)) {
+        emit pendingChanged();
         return;
     }
     const auto* pkg = m_list.find(name);
     if (pkg == nullptr || (!pkg->installed() && pkg->foreign())) {
         return;
     }
-    (pkg->installed() ? m_selection.remove : m_selection.install) << name;
-    emit selectionChanged();
+    (pkg->installed() ? m_pending.remove : m_pending.install) << name;
+    emit pendingChanged();
 }
 
-bool Backend::isAurSelected(const QString& name) const {
-    return m_selection.remove.contains(name) || std::ranges::contains(m_selection.aur, name, &AurPackage::name);
+bool Backend::isAurPending(const QString& name) const {
+    return isPending(name) || std::ranges::contains(m_pending.aur, name, &AurPackage::name);
 }
 
-void Backend::toggleAurSelected(const AurPackage& pkg) {
-    if (pkg.installed) {
-        toggleSelected(pkg.name);
+void Backend::toggleAurPending(const AurPackage& pkg) {
+    if (pkg.installed || pkg.inRepos) {
+        togglePending(pkg.name);
         return;
     }
-    if (m_selection.aur.removeIf([&pkg](const AurPackage& entry) { return entry.name == pkg.name; }) == 0) {
-        if (pkg.inRepos || !m_aurEnabled || m_list.find(pkg.name) != nullptr || isSelected(pkg.name)) {
+    if (m_pending.aur.removeIf([&pkg](const AurPackage& entry) { return entry.name == pkg.name; }) == 0) {
+        if (!m_aurEnabled || m_list.find(pkg.name) != nullptr || isPending(pkg.name)) {
             return;
         }
-        m_selection.aur << pkg;
+        m_pending.aur << pkg;
     }
-    emit selectionChanged();
+    emit pendingChanged();
 }
 
-void Backend::selectMany(const QStringList& names, bool installed) {
-    if (m_selection.add(names, installed, m_list)) {
-        emit selectionChanged();
+void Backend::queueMany(const QStringList& names, bool installed) {
+    if (m_pending.add(names, installed, m_list)) {
+        emit pendingChanged();
     }
 }
 
-void Backend::clearSelection() {
-    if (selectedCount() == 0) {
+void Backend::clearPending() {
+    if (pendingCount() == 0) {
         return;
     }
-    m_selection = {};
-    emit selectionChanged();
+    m_pending = {};
+    emit pendingChanged();
 }
 
-void Backend::installSelected() {
-    installMany(m_selection.install);
+void Backend::applyPending() {
+    if (m_pending.remove.isEmpty()) {
+        installMany(m_pending.install);
+    } else if (m_pending.install.isEmpty()) {
+        removeMany(m_pending.remove);
+    } else {
+        m_transaction.prepareChanges(m_pending.install, m_pending.remove, companionsOf(m_pending.install));
+    }
 }
 
-void Backend::removeSelected() {
-    removeMany(m_selection.remove);
+void Backend::toggleMarked(const QString& name) {
+    if (!m_marked.removeOne(name)) {
+        m_marked << name;
+    }
+    emit markedChanged();
+}
+
+void Backend::mark(const QStringList& names) {
+    const QSet<QString> known(m_marked.cbegin(), m_marked.cend());
+    for (const auto& name : names) {
+        if (!known.contains(name)) {
+            m_marked << name;
+        }
+    }
+    emit markedChanged();
+}
+
+void Backend::clearMarked() {
+    if (!m_marked.isEmpty()) {
+        m_marked.clear();
+        emit markedChanged();
+    }
+}
+
+void Backend::removeMarked() {
+    queueMany(m_marked, true);
+    clearMarked();
+}
+
+void Backend::launch(const QString& menuEntry) {
+    if (!launcher::start(launcher::commandOf(menuEntry))) {
+        emit notice(tr("Could not start the application."));
+    }
+}
+
+void Backend::launchFlatpak(const QString& key) {
+    const auto arguments = m_flatpak.runArguments(key);
+    if (arguments.isEmpty() || !launcher::start(QStringList{u"flatpak"_s} + arguments)) {
+        emit notice(tr("Could not start the application."));
+    }
 }
 
 void Backend::install(const QString& name) {
     installMany({name});
 }
 
-void Backend::installMany(const QStringList& names) {
+QList<Addon> Backend::companionsOf(const QStringList& names) const {
     QList<Addon> companions;
     for (const auto& name : names) {
         for (const auto& companion : m_curatedList.companions.value(name)) {
@@ -429,8 +478,12 @@ void Backend::installMany(const QStringList& names) {
             }
         }
     }
+    return companions;
+}
+
+void Backend::installMany(const QStringList& names) {
     if (!names.isEmpty()) {
-        m_transaction.prepare(Transaction::Install, names, companions);
+        m_transaction.prepare(Transaction::Install, names, companionsOf(names));
     }
 }
 
