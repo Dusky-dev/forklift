@@ -134,6 +134,50 @@ TEST_CASE("catalog keeps the recorded install source independent of the sync win
     CHECK_EQ(actual, expected);
 }
 
+TEST_CASE("install reasons, orphans and groups")
+{
+    pi::tests::AlpmDb db;
+    db.local({.name = "app", .depends = "direct\nvirtual>=2\nlibold.so=2-64", .optdepends = "extra: Audio", .groups = "stale"});
+    db.local({.name = "direct", .dependency = true});
+    db.local({.name = "provider", .provides = "virtual=2", .dependency = true});
+    // provides what an installed package needs, but not in the version it needs
+    db.local({.name = "outdated", .provides = "libold.so=1-64", .dependency = true});
+    db.local({.name = "extra", .dependency = true});
+    db.local({.name = "leftover", .depends = "below", .dependency = true});
+    db.local({.name = "below", .dependency = true});
+    db.local({.name = "chosen", .groups = "tools\nsuite"});
+    db.repo("core", {{.name = "app", .groups = "suite"}, {.name = "available", .groups = "suite"}});
+    const auto handle = pi::alpm::Handle::open(db.config);
+    REQUIRE(handle);
+
+    using Names = std::vector<std::string>;
+    Names dependencies, orphans;
+    std::map<std::string, Names> groups;
+    handle->for_each_package([&](const pi::alpm::PackageView& pkg) {
+        if (pkg.dependency) {
+            dependencies.emplace_back(pkg.name);
+        }
+        if (pkg.orphan) {
+            orphans.emplace_back(pkg.name);
+        }
+        if (auto names = pkg.groups.to<Names>(); !names.empty()) {
+            groups.emplace(pkg.name, std::move(names));
+        }
+    });
+    std::ranges::sort(dependencies);
+    std::ranges::sort(orphans);
+    CHECK_EQ(dependencies, Names{"below", "direct", "extra", "leftover", "outdated", "provider"});
+    // like pacman -Qdt: "below" is still needed by the orphan above it
+    CHECK_EQ(orphans, Names{"leftover", "outdated"});
+    CHECK_EQ(groups, std::map<std::string, Names>{{"app", {"suite"}}, {"available", {"suite"}}, {"chosen", {"tools", "suite"}}});
+
+    Names provided;
+    handle->for_each_provision([&](std::string_view name) { provided.emplace_back(name); });
+    CHECK(std::ranges::contains(provided, "virtual"sv));
+    CHECK(std::ranges::contains(provided, "direct"sv));
+    CHECK_FALSE(std::ranges::contains(provided, "available"sv));
+}
+
 TEST_CASE("TextList")
 {
     CHECK(pi::alpm::TextList<const char>{}.to<std::vector<std::string>>().empty());

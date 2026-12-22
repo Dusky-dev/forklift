@@ -170,17 +170,30 @@ ApplicationWindow {
     width: 1220
     height: 800
     minimumWidth: 760
-    minimumHeight: 520
+    minimumHeight: 520 + windowFrame.titleBarHeight
     visible: true
+    flags: Look.ownTitleBar ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
     title: qsTr("CachyOS Package Installer")
     color: Look.windowClear
 
-    // Keep the content background out from under the translucent sidebar.
+    // room for the title bar, which is not in here because dialogs would cover it
+    header: Item {
+        implicitHeight: windowFrame.titleBarHeight
+    }
+
+    WindowFrame {
+        id: windowFrame
+        window: root
+    }
+
+    // Paints what a see-through window does not. Keep it out from under the translucent sidebar.
     Rectangle {
-        visible: Look.translucentAtStartup
-        x: sidebar.width
-        width: root.width - sidebar.width
-        height: root.height
+        visible: root.color.a === 0
+        x: Look.translucentAtStartup ? sidebar.width : 0
+        width: root.width - x
+        height: root.contentItem.height
+        bottomLeftRadius: Look.translucentAtStartup ? 0 : bottomRightRadius
+        bottomRightRadius: Look.cornerRadius(root.visibility)
         color: Look.window
         opacity: Look.backgroundOpacity
     }
@@ -226,8 +239,9 @@ ApplicationWindow {
     Rectangle {
         id: sidebar
         width: 224
-        height: root.height
+        height: root.contentItem.height
         color: Look.sidebar.alpha(Look.sidebar.a * Look.backgroundOpacity)
+        bottomLeftRadius: Look.cornerRadius(root.visibility)
 
         // In a short window (a high scale factor on a small screen) the sidebar scrolls;
         // Settings stays below the sections instead of being drawn over them.
@@ -371,7 +385,7 @@ ApplicationWindow {
         x: sidebar.width
         y: topBar.height
         width: root.width - sidebar.width
-        height: root.height - topBar.height
+        height: root.contentItem.height - topBar.height
         initialItem: homePage
         clip: true
 
@@ -458,6 +472,7 @@ ApplicationWindow {
             onBack: root.back()
             onOpenPackage: name => root.openPackage(name)
             onShowUpdates: root.show("updates")
+            onEditTags: tagDialog.edit([pkgName])
         }
     }
     Component {
@@ -472,8 +487,9 @@ ApplicationWindow {
         id: selectionBar
         canReview: !root.hasAurReview
         onReviewAur: items => root.openPage(aurDetailsPage, {"item": items[0], "queue": items})
+        onTag: names => tagDialog.edit(names)
         x: sidebar.width + (stack.width - width) / 2
-        y: root.height - height - Look.selectionBarMargin
+        y: root.contentItem.height - height - Look.selectionBarMargin
         width: Math.min(stack.width - 2 * Look.pagePadding, 680)
         height: implicitHeight
         z: 50
@@ -483,7 +499,7 @@ ApplicationWindow {
     // through, and a modal dialog covers this like everything else.
     MouseArea {
         width: root.width
-        height: root.height
+        height: root.contentItem.height
         z: 100
         acceptedButtons: Qt.BackButton | Qt.ForwardButton
         onPressed: mouse => {
@@ -492,6 +508,10 @@ ApplicationWindow {
             else
                 root.forward();
         }
+    }
+
+    TagDialog {
+        id: tagDialog
     }
 
     TransactionDialog {}
@@ -532,7 +552,7 @@ ApplicationWindow {
     Popup {
         id: toast
         x: (root.width - width) / 2
-        y: root.height - height - (selectionBar.visible ? Look.selectionBarInset : 24)
+        y: root.contentItem.height - height - (selectionBar.visible ? Look.selectionBarInset : 24)
         width: Math.min(root.width - 80, 560)
         padding: 0
         background: null

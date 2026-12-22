@@ -9,7 +9,6 @@
 #include <cstdlib>  // for free
 
 #if defined(PI_HAVE_ALPM_PHYSICAL_ARCHS) && PI_HAVE_ALPM_PHYSICAL_ARCHS
-#include <cstdlib>  // for free
 #else
 #include <cerrno>   // for errno
 #include <cstring>  // for strerror
@@ -22,6 +21,8 @@
 #include <functional>  // for function_ref
 #include <iterator>    // for back_inserter
 #include <ranges>      // for ranges::*
+#include <unordered_map>  // for unordered_multimap
+#include <unordered_set>  // for unordered_set
 #include <vector>      // for vector
 
 namespace {
@@ -181,10 +182,49 @@ auto view_of(alpm_pkg_t* pkg, std::string_view repo) noexcept -> pi::alpm::Packa
         .repo              = repo,
         .licenses          = pi::alpm::TextList<const char>{alpm_pkg_get_licenses(pkg)},
         .depends           = pi::alpm::TextList<alpm_depend_t>{alpm_pkg_get_depends(pkg)},
+        .optdepends        = pi::alpm::TextList<alpm_depend_t>{alpm_pkg_get_optdepends(pkg)},
+        .groups            = pi::alpm::TextList<const char>{alpm_pkg_get_groups(pkg)},
         .install_size      = alpm_pkg_get_isize(pkg),
         .download_size     = alpm_pkg_get_size(pkg),
         .build_date        = alpm_pkg_get_builddate(pkg),
     };
+}
+
+bool satisfies(alpm_pkg_t* pkg, const alpm_depend_t* dep) {
+    if (dep->mod == ALPM_DEP_MOD_ANY) {
+        return true;
+    }
+    const std::unique_ptr<char, decltype(&std::free)> spec{alpm_dep_compute_string(dep), &std::free};
+    alpm_list_t only{.data = pkg, .prev = &only, .next = nullptr};
+    return spec && alpm_find_satisfier(&only, spec.get()) != nullptr;
+}
+
+/// The installed packages that an installed package depends on, if only optionally.
+/// Asking libalpm package by package would walk the whole database for each of them.
+auto needed_packages(const alpm_list_t* installed) -> std::unordered_set<const alpm_pkg_t*> {
+    using pi::alpm::detail::for_each_item;
+    std::unordered_multimap<std::string_view, alpm_pkg_t*> providers;
+    for_each_item<alpm_pkg_t>(installed, [&](alpm_pkg_t* pkg) {
+        providers.emplace(alpm_pkg_get_name(pkg), pkg);
+        for_each_item<alpm_depend_t>(alpm_pkg_get_provides(pkg), [&](const alpm_depend_t* provision) {
+            providers.emplace(pi::alpm::detail::text_of(provision), pkg);
+        });
+    });
+
+    std::unordered_set<const alpm_pkg_t*> needed;
+    const auto add_satisfiers = [&](const alpm_depend_t* dep) {
+        const auto [first, last] = providers.equal_range(pi::alpm::detail::text_of(dep));
+        for (const auto& [name, pkg] : std::ranges::subrange(first, last)) {
+            if (!needed.contains(pkg) && satisfies(pkg, dep)) {
+                needed.insert(pkg);
+            }
+        }
+    };
+    for_each_item<alpm_pkg_t>(installed, [&](alpm_pkg_t* pkg) {
+        for_each_item<alpm_depend_t>(alpm_pkg_get_depends(pkg), add_satisfiers);
+        for_each_item<alpm_depend_t>(alpm_pkg_get_optdepends(pkg), add_satisfiers);
+    });
+    return needed;
 }
 
 /// Sorted by name, the first of each name kept.
@@ -253,8 +293,15 @@ void Handle::for_each_package(std::function_ref<void(const PackageView&)> visit)
     auto* handle = m_raw.get();
     auto listed  = winners(alpm_get_syncdbs(handle));
 
+    const auto* local       = alpm_db_get_pkgcache(alpm_get_localdb(handle));
+    const auto needed       = needed_packages(local);
+    const auto describe_use = [&](PackageView& view, alpm_pkg_t* installed) {
+        view.dependency = alpm_pkg_get_reason(installed) == ALPM_PKG_REASON_DEPEND;
+        view.orphan     = view.dependency && !needed.contains(installed);
+    };
+
     std::vector<alpm_pkg_t*> foreign;
-    detail::for_each_item<alpm_pkg_t>(alpm_db_get_pkgcache(alpm_get_localdb(handle)), [&](alpm_pkg_t* installed) {
+    detail::for_each_item<alpm_pkg_t>(local, [&](alpm_pkg_t* installed) {
         const std::string_view name = alpm_pkg_get_name(installed);
         const auto repo             = std::ranges::lower_bound(listed, name, {}, &Candidate::name);
         if (repo != listed.end() && repo->name == name) {
@@ -271,6 +318,7 @@ void Handle::for_each_package(std::function_ref<void(const PackageView&)> visit)
             view.installed_version = alpm_pkg_get_version(entry.installed);
             view.installed_repo    = detail::installed_repo(entry.installed);
             view.install_date      = alpm_pkg_get_installdate(entry.installed);
+            describe_use(view, entry.installed);
             // held back when the installed package or its update is ignored, which
             // matters when a new version joins an ignored group
             view.ignored    = alpm_pkg_should_ignore(handle, entry.installed) != 0 || alpm_pkg_should_ignore(handle, entry.pkg) != 0;
@@ -284,9 +332,17 @@ void Handle::for_each_package(std::function_ref<void(const PackageView&)> visit)
         view.installed_version = view.version;
         view.installed_repo    = detail::installed_repo(pkg);
         view.install_date      = alpm_pkg_get_installdate(pkg);
+        describe_use(view, pkg);
         view.ignored           = alpm_pkg_should_ignore(handle, pkg) != 0;
         visit(view);
     }
+}
+
+void Handle::for_each_provision(std::function_ref<void(std::string_view)> visit) const {
+    detail::for_each_item<alpm_pkg_t>(alpm_db_get_pkgcache(alpm_get_localdb(m_raw.get())), [&](alpm_pkg_t* pkg) {
+        visit(alpm_pkg_get_name(pkg));
+        detail::for_each_item<alpm_depend_t>(alpm_pkg_get_provides(pkg), [&](const alpm_depend_t* provision) { visit(detail::text_of(provision)); });
+    });
 }
 
 auto Handle::unsatisfied(std::span<const std::string> depends) const -> std::vector<std::string> {

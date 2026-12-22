@@ -22,7 +22,7 @@ Backend* s_instance = nullptr;
 }  // namespace
 
 Backend::Backend(IconProvider* icons, QObject* parent)
-  : QObject(parent), m_aur(&m_list), m_icons(icons) {
+  : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1), m_aur(&m_list), m_icons(icons) {
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
@@ -185,10 +185,12 @@ void Backend::onLoaded(std::expected<catalog::LoadResult, QString> result) {
         }
         m_updateNotice.setDatabase(result->dbPath, result->repos);
         m_icons->setIndex(std::move(result->icons));
+        m_provided = std::move(result->provided);
         m_packages.replace([&] { m_list = std::move(result->packages); });
         applyKnownUpdates();
     } else {
         m_error = result.error();
+        m_provided.clear();
         m_packages.replace([&] { m_list = {}; });
     }
     // the databases as libalpm parsed them, and the previous package list
@@ -318,6 +320,21 @@ Package Backend::package(const QString& name) const {
     return pkg == nullptr ? Package{} : *pkg;
 }
 
+QList<OptionalDepend> Backend::optionalDepends(const QString& name) const {
+    QList<OptionalDepend> result;
+    if (const auto* pkg = m_list.find(name)) {
+        for (const auto& entry : pkg->optionalDepends) {
+            const auto depend = entry.section(": "_L1, 0, 0);
+            result.append({depend, entry.section(": "_L1, 1), m_provided.contains(depend)});
+        }
+    }
+    return result;
+}
+
+int Backend::typeCount(PackageFilter::Type type) const {
+    return static_cast<int>(std::ranges::count_if(m_list.packages(), [type](const Package& pkg) { return pkg.installed() && PackageFilter::isOfType(pkg, type); }));
+}
+
 bool Backend::isSelected(const QString& name) const {
     return m_selection.install.contains(name) || m_selection.remove.contains(name);
 }
@@ -351,6 +368,12 @@ void Backend::toggleAurSelected(const AurPackage& pkg) {
         m_selection.aur << pkg;
     }
     emit selectionChanged();
+}
+
+void Backend::selectMany(const QStringList& names, bool installed) {
+    if (m_selection.add(names, installed, m_list)) {
+        emit selectionChanged();
+    }
 }
 
 void Backend::clearSelection() {
@@ -401,6 +424,12 @@ void Backend::removeMany(const QStringList& names) {
     }
     if (!targets.isEmpty()) {
         m_transaction.prepare(Transaction::Remove, targets);
+    }
+}
+
+void Backend::markExplicit(const QString& name, bool isExplicit) {
+    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && pkg->dependency == isExplicit) {
+        m_transaction.prepare(isExplicit ? Transaction::MarkExplicit : Transaction::MarkDependency, {name});
     }
 }
 

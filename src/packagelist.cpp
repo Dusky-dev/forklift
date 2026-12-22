@@ -86,6 +86,31 @@ const Package* PackageList::find(const QString& name) const {
     return found == m_index.cend() ? nullptr : &m_packages.at(*found);
 }
 
+QStringList PackageList::repositories(bool installedOnly) const {
+    // packages come repository by repository, the foreign ones last
+    QStringList names;
+    for (const auto& pkg : m_packages) {
+        if (!pkg.foreign() && (pkg.installed() || !installedOnly) && !names.contains(pkg.repo)) {
+            names << pkg.repo;
+        }
+    }
+    return names;
+}
+
+QStringList PackageList::groups(bool installedOnly) const {
+    QSet<QString> names;
+    for (const auto& pkg : m_packages) {
+        if (pkg.installed() || !installedOnly) {
+            for (const auto& group : pkg.groups) {
+                names.insert(group);
+            }
+        }
+    }
+    QStringList sorted(names.cbegin(), names.cend());
+    sorted.sort(Qt::CaseInsensitive);
+    return sorted;
+}
+
 int32_t PackageList::upgradableCount() const {
     return static_cast<int32_t>(std::ranges::count_if(m_packages, &Package::upgradable));
 }

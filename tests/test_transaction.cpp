@@ -155,4 +155,20 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.confirm();
     REQUIRE(done.wait());
     CHECK((tx.lastLine().endsWith(u"replace upgrade legacy -- new codec --"_s) || tx.lastLine().endsWith(u"replace upgrade legacy -- codec new --"_s)));
+    tx.dismiss();
+
+    // Changing the install reason touches no package, so there is nothing to plan.
+    for (const auto& [kind, verb] : {std::pair{Transaction::MarkExplicit, u"mark-explicit"_s}, std::pair{Transaction::MarkDependency, u"mark-dependencies"_s}}) {
+        tx.prepare(kind, {u"legacy"_s});
+        REQUIRE(tx.state() == Transaction::Confirm);
+        CHECK(tx.planCount() == 0);
+        CHECK(tx.title().contains(u"legacy"_s));
+        CHECK(tx.summary().startsWith(u"legacy will be marked"_s));
+        CHECK_FALSE(tx.cancellable());
+        tx.confirm();
+        REQUIRE(done.wait());
+        CHECK(tx.success());
+        CHECK(tx.lastLine().endsWith(u' ' + verb + u" legacy"_s));
+        tx.dismiss();
+    }
 }

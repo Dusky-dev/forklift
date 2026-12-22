@@ -89,7 +89,9 @@ class Transaction : public QObject {
         FlatpakUpdate,
         FlatpakSetup,
         RateMirrors,
-        RefreshFiles };
+        RefreshFiles,
+        MarkExplicit,
+        MarkDependency };
     Q_ENUM(Kind)
 
     explicit Transaction(QObject* parent = nullptr);

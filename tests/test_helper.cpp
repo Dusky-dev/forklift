@@ -47,13 +47,21 @@ class TestHelper : public QObject {
         QCOMPARE(output, u"fake pacman %1 sigpipe=ignored setsid=yes\n"_s.arg(pacman));
     }
 
-    void markDependencies() {
+    void marksInstallReasons_data() {
+        QTest::addColumn<QString>("verb");
+        QTest::addColumn<QString>("option");
+        QTest::newRow("dependencies") << u"mark-dependencies"_s << u"--asdeps"_s;
+        QTest::newRow("explicit") << u"mark-explicit"_s << u"--asexplicit"_s;
+    }
+
+    void marksInstallReasons() {
+        QFETCH(QString, verb);
+        QFETCH(QString, option);
         for (bool leader : {false, true}) {
-            const auto [code, output] = run({u"mark-dependencies"_s, u"foo"_s, u"bar"_s}, leader);
+            const auto [code, output] = run({verb, u"foo"_s, u"bar"_s}, leader);
             QCOMPARE(code, 0);
-            QCOMPARE(output, u"fake pacman -D --asdeps -- foo bar sigpipe=ignored setsid=yes\n"_s);
-            for (const auto& args : {QStringList{u"mark-dependencies"_s}, QStringList{u"mark-dependencies"_s, u"--asexplicit"_s},
-                     QStringList{u"mark-dependencies"_s, u"foo"_s, u"/tmp/bar"_s}}) {
+            QCOMPARE(output, u"fake pacman -D %1 -- foo bar sigpipe=ignored setsid=yes\n"_s.arg(option));
+            for (const auto& args : {QStringList{verb}, QStringList{verb, u"--asexplicit"_s}, QStringList{verb, u"foo"_s, u"/tmp/bar"_s}}) {
                 const auto [status, out] = run(args, leader);
                 QCOMPARE(status, 2);
                 QVERIFY(out.isEmpty());
