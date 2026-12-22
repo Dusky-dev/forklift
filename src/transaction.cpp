@@ -19,7 +19,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade, Transaction::RateMirrors,
-    Transaction::MarkExplicit, Transaction::MarkDependency};
+    Transaction::RefreshFiles, Transaction::MarkExplicit, Transaction::MarkDependency};
 /// Nothing is installed or removed, so there is no plan to work out.
 constexpr std::array MARK_KINDS{Transaction::MarkExplicit, Transaction::MarkDependency};
 constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup};
@@ -31,6 +31,7 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::Remove: return u"remove"_s;
     case Transaction::Upgrade: return u"upgrade"_s;
     case Transaction::RateMirrors: return u"rate-mirrors"_s;
+    case Transaction::RefreshFiles: return u"refresh-files"_s;
     case Transaction::MarkExplicit: return u"mark-explicit"_s;
     case Transaction::MarkDependency: return u"mark-dependencies"_s;
     case Transaction::AurInstall:
@@ -90,6 +91,7 @@ QString Transaction::title() const {
     case FlatpakUpdate: return tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
     case RateMirrors: return tr("Rank the mirrors");
+    case RefreshFiles: return tr("Download file lists");
     case MarkExplicit: return tr("Mark %1 as explicitly installed").arg(target);
     case MarkDependency: return tr("Mark %1 as a dependency").arg(target);
     default:
@@ -109,6 +111,8 @@ QString Transaction::summary() const {
     case Upgrade: return tr("The package databases will be refreshed and every available update installed.");
     case RateMirrors:
         return tr("The download speed of the Arch and CachyOS mirrors will be measured and the mirror lists rewritten to prefer the fast ones. This takes a minute or two; a copy of the current lists is kept until the next ranking.");
+    case RefreshFiles:
+        return tr("The lists of files in every repository package will be downloaded, a few tens of megabytes. No package is installed or changed.");
     case MarkExplicit:
         return tr("%1 will be marked as explicitly installed. It then stays when the packages that need it are removed, and is never listed as an orphan.").arg(m_targets.join(", "_L1));
     case MarkDependency:
@@ -135,6 +139,7 @@ QString Transaction::confirmLabel() const {
     case FlatpakUpdate: return tr("Update");
     case FlatpakSetup: return tr("Add");
     case RateMirrors: return tr("Rank");
+    case RefreshFiles: return tr("Download");
     case MarkExplicit:
     case MarkDependency: return tr("Mark");
     default: return tr("Install");

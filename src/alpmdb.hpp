@@ -99,4 +99,24 @@ int vercmp(const QString& a, const QString& b);
 /// in the repositories satisfies. Opens its own handle, so it may run on any thread.
 QStringList unsatisfied(const QStringList& depends);
 
+/// What the details page shows beyond the package list, see pi::alpm::Relations.
+struct Relations {
+    QStringList provides;
+    QStringList requiredBy;
+    QStringList files;
+};
+
+/// Opens its own handle, so it may run on any thread.
+Relations relations(const QString& name);
+
+/// The files of a package as `pacman -Fy` last listed them, see pi::alpm::FileList.
+struct FileList {
+    bool downloaded = false;
+    QString version;
+    QStringList files;
+};
+
+/// May run on any thread.
+FileList fileList(const QString& name);
+
 }  // namespace alpmdb

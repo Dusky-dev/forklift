@@ -28,6 +28,7 @@ class TestHelper : public QObject {
         QTest::addColumn<QStringList>("args");
         QTest::addColumn<QString>("pacman");
         QTest::newRow("install") << QStringList{u"install"_s, u"foo"_s, u"bar"_s} << u"-S --noconfirm --needed -- foo bar"_s;
+        QTest::newRow("file lists") << QStringList{u"refresh-files"_s} << u"-Fy"_s;
         QTest::newRow("remove") << QStringList{u"remove"_s, u"foo"_s} << u"-Rs --noconfirm -- foo"_s;
         QTest::newRow("remove many") << QStringList{u"remove"_s, u"foo"_s, u"bar"_s} << u"-Rs --noconfirm -- foo bar"_s;
         QTest::newRow("paru sync") << QStringList{u"pacman"_s, u"--sync"_s, u"--needed"_s, u"--"_s, u"core/foo"_s}
@@ -119,6 +120,7 @@ class TestHelper : public QObject {
                  QStringList{u"replace"_s, u"upgrade"_s, u"old"_s, u"--"_s, u"new"_s, u"--"_s, u"foo"_s},
                  QStringList{u"replace"_s, u"remove"_s, u"old"_s, u"--"_s, u"new"_s, u"--"_s, u"foo"_s},
                  QStringList{u"upgrade"_s, u"foo"_s}, QStringList{u"remove"_s},
+                 QStringList{u"refresh-files"_s, u"--sysupgrade"_s},
                  QStringList{u"rate-mirrors"_s, u"--help"_s}, QStringList{u"rate-mirrors"_s, QString()},
                  QStringList{u"pacman"_s, u"--remove"_s, u"--"_s, u"foo"_s},
                  QStringList{u"pacman"_s, u"--sync"_s, u"--overwrite"_s, u"--"_s, u"foo"_s},

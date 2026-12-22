@@ -87,6 +87,19 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">upgrade</annotate>
   </action>
 
+  <action id="org.cachyos.cachyos-pi.refresh-files">
+    <description>Download the package file lists</description>
+    <message>Authentication is required to download the package file lists</message>
+    <icon_name>cachyos-pi</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">refresh-files</annotate>
+  </action>
+
   <action id="org.cachyos.cachyos-pi.rate-mirrors">
     <description>Rank the mirrors</description>
     <message>Authentication is required to rank the mirrors</message>

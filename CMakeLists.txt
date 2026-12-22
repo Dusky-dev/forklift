@@ -17,6 +17,8 @@ find_package(PkgConfig REQUIRED)
 find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 Network Concurrent LinguistTools)
 find_package(AppStreamQt 1.0 REQUIRED)
 pkg_check_modules(LIBALPM REQUIRED IMPORTED_TARGET libalpm>=15.0.0)
+# reads single entries of pacman's file lists; libalpm depends on it anyway
+pkg_check_modules(LIBARCHIVE REQUIRED IMPORTED_TARGET libarchive)
 
 qt_standard_project_setup(REQUIRES 6.10 I18N_SOURCE_LANGUAGE en)
 qt_policy(SET QTP0004 NEW)
@@ -144,6 +146,7 @@ qt_add_executable(${PROJECT_NAME}
     src/catalog.hpp src/catalog.cpp
     src/packagelist.hpp src/packagelist.cpp
     src/packagemodel.hpp src/packagemodel.cpp
+    src/packagerelations.hpp src/packagerelations.cpp
     src/tagstore.hpp src/tagstore.cpp
     src/aurclient.hpp src/aurclient.cpp
     src/flatpakclient.hpp src/flatpakclient.cpp
@@ -184,6 +187,7 @@ set(PI_QML_FILES
     qml/DetailsHero.qml
     qml/ScreenshotStrip.qml
     qml/FactsCard.qml
+    qml/PackageFiles.qml
     qml/UpdatesPage.qml
     qml/UpdateNoticeBox.qml
     qml/AurPage.qml

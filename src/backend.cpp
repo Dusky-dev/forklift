@@ -449,6 +449,10 @@ void Backend::rateMirrors() {
     }
 }
 
+void Backend::refreshFileLists() {
+    m_transaction.prepare(Transaction::RefreshFiles, {});
+}
+
 void Backend::installFromAur(const QString& name) {
     installManyFromAur({name});
 }

@@ -35,6 +35,7 @@ struct DbPackage {
     std::int64_t install_date{};
     std::string_view architecture{"any"};
     std::string_view installed_repo{};
+    std::string_view files{};
     /// %REASON% 1: installed as a dependency.
     bool dependency{};
 };
@@ -67,21 +68,33 @@ struct AlpmDb {
             desc += std::format("%INSTALLDATE%\n{}\n\n", pkg.install_date);
         }
         write_desc(dir, pkg, std::move(desc));
-        REQUIRE(file_utils::write_file((dir / "files").native(), "%FILES%\n\n"));
+        REQUIRE(file_utils::write_file((dir / "files").native(), std::format("%FILES%\n{}\n\n", pkg.files)));
     }
 
     void repo(const std::string& name, std::initializer_list<DbPackage> packages) {
         config.repos.emplace_back(name);
-        const auto stage = root.path() / name;
-        std::vector<std::string> tar{"tar", "-cf", (root.path() / "sync" / (name + ".db")).native(), "-C", stage.native()};
+        archive(name, ".db", packages);
+    }
+
+    /// What `pacman -Fy` downloads for a repository: the database with the file lists.
+    void file_lists(const std::string& name, std::initializer_list<DbPackage> packages) const {
+        archive(name, ".files", packages);
+    }
+
+ private:
+    void archive(const std::string& name, const std::string& extension, std::initializer_list<DbPackage> packages) const {
+        const auto stage = root.path() / (name + extension + ".stage");
+        std::vector<std::string> tar{"tar", "-cf", (root.path() / "sync" / (name + extension)).native(), "-C", stage.native()};
         for (const auto& pkg : packages) {
             const auto& dirname = tar.emplace_back(entry(pkg));
             write_desc(stage / dirname, pkg, std::format("%FILENAME%\n{}-any.pkg.tar.zst\n\n%CSIZE%\n{}\n\n%ISIZE%\n{}\n\n", dirname, pkg.download_size, pkg.install_size));
+            if (extension == ".files") {
+                REQUIRE(file_utils::write_file((stage / dirname / "files").native(), std::format("%FILES%\n{}\n\n", pkg.files)));
+            }
         }
         REQUIRE(utils::run(tar).ok());
     }
 
- private:
     static auto entry(const DbPackage& pkg) -> std::string {
         return std::format("{}-{}", pkg.name, pkg.version);
     }
