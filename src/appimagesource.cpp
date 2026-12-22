@@ -8,14 +8,37 @@
 #include <QRegularExpression>
 #include <QVersionNumber>
 
+#include <algorithm>
+#include <array>
+
 using namespace Qt::StringLiterals;
 
 namespace {
 
-constexpr auto PREFIX = "github:"_L1;
+using appimage::Forge;
 
-bool validOwner(const QString& owner) {
-    static const QRegularExpression pattern(u"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"_s);
+struct ForgeInfo {
+    Forge forge;
+    QLatin1StringView name;
+    QLatin1StringView prefix;  ///< of a stored source
+    QLatin1StringView host;
+};
+
+constexpr std::array FORGES{
+    ForgeInfo{Forge::GitHub, "GitHub"_L1, "github:"_L1, "github.com"_L1},
+    ForgeInfo{Forge::Codeberg, "Codeberg"_L1, "codeberg:"_L1, "codeberg.org"_L1},
+    ForgeInfo{Forge::GitLab, "GitLab"_L1, "gitlab:"_L1, "gitlab.com"_L1},
+};
+
+const ForgeInfo& info(Forge forge) {
+    return *std::ranges::find(FORGES, forge, &ForgeInfo::forge);
+}
+
+bool validOwner(Forge forge, const QString& owner) {
+    static const QRegularExpression github(u"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"_s);
+    static const QRegularExpression codeberg(u"^[A-Za-z0-9_][A-Za-z0-9._-]{0,39}$"_s);
+    static const QRegularExpression gitlab(u"^[A-Za-z0-9_][A-Za-z0-9._-]{0,254}(?:/[A-Za-z0-9_][A-Za-z0-9._-]{0,254}){0,19}$"_s);
+    const auto& pattern = forge == Forge::GitHub ? github : forge == Forge::Codeberg ? codeberg : gitlab;
     return pattern.match(owner).hasMatch();
 }
 
@@ -34,13 +57,43 @@ bool foreign(const QString& fileName) {
     return other.match(fileName).hasMatch();
 }
 
+bool valid(const appimage::Source& source) {
+    return validOwner(source.forge, source.owner) && validRepo(source.repo);
+}
+
+/// True for the address of a release file on the forge itself, not one it only links to.
+bool located(Forge forge, const QUrl& url) {
+    return url.isValid() && url.scheme() == "https"_L1 && url.host() == info(forge).host && url.port() == -1 && url.userInfo().isEmpty()
+        // GitLab keeps them in several places: uploads, build results, its package registry
+        && (forge == Forge::GitLab || url.path().contains("/releases/download/"_L1));
+}
+
+/// The number a release name starts with: 2.0 for "v2.0-beta1", nothing for "nightly".
+QVersionNumber leadingVersion(QStringView name);
+
 QStringView withoutV(QStringView name) {
     return name.startsWith(u'v', Qt::CaseInsensitive) ? name.mid(1) : name;
+}
+
+QVersionNumber leadingVersion(QStringView name) {
+    return QVersionNumber::fromString(withoutV(name)).normalized();
 }
 
 }  // namespace
 
 namespace appimage {
+
+QString forgeName(Forge forge) {
+    return info(forge).name;
+}
+
+bool hasPreReleases(Forge forge) {
+    return forge != Forge::GitLab;
+}
+
+QString Source::page() const {
+    return info(forge).host + u'/' + slug();
+}
 
 std::optional<Source> parseSource(const QString& link) {
     auto text = link.trimmed();
@@ -51,39 +104,56 @@ std::optional<Source> parseSource(const QString& link) {
         text.prepend(u"https://"_s);
     }
     const QUrl url(text, QUrl::StrictMode);
-    const auto host = url.host().toLower();
-    if (!url.isValid() || (url.scheme() != "https"_L1 && url.scheme() != "http"_L1)
-        || (host != "github.com"_L1 && host != "www.github.com"_L1) || !url.userInfo().isEmpty()) {
+    const auto host   = url.host().toLower();
+    const auto* forge = std::ranges::find_if(FORGES, [&host](const ForgeInfo& known) { return host == known.host || host == "www."_L1 + known.host; });
+    if (!url.isValid() || (url.scheme() != "https"_L1 && url.scheme() != "http"_L1) || forge == FORGES.end() || url.port() != -1
+        || !url.userInfo().isEmpty()) {
         return std::nullopt;
     }
-    const auto parts = url.path().split(u'/', Qt::SkipEmptyParts);
+    auto parts = url.path().split(u'/', Qt::SkipEmptyParts);
+    // A project on GitLab can lie any number of groups deep; its own pages start with "-".
+    // Elsewhere the first two parts are the project.
+    QStringList below;
+    const auto length = forge->forge == Forge::GitLab ? parts.indexOf("-"_L1) : 2;
+    if (length >= 0 && length < parts.size()) {
+        below = parts.mid(length);
+        parts = parts.first(length);
+    }
     if (parts.size() < 2) {
         return std::nullopt;
     }
-    Source source{.owner = parts.at(0), .repo = parts.at(1), .file = {}};
+    Source source{.forge = forge->forge, .owner = {}, .repo = parts.takeLast(), .file = {}};
+    source.owner = parts.join(u'/');
     if (source.repo.endsWith(".git"_L1)) {
         source.repo.chop(4);
     }
-    if (!validOwner(source.owner) || !validRepo(source.repo)) {
+    if (!valid(source)) {
         return std::nullopt;
     }
-    // .../releases/download/<tag>/<file>
-    if (parts.size() == 6 && parts.at(2) == "releases"_L1 && parts.at(3) == "download"_L1) {
-        source.file = parts.at(5);
+    // releases/download/<tag>/<file>, on GitLab -/releases/<tag>/downloads/<path of the file>
+    if (forge->forge == Forge::GitLab) {
+        if (below.size() >= 5 && below.at(1) == "releases"_L1 && below.at(3) == "downloads"_L1) {
+            source.file = below.last();
+        }
+    } else if (below.size() == 4 && below.at(0) == "releases"_L1 && below.at(1) == "download"_L1) {
+        source.file = below.at(3);
     }
     return source;
 }
 
 QString sourceValue(const Source& source) {
-    return PREFIX + source.slug();
+    return info(source.forge).prefix + source.slug();
 }
 
 std::optional<Source> sourceFromValue(const QString& value) {
-    const auto parts = value.mid(PREFIX.size()).split(u'/');
-    if (!value.startsWith(PREFIX) || parts.size() != 2 || !validOwner(parts.at(0)) || !validRepo(parts.at(1))) {
+    const auto* forge = std::ranges::find_if(FORGES, [&value](const ForgeInfo& known) { return value.startsWith(known.prefix); });
+    if (forge == FORGES.end()) {
         return std::nullopt;
     }
-    return Source{.owner = parts.at(0), .repo = parts.at(1), .file = {}};
+    const auto slug  = value.mid(forge->prefix.size());
+    const auto slash = slug.lastIndexOf(u'/');
+    Source source{.forge = forge->forge, .owner = slug.left(std::max<qsizetype>(slash, 0)), .repo = slug.mid(slash + 1), .file = {}};
+    return valid(source) ? std::optional{std::move(source)} : std::nullopt;
 }
 
 std::optional<std::strong_ordering> compareReleases(QStringView installed, QStringView offered) {
@@ -106,32 +176,61 @@ bool sameRelease(QStringView one, QStringView other) {
     return !one.isEmpty() && withoutV(one) == withoutV(other);
 }
 
-QUrl latestReleaseUrl(const Source& source) {
-    return QUrl(u"https://api.github.com/repos/%1/%2/releases/latest"_s.arg(source.owner, source.repo));
+bool olderRelease(QStringView one, QStringView other) {
+    const auto first  = leadingVersion(one);
+    const auto second = leadingVersion(other);
+    return !first.isNull() && !second.isNull() && first < second;
 }
 
-std::optional<Release> parseRelease(const QByteArray& answer) {
+QUrl releaseUrl(const Source& source, bool preReleases) {
+    switch (source.forge) {
+    case Forge::GitHub:
+        return QUrl(u"https://api.github.com/repos/%1/releases"_s.arg(source.slug()) + (preReleases ? "?per_page=10"_L1 : "/latest"_L1));
+    case Forge::Codeberg:
+        return QUrl(u"https://codeberg.org/api/v1/repos/%1/releases"_s.arg(source.slug()) + (preReleases ? "?limit=10"_L1 : "/latest"_L1));
+    case Forge::GitLab: break;
+    }
+    // the whole path is one part of the address there
+    return QUrl(u"https://gitlab.com/api/v4/projects/%1/releases?per_page=10"_s.arg(source.slug().replace(u'/', "%2F"_L1)));
+}
+
+QUrl releasesPage(const Source& source) {
+    return QUrl(u"https://"_s + source.page() + (source.forge == Forge::GitLab ? "/-/releases"_L1 : "/releases"_L1));
+}
+
+std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
     const auto document = QJsonDocument::fromJson(answer);
-    const auto object   = document.object();
+    auto object         = document.object();
+    if (document.isArray()) {
+        const auto list  = document.array();
+        const auto found = std::ranges::find_if(list, [](const QJsonValue& entry) {
+            return entry.isObject() && !entry["draft"_L1].toBool() && !entry["upcoming_release"_L1].toBool();
+        });
+        object           = found == list.end() ? QJsonObject() : found->toObject();
+    }
     Release release{.tag = object.value("tag_name"_L1).toString().simplified().left(64), .assets = {}};
-    if (release.tag.isEmpty() || !object.value("assets"_L1).isArray()) {
+    const bool gitlab = forge == Forge::GitLab;
+    const auto listed = gitlab ? object.value("assets"_L1)["links"_L1] : object.value("assets"_L1);
+    if (release.tag.isEmpty() || !listed.isArray()) {
         return std::nullopt;
     }
-    const auto assets = object.value("assets"_L1).toArray();
+    const auto assets = listed.toArray();
     for (const auto& value : assets) {
         const auto entry = value.toObject();
         Asset asset{
             .id     = entry.value("id"_L1).toInteger(),
             .name   = entry.value("name"_L1).toString(),
-            .url    = QUrl(entry.value("browser_download_url"_L1).toString(), QUrl::StrictMode),
+            .url    = QUrl(entry.value(gitlab ? "url"_L1 : "browser_download_url"_L1).toString(), QUrl::StrictMode),
             .size   = entry.value("size"_L1).toInteger(),
             .sha256 = {},
         };
+        // on GitLab the name is whatever the project typed; the address has the one of the file
+        if (gitlab && !asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive)) {
+            asset.name = asset.url.fileName();
+        }
         const bool named = asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive) && asset.name == safeName(asset.name);
-        // only ever a file of a release on github.com itself
-        const bool located = asset.url.isValid() && asset.url.scheme() == "https"_L1 && asset.url.host() == "github.com"_L1
-            && asset.url.userInfo().isEmpty() && asset.url.path().contains("/releases/download/"_L1);
-        if (asset.id <= 0 || !named || !located || asset.size <= 0 || asset.size > MAX_DOWNLOAD_BYTES || foreign(asset.name)) {
+        const bool sized = gitlab ? asset.size == 0 : asset.size > 0;  // GitLab lists none
+        if (asset.id <= 0 || !named || !located(forge, asset.url) || !sized || asset.size > MAX_DOWNLOAD_BYTES || foreign(asset.name)) {
             continue;
         }
         // GitHub lists a checksum for newer uploads. One that is there has to be usable:
@@ -185,6 +284,40 @@ qsizetype choose(const QList<Asset>& assets, const QString& variant, bool guesse
     }
     // only a file whose kind was never known, or only guessed, may be continued by whatever is there
     return (variant.isEmpty() || guessed) && assets.size() == 1 ? 0 : -1;
+}
+
+const Asset* newerAsset(const Release& release, const Tracking& tracked) {
+    if (!tracked.skip.isEmpty() && tracked.skip == release.tag) {
+        return nullptr;
+    }
+    QList<qsizetype> candidates;
+    QList<Asset> assets;
+    const auto pattern = QRegularExpression::fromWildcard(tracked.filter, Qt::CaseInsensitive, QRegularExpression::NonPathWildcardConversion);
+    for (qsizetype i = 0; i < release.assets.size(); ++i) {
+        if (tracked.filter.isEmpty() || pattern.match(release.assets.at(i).name).hasMatch()) {
+            candidates << i;
+            assets << release.assets.at(i);
+        }
+    }
+    // A file this app never downloaded has the kind another program's records suggest. The
+    // only file the user's filter leaves is the one that is meant, whatever its kind.
+    const auto file = !tracked.filter.isEmpty() && assets.size() == 1 ? 0 : choose(assets, tracked.variant, tracked.asset == 0);
+    if (file < 0) {
+        return nullptr;
+    }
+    const auto& asset = release.assets.at(candidates.at(file));
+    // Versions say which is newer: a file uploaded again, or an older release that became
+    // the latest, is no update. A release without one ("nightly") goes by the upload, and
+    // by its name when another program downloaded the file and the upload is not known.
+    if (const auto order = compareReleases(tracked.release, release.tag)) {
+        return std::is_lt(*order) ? &asset : nullptr;
+    }
+    // "2.1-beta1" is not followed by "2.0", which is what is left without pre-releases
+    if (olderRelease(release.tag, tracked.release)) {
+        return nullptr;
+    }
+    const bool newer = asset.id != tracked.asset && (tracked.asset != 0 || !sameRelease(tracked.release, release.tag));
+    return newer ? &asset : nullptr;
 }
 
 }  // namespace appimage

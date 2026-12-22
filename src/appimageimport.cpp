@@ -158,6 +158,9 @@ QList<GearLeverApp> parseGearLeverConfig(const QByteArray& config) {
         const auto update = sections.value(name + u".update_manager"_s);
         if (update.value(u"manager"_s) == "GithubUpdater"_L1 && !configBool(update.value(u"allow_prereleases"_s))) {
             app.source = parseSource(update.value(u"repo"_s));
+            if (app.source && app.source->forge != Forge::GitHub) {
+                app.source.reset();
+            }
             if (app.source) {
                 app.source->file.clear();
                 app.variant = patternVariant(update.value(u"repo_filename"_s));

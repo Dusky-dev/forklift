@@ -14,7 +14,6 @@
 #include <QLocale>
 #include <QProcess>
 #include <QLockFile>
-#include <QNetworkDiskCache>
 #include <QNetworkReply>
 #include <QRandomGenerator>
 #include <QSaveFile>
@@ -25,7 +24,6 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <array>
-#include <expected>
 
 using namespace Qt::StringLiterals;
 
@@ -33,9 +31,6 @@ namespace {
 
 constexpr qint64 MAX_ICON_BYTES    = 8 * 1024 * 1024;
 constexpr qint64 MAX_EXTRACT_BYTES = 1024LL * 1024 * 1024;  ///< what reading the metadata may unpack
-constexpr qint64 MAX_RELEASE_BYTES = 8 * 1024 * 1024;       ///< the description of a release
-constexpr qint64 CHECK_INTERVAL    = 6 * 60 * 60;           ///< seconds between two looks for newer releases
-constexpr auto LAST_CHECK_KEY      = "appimage/lastUpdateCheck"_L1;
 constexpr qint64 MAX_IMPORT_BYTES  = 4 * 1024 * 1024;  ///< the lists and configuration of other programs
 
 using Cancel = std::shared_ptr<std::atomic_bool>;
@@ -811,90 +806,36 @@ QNetworkRequest request(const QUrl& url) {
     return req;
 }
 
-/// Asks GitHub about the newest release of `source`. `load` says whether an answer that
-/// was kept from an earlier question will do.
-QNetworkReply* askRelease(QNetworkAccessManager& network, const appimage::Source& source, QNetworkRequest::CacheLoadControl load) {
-    auto req = request(appimage::latestReleaseUrl(source));
-    req.setRawHeader("Accept", "application/vnd.github+json");
-    req.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
-    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, load);
-    auto* reply = network.get(req);
-    QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply] {
-        if (reply->bytesAvailable() > MAX_RELEASE_BYTES) {
-            reply->abort();
-        }
-    });
-    return reply;
-}
-
-/// The release a finished question came to, or why there is none.
-std::expected<appimage::Release, QString> readRelease(QNetworkReply* reply, const appimage::Source& source) {
-    if (reply->error() != QNetworkReply::NoError) {
-        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (status == 404) {
-            return std::unexpected(AppImageClient::tr("There is no project %1 on GitHub, or it has not published a release.").arg(source.slug()));
-        }
-        if (status == 403 || status == 429) {
-            return std::unexpected(AppImageClient::tr("GitHub answers only a limited number of questions per hour, and that limit is reached. Try again later."));
-        }
-        return std::unexpected(AppImageClient::tr("GitHub could not be reached."));
-    }
-    // an answer from the cache arrives in one piece, past the check while it comes in
-    if (reply->bytesAvailable() <= MAX_RELEASE_BYTES) {
-        if (auto release = appimage::parseRelease(reply->readAll())) {
-            return *std::move(release);
-        }
-    }
-    return std::unexpected(AppImageClient::tr("GitHub gave an answer about %1 that could not be read.").arg(source.slug()));
-}
-
-/// The file of the newest known release that takes the place of what `tracked` names;
-/// null when that one is installed or nothing is known. `tag` gets the name of the release.
-const appimage::Asset* newerAsset(const QHash<QString, appimage::Release>& releases, const appimage::Tracking& tracked, QString* tag = nullptr) {
-    const auto release = releases.constFind(tracked.source);
-    if (release == releases.cend()) {
-        return nullptr;
-    }
-    // a file this app never downloaded has the kind another program's records suggest
-    const auto file = appimage::choose(release->assets, tracked.variant, tracked.asset == 0);
-    if (file < 0) {
-        return nullptr;
-    }
-    const auto& asset = release->assets.at(file);
-    // Versions say which is newer: a file uploaded again, or an older release that became
-    // the latest, is no update. A release without one ("nightly") goes by the upload, and
-    // by its name when another program downloaded the file and the upload is not known.
-    const auto order = appimage::compareReleases(tracked.release, release->tag);
-    const bool newer = order ? std::is_lt(*order)
-                             : asset.id != tracked.asset && (tracked.asset != 0 || !appimage::sameRelease(tracked.release, release->tag));
-    if (!newer) {
-        return nullptr;
-    }
-    if (tag != nullptr) {
-        *tag = release->tag;
-    }
-    return &asset;
+/// What to ask about the newer releases of an app; nothing for one that is from no project.
+std::optional<ReleaseChecker::Question> question(const appimage::Tracking& tracked) {
+    const auto source = appimage::sourceFromValue(tracked.source);
+    return source ? std::optional{ReleaseChecker::Question{.source = *source, .preReleases = tracked.preReleases}} : std::nullopt;
 }
 
 }  // namespace
 
 struct AppImageClient::Download {
     appimage::Asset asset;
+    QString forge;    ///< where it is from, for display
     Fetched fetched;  ///< what install() is told about it
     QNetworkReply* reply = nullptr;
     QFile file;
     QCryptographicHash hash{QCryptographicHash::Sha256};
     qint64 received = 0;
-    bool broken     = false;  ///< more than announced arrived, or it could not be written
+    qint64 total    = 0;      ///< how much there will be: as listed, else as announced; 0 when neither says
+    bool broken     = false;  ///< more than that arrived, or it could not be written
     bool cancelled  = false;
 };
 
-AppImageClient::AppImageClient(QObject* parent) : QObject(parent), m_cancel(std::make_shared<std::atomic_bool>(false)) {
-    // GitHub's answers are kept: asking again for one that did not change is cheap
-    auto* cache = new QNetworkDiskCache(&m_network);
-    cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/github"_s);
-    cache->setMaximumCacheSize(32 * 1024 * 1024);
-    m_network.setCache(cache);
+AppImageClient::AppImageClient(QObject* parent)
+  : QObject(parent), m_cancel(std::make_shared<std::atomic_bool>(false)), m_checker(u"github"_s, u"appimage/lastUpdateCheck"_s) {
+    connect(&m_checker, &ReleaseChecker::checkingChanged, this, &AppImageClient::checkingChanged);
+    connect(&m_checker, &ReleaseChecker::finished, this, [this](bool now, const QString& error) {
+        if (now && !m_busy) {
+            setMessage(error, {});
+        }
+        refresh();
+    });
 
     connect(&m_watcher, &QFutureWatcher<AppImageResult>::finished, this, [this] {
         const auto result = m_watcher.result();
@@ -1009,30 +950,31 @@ void AppImageClient::dismissImports() {
     refresh();
 }
 
-void AppImageClient::lookUp(const QString& link) {
+void AppImageClient::lookUp(const QString& link, bool preReleases) {
     clearOffer();
     const auto source = appimage::parseSource(link);
     if (!source) {
-        m_offer.error = tr("This is not a link to a project on GitHub. One looks like https://github.com/owner/project.");
+        m_offer.error = tr("This is not a link to a project on GitHub, Codeberg or GitLab.com. One looks like https://github.com/owner/project.");
         emit offerChanged();
         return;
     }
-    m_offeredSource = *source;
-    m_lookup        = askRelease(m_network, *source, QNetworkRequest::PreferNetwork);
+    m_offeredSource     = *source;
+    m_offer.preReleases = preReleases && appimage::hasPreReleases(source->forge);
+    m_lookup            = m_checker.ask({.source = *source, .preReleases = m_offer.preReleases});
     connect(m_lookup, &QNetworkReply::finished, this, [this] {
         auto* reply = std::exchange(m_lookup, nullptr);
         reply->deleteLater();
-        m_offer.source     = m_offeredSource.slug();
-        const auto release = readRelease(reply, m_offeredSource);
+        m_offer.source     = m_offeredSource.page();
+        const auto release = m_checker.read(reply, {.source = m_offeredSource, .preReleases = m_offer.preReleases});
         if (!release) {
             m_offer.error = release.error();
         } else {
-            m_releases.insert(appimage::sourceValue(m_offeredSource), *release);
             m_offer.release = release->tag;
             m_offeredAssets = release->assets;
             for (const auto& asset : std::as_const(m_offeredAssets)) {
                 m_offer.files << AppImageChoice{.name = asset.name,
-                    .size                             = QLocale().formattedDataSize(asset.size, 1, QLocale::DataSizeIecFormat)};
+                    .size       = asset.size > 0 ? QLocale().formattedDataSize(asset.size, 1, QLocale::DataSizeIecFormat) : QString(),
+                    .verifiable = !asset.sha256.isEmpty()};
             }
             // the file the link named, as far as the newest release still has one of that kind
             m_offer.preferred = static_cast<int>(std::max<qsizetype>(0, appimage::choose(m_offeredAssets, appimage::variant(m_offeredSource.file))));
@@ -1058,23 +1000,65 @@ void AppImageClient::clearOffer() {
 
 void AppImageClient::addOffered(int file) {
     if (file >= 0 && file < m_offeredAssets.size()) {
-        download(m_offeredSource, m_offeredAssets.at(file));
+        download(m_offeredSource, m_offeredAssets.at(file), m_offer.release, {.preReleases = m_offer.preReleases});
     }
 }
 
 void AppImageClient::update(const QString& id) {
     const auto desktopName = id + u".desktop"_s;
     const auto tracked     = appimage::tracking(appimage::mainGroup(readText(menuDirectory() + u'/' + desktopName, appimage::MAX_ENTRY_BYTES)));
-    const auto source      = appimage::sourceFromValue(tracked.source);
-    const auto* asset      = newerAsset(m_releases, tracked);
-    if (!source || asset == nullptr) {
+    const auto wanted      = question(tracked);
+    const auto* release    = wanted ? m_checker.release(*wanted) : nullptr;
+    const auto* asset      = release != nullptr ? appimage::newerAsset(*release, tracked) : nullptr;
+    if (asset == nullptr) {
         refresh();  // what the list showed is out of date
         return;
     }
-    download(*source, *asset, desktopName);
+    download(wanted->source, *asset, release->tag, tracked, desktopName);
 }
 
-void AppImageClient::download(const appimage::Source& source, const appimage::Asset& asset, const QString& replaces) {
+void AppImageClient::changeTracking(const QString& id, const std::function<void(appimage::Tracking&)>& change) {
+    if (m_busy) {
+        return;
+    }
+    QDir().mkpath(installDirectory());  // the lock lives there
+    QLockFile lock(lockPath());
+    const auto path = menuDirectory() + u'/' + id + u".desktop"_s;
+    if (!lock.tryLock(0)) {
+        setMessage(tr("Another window of this app is adding or removing an AppImage. Try again when it has finished."), {});
+        return;
+    }
+    const auto entry = readText(path, appimage::MAX_ENTRY_BYTES);
+    auto tracked     = appimage::tracking(appimage::mainGroup(entry));
+    change(tracked);
+    const auto changed = appimage::withTracking(entry, tracked);
+    QSaveFile file(path);
+    if (changed.isEmpty() || !file.open(QIODevice::WriteOnly) || file.write(changed.toUtf8()) < 0 || !file.commit()) {
+        setMessage(tr("The update options could not be saved."), {});
+        return;
+    }
+    clearMessage();
+    refresh();
+}
+
+void AppImageClient::setUpdateOptions(const QString& id, bool preReleases, const QString& filter) {
+    std::optional<ReleaseChecker::Question> wanted;
+    changeTracking(id, [&](appimage::Tracking& tracked) {
+        tracked.preReleases = preReleases;
+        tracked.filter      = filter.simplified().left(100);
+        wanted              = question(tracked);
+    });
+    if (wanted && m_checker.release(*wanted) == nullptr) {
+        checkUpdates();  // the newest release is another one now, and was never asked about
+    }
+}
+
+void AppImageClient::skipRelease(const QString& id, const QString& release) {
+    changeTracking(id, [&](appimage::Tracking& tracked) { tracked.skip = release; });
+}
+
+void AppImageClient::download(const appimage::Source& source, const appimage::Asset& asset, const QString& tag, const appimage::Tracking& options,
+    const QString& replaces) {
     if (m_busy) {
         return;
     }
@@ -1088,10 +1072,12 @@ void AppImageClient::download(const appimage::Source& source, const appimage::As
     }
     auto download     = std::make_unique<Download>();
     download->asset   = asset;
+    download->total   = asset.size;
     download->fetched = {.name = asset.name,
         .tracking = {.source = appimage::sourceValue(source), .asset = asset.id, .variant = appimage::variant(asset.name),
-            .release = m_releases.value(appimage::sourceValue(source)).tag},
+            .release = tag, .preReleases = options.preReleases, .filter = options.filter},
         .replaces = replaces};
+    download->forge = appimage::forgeName(source.forge);
     // next to where it will end up: install() takes it over as its working copy
     download->file.setFileName(privatePath("part"_L1));
     if (!QDir().mkpath(installDirectory()) || !download->file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
@@ -1110,7 +1096,11 @@ void AppImageClient::download(const appimage::Source& source, const appimage::As
         auto& current    = *m_download;
         const auto chunk = current.reply->readAll();
         current.received += chunk.size();
-        if (current.received > current.asset.size || current.file.write(chunk) != chunk.size()) {
+        if (current.total == 0) {
+            current.total = current.reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+        }
+        const auto limit = current.asset.size > 0 ? current.asset.size : appimage::MAX_DOWNLOAD_BYTES;
+        if (current.received > limit || current.file.write(chunk) != chunk.size()) {
             current.broken = true;
             current.reply->abort();  // ends in onDownloaded(), `current` is gone after it
             return;
@@ -1118,7 +1108,8 @@ void AppImageClient::download(const appimage::Source& source, const appimage::As
         if (!current.asset.sha256.isEmpty()) {
             current.hash.addData(chunk);
         }
-        if (const auto percent = static_cast<int>(current.received * 100 / current.asset.size); percent != m_progress) {
+        if (const auto percent = current.total > 0 ? static_cast<int>(std::min<qint64>(100, current.received * 100 / current.total)) : -1;
+            percent != m_progress) {
             m_progress = percent;
             emit progressChanged();
         }
@@ -1145,9 +1136,10 @@ void AppImageClient::onDownloaded() {
         // the user knows
     } else if (!complete) {
         error = tr("%1 could not be downloaded. Check the connection and the free space in %2.").arg(download->asset.name, installDirectory());
-    } else if (download->received != download->asset.size
+    } else if ((download->total > 0 && download->received != download->total)
         || (!download->asset.sha256.isEmpty() && download->hash.result() != download->asset.sha256)) {
-        error = tr("The file that arrived is not the one GitHub lists as %1, so it was not added.").arg(download->asset.name);
+        error = tr("The file that arrived is not the one %1 lists as %2, so it was not added.")
+                    .arg(download->forge, download->asset.name);
     }
     if (download->cancelled || !error.isEmpty()) {
         QFile::remove(path);
@@ -1160,53 +1152,14 @@ void AppImageClient::onDownloaded() {
 }
 
 void AppImageClient::checkUpdates(bool now) {
-    if (m_checks > 0) {
-        return;
-    }
-    QHash<QString, appimage::Source> sources;
+    QList<ReleaseChecker::Question> questions;
     const auto entries = managedEntries();
     for (const auto& keys : entries) {
-        const auto value = appimage::tracking(keys).source;
-        if (const auto source = appimage::sourceFromValue(value)) {
-            sources.insert(value, *source);
+        if (const auto wanted = question(appimage::tracking(keys))) {
+            questions << *wanted;
         }
     }
-    if (sources.isEmpty()) {
-        return;
-    }
-    // Between two real looks the answers GitHub gave last time are read back from disk.
-    const auto last  = QSettings().value(LAST_CHECK_KEY).toDateTime();
-    const auto age   = last.secsTo(QDateTime::currentDateTimeUtc());
-    const bool fresh = now || !last.isValid() || age < 0 || age > CHECK_INTERVAL;
-    if (!fresh && std::ranges::all_of(sources.keys(), [this](const QString& value) { return m_releases.contains(value); })) {
-        return;  // nothing the last answers do not tell already
-    }
-    m_checkError.clear();
-    for (const auto& [value, source] : sources.asKeyValueRange()) {
-        auto* reply = askRelease(m_network, source, fresh ? QNetworkRequest::PreferNetwork : QNetworkRequest::AlwaysCache);
-        ++m_checks;
-        connect(reply, &QNetworkReply::finished, this, [this, reply, value, source, fresh, now] {
-            reply->deleteLater();
-            if (const auto release = readRelease(reply, source)) {
-                m_releases.insert(value, *release);
-            } else if (fresh) {
-                m_checkError = release.error();
-            }
-            if (--m_checks > 0) {
-                return;
-            }
-            if (fresh) {
-                // also after a failure: a project that is gone is not asked about on every start
-                QSettings().setValue(LAST_CHECK_KEY, QDateTime::currentDateTimeUtc());
-            }
-            if (now && !m_busy) {
-                setMessage(m_checkError, {});
-            }
-            refresh();
-            emit checkingChanged();
-        });
-    }
-    emit checkingChanged();
+    m_checker.check(questions, now);
 }
 
 void AppImageClient::remove(const QString& id, const QString& path) {
@@ -1260,11 +1213,9 @@ void AppImageClient::refresh() {
         const auto path = keys.value(appimage::PATH_KEY);
         const QFileInfo file(path);
         const auto tracked = appimage::tracking(keys);
-        const auto source  = appimage::sourceFromValue(tracked.source);
-        QString update;
-        if (source) {
-            newerAsset(m_releases, tracked, &update);
-        }
+        const auto wanted  = question(tracked);
+        const auto* newest = wanted ? m_checker.release(*wanted) : nullptr;
+        const bool newer   = newest != nullptr && appimage::newerAsset(*newest, tracked) != nullptr;
         apps << AppImageItem{
             .id      = id,
             .name    = keys.value(u"Name"_s),
@@ -1277,8 +1228,12 @@ void AppImageClient::refresh() {
             .owned = ownedFile(path),
             // a command line tool: there is nothing to open without a terminal
             .terminal = keys.value(u"Terminal"_s) == "true"_L1,
-            .source   = source ? source->slug() : QString(),
-            .update   = update,
+            .source   = wanted ? wanted->source.page() : QString(),
+            .update   = newer ? newest->tag : QString(),
+            .offersPreReleases = wanted && appimage::hasPreReleases(wanted->source.forge),
+            .preReleases       = tracked.preReleases,
+            .filter            = tracked.filter,
+            .skipped           = tracked.skip,
         };
         const auto icon = keys.value(u"Icon"_s);
         if (icon.startsWith(u'/')) {
@@ -1316,7 +1271,7 @@ void AppImageClient::refresh() {
                     detail.prepend(importer->name);
                 }
                 if (source) {
-                    detail << u"github.com/"_s + source->slug();
+                    detail << source->page();
                 }
                 imports << AppImageImport{.name = app.title, .tool = importer->name, .detail = detail.join(u" · "_s), .path = app.path};
             }

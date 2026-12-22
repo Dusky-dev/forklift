@@ -13,8 +13,6 @@ Item {
 
     // The file that is waiting for a yes
     property appImageCandidate candidate
-    // The app that is waiting to be removed
-    property appImageItem doomed
 
     signal openSettings
 
@@ -56,40 +54,6 @@ Item {
         function onImportsChanged(): void {
             root.offerImports();
         }
-    }
-
-    component Sheet: Dialog {
-        // the button that gets the keyboard when the sheet opens: the one that changes nothing
-        required property Item firstButton
-
-        focus: true
-        closePolicy: Popup.CloseOnEscape
-        maxWidth: 560
-        onOpened: firstButton.forceActiveFocus(Qt.TabFocusReason)
-    }
-
-    // A list inside a sheet that scrolls once it gets long
-    component CappedList: Flickable {
-        default property alias rows: column.data
-        property alias spacing: column.spacing
-
-        height: Math.min(column.height, 184)
-        contentHeight: column.height
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        ScrollBar.vertical: ScrollBar {}
-
-        WheelScroll {}
-
-        Column {
-            id: column
-            width: parent.width
-        }
-    }
-
-    function origin(source: string): string {
-        return source.length > 0 ? "github.com/" + source : "";
     }
 
     // Files can be dropped anywhere on the page
@@ -156,8 +120,8 @@ Item {
             PillButton {
                 enabled: !root.client.busy
                 tone: "soft"
-                text: qsTr("From GitHub…")
-                onClicked: githubDialog.open()
+                text: qsTr("From a project…")
+                onClicked: projectDialog.open()
             },
             PillButton {
                 enabled: !root.client.busy
@@ -166,18 +130,8 @@ Item {
             }
         ]
 
-        // Most AppImages cannot start without libfuse 2
-        Notice {
+        FuseNotice {
             width: pageHeader.width
-            tone: Notice.Warning
-            text: root.client.fuseAvailable ? "" : qsTr("Many AppImages need the “fuse2” package to start, and it is not installed.")
-
-            PillButton {
-                size: "small"
-                tone: "soft"
-                text: qsTr("Install fuse2")
-                onClicked: Backend.install("fuse2")
-            }
         }
 
         // Users of Shelly or Gear Lever can bring their AppImages along
@@ -195,41 +149,8 @@ Item {
         }
 
         // What the last action came to
-        Row {
-            id: status
-
-            readonly property bool working: root.client.busy || root.client.checking
-
-            visible: working || root.client.error.length > 0 || root.client.added.length > 0
+        AppImageStatus {
             width: pageHeader.width
-            spacing: 10
-
-            BusyIndicator {
-                width: 22
-                height: 22
-                visible: status.working
-                running: visible
-            }
-
-            PlainText {
-                anchors.verticalCenter: parent.verticalCenter
-                width: status.width - (status.working ? 32 : 0) - (stop.visible ? stop.width + 10 : 0)
-                text: root.client.downloading ? qsTr("Downloading %1… %2 %").arg(root.client.subject).arg(root.client.progress)
-                    : root.client.busy ? qsTr("Adding %1…").arg(root.client.subject)
-                    : root.client.checking ? qsTr("Looking for newer releases…")
-                    : [root.client.error, root.client.added].filter(part => part.length > 0).join("\n")
-                color: status.working ? Look.textMuted : root.client.error.length > 0 ? Look.danger : Look.accent
-                wrapMode: Text.WordWrap
-            }
-
-            PillButton {
-                id: stop
-                visible: root.client.downloading
-                size: "small"
-                tone: "soft"
-                text: qsTr("Stop")
-                onClicked: root.client.cancelDownload()
-            }
         }
     }
 
@@ -242,100 +163,10 @@ Item {
         reuseItems: false
         model: root.client.apps
 
-        delegate: Card {
-            id: row
-
-            required property appImageItem modelData
-            // where newer releases come from
-            readonly property string origin: root.origin(modelData.source)
-            readonly property bool hasUpdate: modelData.update.length > 0
-
+        delegate: AppImageRow {
             width: list.rowWidth
-            height: 72
-
-            AppIcon {
-                id: icon
-                x: 14
-                anchors.verticalCenter: row.verticalCenter
-                pkgName: "appimage/" + row.modelData.id
-                size: 44
-            }
-
-            Column {
-                id: texts
-                anchors.left: icon.right
-                anchors.leftMargin: 14
-                anchors.right: buttons.left
-                anchors.rightMargin: 14
-                anchors.verticalCenter: row.verticalCenter
-                spacing: 2
-
-                Row {
-                    width: texts.width
-                    spacing: 8
-
-                    PlainText {
-                        width: Math.min(implicitWidth, texts.width - badge.width - 8)
-                        text: row.modelData.name
-                        font.pixelSize: Look.fontLead
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-
-                    SourceBadge {
-                        id: badge
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: "appimage"
-                    }
-                }
-
-                Muted {
-                    width: texts.width
-                    text: row.modelData.missing ? qsTr("The file is gone: %1").arg(row.modelData.path)
-                        : row.hasUpdate ? qsTr("Release %1 is available from %2").arg(row.modelData.update).arg(row.origin)
-                        : [row.modelData.summary, row.modelData.version, row.modelData.size, row.origin].filter(part => part.length > 0).join(" · ")
-                    color: row.modelData.missing ? Look.warning : row.hasUpdate ? Look.accent : Look.textMuted
-                    elide: Text.ElideRight
-                }
-            }
-
-            Row {
-                id: buttons
-                anchors.right: row.right
-                anchors.rightMargin: 12
-                anchors.verticalCenter: row.verticalCenter
-                spacing: 8
-
-                PillButton {
-                    visible: row.hasUpdate
-                    enabled: !root.client.busy
-                    size: "small"
-                    text: qsTr("Update")
-                    Accessible.name: qsTr("Update %1").arg(row.modelData.name)
-                    onClicked: root.client.update(row.modelData.id)
-                }
-
-                PillButton {
-                    visible: !row.modelData.missing && !row.modelData.terminal && row.modelData.owned
-                    size: "small"
-                    tone: "soft"
-                    text: qsTr("Open")
-                    Accessible.name: qsTr("Open %1").arg(row.modelData.name)
-                    onClicked: root.client.launch(row.modelData.id)
-                }
-
-                PillButton {
-                    size: "small"
-                    enabled: !root.client.busy
-                    tone: "danger"
-                    text: qsTr("Remove")
-                    Accessible.name: qsTr("Remove %1").arg(row.modelData.name)
-                    onClicked: {
-                        root.doomed = row.modelData;
-                        removeDialog.open();
-                    }
-                }
-            }
+            onTune: optionsDialog.openFor(modelData)
+            onRemove: removeDialog.openFor(modelData)
         }
     }
 
@@ -344,7 +175,7 @@ Item {
         anchors.centerIn: list
         plain: true
         title: qsTr("No AppImages added yet")
-        text: qsTr("Drop an AppImage file here, choose one with “Add AppImage…” or take one from a project on GitHub. It is copied to %1 and gets a menu entry.").arg(root.client.directory)
+        text: qsTr("Drop an AppImage file here, choose one with “Add AppImage…” or take one from a project on GitHub, Codeberg or GitLab. It is copied to %1 and gets a menu entry.").arg(root.client.directory)
     }
 
     Sheet {
@@ -388,180 +219,6 @@ Item {
                     onClicked: {
                         addDialog.close();
                         root.client.add(root.candidate.url);
-                    }
-                }
-            }
-        }
-    }
-
-    Sheet {
-        id: githubDialog
-
-        // which file of the release is taken
-        property int picked: 0
-
-        firstButton: linkField
-        onOpened: linkField.selectAll()
-        onClosed: root.client.clearOffer()
-
-        Connections {
-            target: root.client
-
-            function onOfferChanged(): void {
-                githubDialog.picked = root.client.offer.preferred;
-            }
-        }
-
-        contentItem: Column {
-            id: githubBody
-            spacing: 14
-
-            Heading {
-                width: githubBody.width
-                text: qsTr("Add an AppImage from GitHub")
-            }
-
-            Muted {
-                width: githubBody.width
-                text: qsTr("Give the link of a project on GitHub that publishes AppImage files. The file of its newest release is downloaded, and newer releases are offered on this page as updates.")
-                font.pixelSize: Look.fontBody
-                lineHeight: 1.25
-                wrapMode: Text.WordWrap
-            }
-
-            Row {
-                width: githubBody.width
-                spacing: 10
-
-                TextInputField {
-                    id: linkField
-                    width: githubBody.width - lookUp.width - 10
-                    placeholderText: "https://github.com/owner/project"
-                    Accessible.name: qsTr("Link of the project on GitHub")
-                    onAccepted: if (lookUp.enabled) lookUp.clicked()
-                }
-
-                PillButton {
-                    id: lookUp
-                    enabled: linkField.text.trim().length > 0 && !root.client.lookingUp
-                    tone: "soft"
-                    text: qsTr("Look up")
-                    onClicked: root.client.lookUp(linkField.text)
-                }
-            }
-
-            Row {
-                visible: root.client.lookingUp
-                spacing: 10
-
-                BusyIndicator {
-                    width: 22
-                    height: 22
-                    running: root.client.lookingUp
-                }
-
-                Muted {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Asking GitHub…")
-                }
-            }
-
-            PlainText {
-                visible: text.length > 0
-                width: githubBody.width
-                text: root.client.offer.error
-                color: Look.danger
-                wrapMode: Text.WordWrap
-            }
-
-            Column {
-                visible: root.client.offer.files.length > 0
-                width: githubBody.width
-                spacing: 8
-
-                PlainText {
-                    width: githubBody.width
-                    text: qsTr("Release %1 of %2").arg(root.client.offer.release).arg(root.client.offer.source)
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-
-                // a release can carry many files
-                CappedList {
-                    width: githubBody.width
-                    spacing: 8
-
-                    Repeater {
-                        model: root.client.offer.files
-
-                        AbstractButton {
-                            id: choice
-
-                            required property appImageChoice modelData
-                            required property int index
-
-                            readonly property bool chosen: index === githubDialog.picked
-
-                            width: githubBody.width
-                            implicitHeight: 40
-                            Accessible.name: modelData.name
-                            Accessible.role: Accessible.RadioButton
-                            Accessible.checked: chosen
-                            onClicked: githubDialog.picked = index
-
-                            background: Rectangle {
-                                radius: Look.radius
-                                color: choice.chosen ? Look.accentSoft : "transparent"
-                                border.width: choice.chosen || choice.visualFocus ? 2 : 1
-                                border.color: choice.chosen || choice.visualFocus ? Look.accent : Look.border
-                            }
-
-                            contentItem: Item {
-                                PlainText {
-                                    x: 14
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 28 - fileSize.width - 10
-                                    text: choice.modelData.name
-                                    elide: Text.ElideMiddle
-                                }
-
-                                Muted {
-                                    id: fileSize
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 14
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: choice.modelData.size
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Muted {
-                    width: githubBody.width
-                    text: qsTr("The file is saved in %1 and added to your menu. To read its name and icon the file itself is run right away, so only add projects you trust: nobody has checked this program and it is not sandboxed.").arg(root.client.directory)
-                    font.pixelSize: Look.fontBody
-                    lineHeight: 1.25
-                    wrapMode: Text.WordWrap
-                }
-            }
-
-            Row {
-                anchors.right: githubBody.right
-                spacing: 10
-
-                PillButton {
-                    tone: "soft"
-                    text: qsTr("Cancel")
-                    onClicked: githubDialog.close()
-                }
-
-                PillButton {
-                    enabled: root.client.offer.files.length > 0 && !root.client.busy
-                    text: qsTr("Download and add")
-                    onClicked: {
-                        root.client.addOffered(githubDialog.picked);
-                        githubDialog.close();
                     }
                 }
             }
@@ -662,50 +319,15 @@ Item {
         }
     }
 
-    Sheet {
+    ProjectDialog {
+        id: projectDialog
+    }
+
+    AppImageOptionsDialog {
+        id: optionsDialog
+    }
+
+    AppImageRemoveDialog {
         id: removeDialog
-        firstButton: removeCancel
-
-        contentItem: Column {
-            id: removeBody
-            spacing: 14
-
-            Heading {
-                width: removeBody.width
-                text: qsTr("Remove %1?").arg(root.doomed.name)
-                elide: Text.ElideRight
-            }
-
-            Muted {
-                width: removeBody.width
-                text: !root.doomed.owned
-                    ? qsTr("Only the menu entry is deleted. It points to %1, which is not a file this app added, so that file is left alone.").arg(root.doomed.path)
-                    : qsTr("The file %1 and its menu entry are deleted. Settings the app saved in your home directory are kept.").arg(root.doomed.path)
-                font.pixelSize: Look.fontBody
-                lineHeight: 1.25
-                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-            }
-
-            Row {
-                anchors.right: removeBody.right
-                spacing: 10
-
-                PillButton {
-                    id: removeCancel
-                    tone: "soft"
-                    text: qsTr("Cancel")
-                    onClicked: removeDialog.close()
-                }
-
-                PillButton {
-                    tone: "danger"
-                    text: qsTr("Remove")
-                    onClicked: {
-                        removeDialog.close();
-                        root.client.remove(root.doomed.id, root.doomed.path);
-                    }
-                }
-            }
-        }
     }
 }

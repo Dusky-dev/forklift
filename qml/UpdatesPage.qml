@@ -6,6 +6,7 @@ Item {
     id: root
 
     signal openPackage(string name)
+    signal openGit
 
     PackageFilter {
         id: filter
@@ -34,6 +35,20 @@ Item {
 
         UpdateNoticeBox {
             width: pageHeader.width
+        }
+
+        // these are not part of a system update
+        Notice {
+            width: pageHeader.width
+            text: Backend.gitUpdateCount > 0 ? qsTr("%n project(s) on the Git page have a newer release.", "", Backend.gitUpdateCount) : ""
+
+            PillButton {
+                size: "small"
+                tone: "soft"
+                text: qsTr("Show")
+                Accessible.name: qsTr("Show the Git page")
+                onClicked: root.openGit()
+            }
         }
     }
 

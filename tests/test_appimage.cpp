@@ -29,6 +29,11 @@ class TestAppImage : public QObject {
     Q_OBJECT
 
  private slots:
+    void releasesPage() {
+        QCOMPARE(appimage::releasesPage(*appimage::parseSource(u"o/r"_s)).toString(), u"https://github.com/o/r/releases"_s);
+        QCOMPARE(appimage::releasesPage(*appimage::parseSource(u"gitlab.com/g/s/r"_s)).toString(), u"https://gitlab.com/g/s/r/-/releases"_s);
+    }
+
     void quoting() {
         QCOMPARE(appimage::quoteExec(u"/home/u/Applications/Editor-1.2.AppImage"_s),
             u"/home/u/Applications/Editor-1.2.AppImage"_s);
@@ -407,7 +412,7 @@ manager = GithubUpdater
         QTest::newRow("releases") << u"https://www.github.com/owner/repo/releases/tag/v1?x=1#top"_s << u"owner/repo"_s << QString();
         QTest::newRow("file") << u"https://github.com/owner/repo/releases/download/v1.2/App-1.2-x86_64.AppImage"_s << u"owner/repo"_s
                               << u"App-1.2-x86_64.AppImage"_s;
-        QTest::newRow("other host") << u"https://gitlab.com/owner/repo"_s << QString() << QString();
+        QTest::newRow("other host") << u"https://bitbucket.org/owner/repo"_s << QString() << QString();
         QTest::newRow("look-alike") << u"https://github.com.evil.example/owner/repo"_s << QString() << QString();
         QTest::newRow("user info") << u"https://github.com@evil.example/owner/repo"_s << QString() << QString();
         QTest::newRow("owner only") << u"https://github.com/owner"_s << QString() << QString();
@@ -426,7 +431,7 @@ manager = GithubUpdater
         if (source) {
             QCOMPARE(source->slug(), slug);
             QCOMPARE(source->file, file);
-            QCOMPARE(appimage::latestReleaseUrl(*source).toString(), u"https://api.github.com/repos/"_s + slug + u"/releases/latest"_s);
+            QCOMPARE(appimage::releaseUrl(*source).toString(), u"https://api.github.com/repos/"_s + slug + u"/releases/latest"_s);
             const auto back = appimage::sourceFromValue(appimage::sourceValue(*source));
             QVERIFY(back.has_value());
             QCOMPARE(back->slug(), slug);
@@ -439,6 +444,179 @@ manager = GithubUpdater
         QVERIFY(!appimage::sourceFromValue(u"github:owner/repo/more"_s).has_value());
         QVERIFY(!appimage::sourceFromValue(u"github:owner/../x"_s).has_value());
         QVERIFY(!appimage::sourceFromValue(QString()).has_value());
+    }
+
+    void forges_data() {
+        QTest::addColumn<QString>("link");
+        QTest::addColumn<QString>("value");  // what a menu entry stores; empty when the link is refused
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("latest");
+        QTest::newRow("codeberg") << u"https://codeberg.org/some_one/app.git"_s << u"codeberg:some_one/app"_s << u"codeberg.org/some_one/app"_s
+                                  << QString() << u"https://codeberg.org/api/v1/repos/some_one/app/releases/latest"_s;
+        QTest::newRow("codeberg file") << u"https://codeberg.org/o/app/releases/download/v1/App-1.AppImage"_s << u"codeberg:o/app"_s
+                                       << u"codeberg.org/o/app"_s << u"App-1.AppImage"_s
+                                       << u"https://codeberg.org/api/v1/repos/o/app/releases/latest"_s;
+        QTest::newRow("gitlab") << u"gitlab.com/owner/app"_s << u"gitlab:owner/app"_s << u"gitlab.com/owner/app"_s << QString()
+                                << u"https://gitlab.com/api/v4/projects/owner%2Fapp/releases?per_page=10"_s;
+        QTest::newRow("gitlab groups") << u"https://gitlab.com/group/sub/app/-/releases"_s << u"gitlab:group/sub/app"_s
+                                       << u"gitlab.com/group/sub/app"_s << QString()
+                                       << u"https://gitlab.com/api/v4/projects/group%2Fsub%2Fapp/releases?per_page=10"_s;
+        QTest::newRow("gitlab file") << u"https://gitlab.com/o/app/-/releases/v1/downloads/bin/App-1.AppImage"_s << u"gitlab:o/app"_s
+                                     << u"gitlab.com/o/app"_s << u"App-1.AppImage"_s
+                                     << u"https://gitlab.com/api/v4/projects/o%2Fapp/releases?per_page=10"_s;
+        for (const auto& link : {u"https://gitlab.com/owner"_s, u"https://gitlab.com/owner/-/x"_s, u"https://gitlab.com/o/../app"_s,
+                 u"https://gitlab.com/o/a%3Fb"_s, u"https://codeberg.org/o"_s, u"https://codeberg.org/../app"_s,
+                 u"https://codeberg.org.evil.example/o/app"_s, u"https://x.gitlab.com/o/app"_s, u"https://gitlab.com:444/o/app"_s}) {
+            QTest::newRow(qPrintable(link)) << link << QString() << QString() << QString() << QString();
+        }
+    }
+
+    void forges() {
+        QFETCH(QString, link);
+        QFETCH(QString, value);
+        const auto source = appimage::parseSource(link);
+        QCOMPARE(source.has_value(), !value.isEmpty());
+        if (source) {
+            QCOMPARE(appimage::sourceValue(*source), value);
+            QTEST(source->page(), "page");
+            QTEST(source->file, "file");
+            QTEST(QString::fromLatin1(appimage::releaseUrl(*source).toEncoded()), "latest");
+            const auto back = appimage::sourceFromValue(value);
+            QVERIFY(back.has_value());
+            QCOMPARE(back->forge, source->forge);
+            QCOMPARE(back->slug(), source->slug());
+        }
+    }
+
+    void preReleaseUrls() {
+        const auto url = [](const QString& link) { return QString::fromLatin1(appimage::releaseUrl(*appimage::parseSource(link), true).toEncoded()); };
+        QCOMPARE(url(u"github.com/o/r"_s), u"https://api.github.com/repos/o/r/releases?per_page=10"_s);
+        QCOMPARE(url(u"codeberg.org/o/r"_s), u"https://codeberg.org/api/v1/repos/o/r/releases?limit=10"_s);
+        // GitLab does not tell pre-releases apart: the newest release is the newest release
+        QVERIFY(!appimage::hasPreReleases(appimage::Forge::GitLab));
+        QCOMPARE(url(u"gitlab.com/o/r"_s), u"https://gitlab.com/api/v4/projects/o%2Fr/releases?per_page=10"_s);
+    }
+
+    void releaseLists() {
+        const auto entry = [](const QString& tag, bool draft) {
+            return QJsonObject{{u"tag_name"_s, tag}, {u"draft"_s, draft}, {u"prerelease"_s, true}, {u"assets"_s, QJsonArray{file(1, u"A.AppImage"_s)}}};
+        };
+        const auto release = appimage::parseRelease(QJsonDocument(QJsonArray{entry(u"v3"_s, true), entry(u"v2-beta1"_s, false), entry(u"v1"_s, false)}).toJson());
+        QVERIFY(release.has_value());
+        QCOMPARE(release->tag, u"v2-beta1"_s);
+        QCOMPARE(release->assets.size(), 1);
+        QVERIFY(!appimage::parseRelease(QJsonDocument(QJsonArray{entry(u"v3"_s, true)}).toJson()));
+        // GitLab lists releases that are announced for a later day
+        auto upcoming = entry(u"v4"_s, false);
+        upcoming.insert(u"upcoming_release"_s, true);
+        QCOMPARE(appimage::parseRelease(QJsonDocument(QJsonArray{upcoming, entry(u"v1"_s, false)}).toJson())->tag, u"v1"_s);
+    }
+
+    void codebergRelease() {
+        const auto asset = [](qint64 id, const QString& name, const QString& url) {
+            return QJsonObject{{u"id"_s, id}, {u"name"_s, name}, {u"size"_s, 50}, {u"browser_download_url"_s, url}};
+        };
+        const auto release = appimage::parseRelease(releaseJson(u"v1"_s, {
+            asset(5, u"App-1.AppImage"_s, u"https://codeberg.org/o/r/releases/download/v1/App-1.AppImage"_s),
+            asset(6, u"Ext-1.AppImage"_s, u"https://files.example/o/r/releases/download/v1/Ext-1.AppImage"_s),
+            asset(7, u"Hub-1.AppImage"_s, u"https://github.com/o/r/releases/download/v1/Hub-1.AppImage"_s)}), appimage::Forge::Codeberg);
+        QVERIFY(release.has_value());
+        QCOMPARE(release->assets.size(), 1);
+        QCOMPARE(release->assets.at(0).id, 5);
+        QCOMPARE(release->assets.at(0).size, 50);
+        QVERIFY(release->assets.at(0).sha256.isEmpty());
+    }
+
+    void gitlabRelease() {
+        const auto link = [](qint64 id, const QString& name, const QString& url) {
+            return QJsonObject{{u"id"_s, id}, {u"name"_s, name}, {u"url"_s, url}, {u"direct_asset_url"_s, url}, {u"link_type"_s, u"other"_s}};
+        };
+        const auto base = u"https://gitlab.com/api/v4/projects/24386000/packages/generic/librewolf/151.0.3-1/"_s;
+        const auto json = [](const QJsonArray& links) {
+            return QJsonDocument(QJsonObject{{u"tag_name"_s, u"v151.0.3-1"_s},
+                                     {u"assets"_s, QJsonObject{{u"count"_s, 9}, {u"sources"_s, QJsonArray()}, {u"links"_s, links}}}})
+                .toJson();
+        };
+        const auto release = appimage::parseRelease(json({
+            link(1, u"LibreWolf-151.0.3-1.x86_64.AppImage"_s, base + u"LibreWolf.x86_64.AppImage"_s),
+            link(2, u"LibreWolf-151.0.3-1.aarch64.AppImage"_s, base + u"LibreWolf.aarch64.AppImage"_s),
+            link(3, u"LibreWolf-151.0.3-1.x86_64.AppImage.sig"_s, base + u"LibreWolf.x86_64.AppImage.sig"_s),
+            // a title instead of a file name: the address has the name
+            link(4, u"Linux build"_s, u"https://gitlab.com/o/r/-/package_files/1/Tool-2.AppImage"_s),
+            link(5, u"Elsewhere.AppImage"_s, u"https://files.example/Elsewhere.AppImage"_s),
+            link(6, u"Plain.AppImage"_s, u"http://gitlab.com/o/r/Plain.AppImage"_s)}), appimage::Forge::GitLab);
+        QVERIFY(release.has_value());
+        QCOMPARE(release->assets.size(), 2);
+        QCOMPARE(release->assets.at(0).id, 1);
+        QCOMPARE(release->assets.at(0).name, u"LibreWolf-151.0.3-1.x86_64.AppImage"_s);
+        QCOMPARE(release->assets.at(0).size, 0);  // not listed
+        QCOMPARE(release->assets.at(1).name, u"Tool-2.AppImage"_s);
+        QVERIFY(!appimage::parseRelease(json({}), appimage::Forge::GitHub).has_value());
+    }
+
+    void updateChoice() {
+        const appimage::Release release{.tag = u"v2.0"_s, .assets = {
+            {.id = 21, .name = u"App-2.0-x86_64.AppImage"_s, .url = {}, .size = 1, .sha256 = {}},
+            {.id = 22, .name = u"App-2.0-lite-x86_64.AppImage"_s, .url = {}, .size = 1, .sha256 = {}}}};
+        const appimage::Tracking installed{.source = u"github:o/r"_s, .asset = 11, .variant = appimage::variant(u"App-1.0-x86_64.AppImage"_s),
+            .release = u"v1.0"_s};
+        const auto pick = [&release](const appimage::Tracking& tracked) {
+            const auto* asset = appimage::newerAsset(release, tracked);
+            return asset == nullptr ? 0 : asset->id;
+        };
+        QCOMPARE(pick(installed), 21);
+
+        auto skipped = installed;
+        skipped.skip = u"v2.0"_s;
+        QCOMPARE(pick(skipped), 0);
+        skipped.skip = u"v1.5"_s;  // only that one release was skipped
+        QCOMPARE(pick(skipped), 21);
+
+        // the filter names the file, whatever was installed before
+        auto filtered   = installed;
+        filtered.filter = u"*-LITE-*"_s;
+        QCOMPARE(pick(filtered), 22);
+        filtered.filter = u"*.AppImage"_s;  // several match: the installed kind decides
+        QCOMPARE(pick(filtered), 21);
+        filtered.filter = u"*.nothing"_s;
+        QCOMPARE(pick(filtered), 0);
+
+        // leaving the pre-releases behind must not offer an older release
+        auto ahead    = installed;
+        ahead.release = u"v2.1-beta1"_s;
+        QCOMPARE(pick(ahead), 0);
+        ahead.release = u"v2.0-beta1"_s;
+        QCOMPARE(pick(ahead), 21);
+        ahead.release = u"nightly"_s;
+        QCOMPARE(pick(ahead), 21);
+
+        auto same  = installed;
+        same.asset = 21;
+        same.release = u"2.0"_s;
+        QCOMPARE(pick(same), 0);
+    }
+
+    void options() {
+        const auto original = u"[Desktop Entry]\nName=Editor\nExec=editor\nActions=new;\n[Desktop Action new]\nName=New\nExec=editor --new\n"_s;
+        const appimage::Tracking wanted{.source = u"codeberg:o/r"_s, .asset = 4, .variant = u"a#"_s, .release = u"v1"_s,
+            .preReleases = true, .filter = u"*-gtk-*"_s, .skip = u"v2"_s};
+        const auto entry = appimage::integrate(original, u"/a/E.AppImage"_s, {}, wanted);
+        QCOMPARE(appimage::tracking(appimage::mainGroup(entry)), wanted);
+
+        auto changed        = wanted;
+        changed.preReleases = false;
+        changed.filter      = {};
+        changed.skip        = u"v3"_s;
+        const auto rewritten = appimage::withTracking(entry, changed);
+        QCOMPARE(appimage::tracking(appimage::mainGroup(rewritten)), changed);
+        // nothing else moved
+        QCOMPARE(appimage::withTracking(rewritten, wanted), entry);
+        QVERIFY(rewritten.contains(u"[Desktop Action new]\nName=New"_s));
+
+        changed.filter = u"a\nExec=evil"_s;
+        QVERIFY(appimage::withTracking(entry, changed).isEmpty());
+        QVERIFY(appimage::withTracking(u"no entry"_s, wanted).isEmpty());
     }
 
     void releases() {

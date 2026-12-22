@@ -129,11 +129,12 @@ target_compile_definitions(cachyos-pi-scan PRIVATE PI_VERSION="${PROJECT_VERSION
 target_link_libraries(cachyos-pi-scan PRIVATE pi-scan project_options project_warnings backward)
 
 ##
-## AppImage menu entries: text handling only, shared by the GUI and the tests.
+## AppImage menu entries and followed projects: text handling only, shared by the GUI and the tests.
 ##
 add_library(pi-appimage STATIC src/appimagedesktop.hpp src/appimagedesktop.cpp
     src/appimagesource.hpp src/appimagesource.cpp
-    src/appimageimport.hpp src/appimageimport.cpp)
+    src/appimageimport.hpp src/appimageimport.cpp
+    src/gitprojects.hpp src/gitprojects.cpp)
 target_include_directories(pi-appimage PUBLIC src)
 target_link_libraries(pi-appimage PUBLIC Qt6::Core PRIVATE project_options project_warnings)
 
@@ -151,6 +152,8 @@ qt_add_executable(${PROJECT_NAME}
     src/aurclient.hpp src/aurclient.cpp
     src/flatpakclient.hpp src/flatpakclient.cpp
     src/appimageclient.hpp src/appimageclient.cpp
+    src/gitclient.hpp src/gitclient.cpp
+    src/releasechecker.hpp src/releasechecker.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
@@ -196,6 +199,13 @@ set(PI_QML_FILES
     qml/FlatpakPage.qml
     qml/FlatpakDetailsPage.qml
     qml/AppImagePage.qml
+    qml/AppImageRow.qml
+    qml/AppImageStatus.qml
+    qml/AppImageOptionsDialog.qml
+    qml/AppImageRemoveDialog.qml
+    qml/FuseNotice.qml
+    qml/ProjectDialog.qml
+    qml/GitPage.qml
     qml/Toggle.qml
     qml/InfoItem.qml
     qml/WebLink.qml
@@ -211,6 +221,9 @@ set(PI_QML_FILES
     qml/Pill.qml
     qml/Chip.qml
     qml/Dialog.qml
+    qml/Sheet.qml
+    qml/OptionRow.qml
+    qml/CappedList.qml
     qml/TransactionDialog.qml
     qml/SelectionBar.qml
     qml/SelectToggle.qml
@@ -394,6 +407,10 @@ if(BUILD_TESTING)
     qt_add_executable(test-appimage tests/test_appimage.cpp)
     target_link_libraries(test-appimage PRIVATE pi-appimage project_options Qt6::Test)
     add_test(NAME appimage COMMAND test-appimage)
+
+    qt_add_executable(test-gitprojects tests/test_gitprojects.cpp)
+    target_link_libraries(test-gitprojects PRIVATE pi-appimage project_options Qt6::Test)
+    add_test(NAME gitprojects COMMAND test-gitprojects)
 
     qt_add_executable(test-themecatalog tests/test_themecatalog.cpp)
     add_theme_catalog(test-themecatalog)

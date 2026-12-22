@@ -28,6 +28,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
     m_flatpakEnabled = m_settings.value(u"flatpak/enabled"_s, false).toBool();
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
+    m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
     m_paruAvailable  = !QStandardPaths::findExecutable(u"paru"_s).isEmpty();
 
     connect(&m_transaction, &Transaction::finished, this, [this](bool) {
@@ -41,6 +42,9 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     });
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
+    connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
+    connect(&m_git, &GitClient::projectsChanged, this, &Backend::gitUpdateCountChanged);
+    connect(this, &Backend::gitEnabledChanged, this, &Backend::gitUpdateCountChanged);
     m_checkUpdates.setProcessEnvironment(plainEnvironment());
     connect(&m_checkUpdates, &QProcess::finished, this, &Backend::onUpdatesChecked);
 
@@ -116,8 +120,25 @@ void Backend::setFlatpakEnabled(bool enabled) {
 
 void Backend::setAppImagesEnabled(bool enabled) {
     if (store(m_appImagesEnabled, enabled, u"appimage/enabled"_s, &Backend::appImagesEnabledChanged) && enabled) {
-        m_appImages.refresh();
+        refreshProjects();
+    }
+}
+
+void Backend::setGitEnabled(bool enabled) {
+    if (store(m_gitEnabled, enabled, u"git/enabled"_s, &Backend::gitEnabledChanged) && enabled) {
+        refreshProjects();
+    }
+}
+
+void Backend::refreshProjects() {
+    // the Git page lists the AppImages that came from a project, whether or not their own page is on
+    if (m_appImagesEnabled || m_gitEnabled) {
+        m_appImages.refresh();  // cheap, and notices fuse2 being installed
         m_appImages.checkUpdates(false);
+    }
+    if (m_gitEnabled) {
+        m_git.refresh();
+        m_git.checkUpdates(false);
     }
 }
 
@@ -261,10 +282,7 @@ void Backend::refreshSources() {
     if (m_flatpakEnabled && !m_flatpak.loading() && (first || flatpakChanged)) {
         m_flatpak.refresh();
     }
-    if (m_appImagesEnabled) {
-        m_appImages.refresh();  // cheap, and notices fuse2 being installed
-        m_appImages.checkUpdates(false);
-    }
+    refreshProjects();
     // only after the opt-in: the names of the installed packages are sent to the AUR
     if (m_aurEnabled) {
         m_aur.checkUpdates();

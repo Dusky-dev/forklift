@@ -6,7 +6,7 @@ import CachyOS.PackageInstaller
 ApplicationWindow {
     id: root
 
-    // "home", "browse", "installed", "updates", "aur", "flatpak", "appimage" or "settings"
+    // "home", "browse", "installed", "updates", "aur", "flatpak", "appimage", "git" or "settings"
     property string section: "home"
 
     // History for the back and forward buttons. Pages on top of a section live in the
@@ -57,6 +57,7 @@ ApplicationWindow {
         case "aur": return aurPage;
         case "flatpak": return flatpakPage;
         case "appimage": return appImagePage;
+        case "git": return gitPage;
         case "settings": return settingsPage;
         default: return homePage;
         }
@@ -73,6 +74,7 @@ ApplicationWindow {
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
         case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
+        case "git": return Backend.gitUpdateCount;
         default: return 0;
         }
     }
@@ -301,6 +303,7 @@ ApplicationWindow {
                         ListElement { name: "aur"; label: qsTr("AUR"); glyph: "M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9" }
                         ListElement { name: "flatpak"; label: qsTr("Flatpak"); glyph: "M4 8l8-4l8 4v8l-8 4l-8-4zM4 8l8 4l8-4M12 12v8M8 6l8 4" }
                         ListElement { name: "appimage"; label: qsTr("AppImage"); glyph: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 8v8M8 12h8" }
+                        ListElement { name: "git"; label: qsTr("Git"); glyph: "M7 8.5v7M7 8.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM7 19.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM17 8.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM17 8.5c0 4-4 4-8.5 5" }
                     }
 
                     NavButton {
@@ -430,6 +433,7 @@ ApplicationWindow {
     Component {
         id: updatesPage
         UpdatesPage {
+            onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)
         }
     }
@@ -459,6 +463,12 @@ ApplicationWindow {
     Component {
         id: appImagePage
         AppImagePage {
+            onOpenSettings: root.showSources()
+        }
+    }
+    Component {
+        id: gitPage
+        GitPage {
             onOpenSettings: root.showSources()
         }
     }

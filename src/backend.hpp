@@ -5,6 +5,7 @@
 #include "aurclient.hpp"
 #include "catalog.hpp"
 #include "flatpakclient.hpp"
+#include "gitclient.hpp"
 #include "packagemodel.hpp"
 #include "packageselection.hpp"
 #include "tagstore.hpp"
@@ -62,6 +63,10 @@ class Backend : public QObject {
     Q_PROPERTY(bool flatpakEnabled READ flatpakEnabled WRITE setFlatpakEnabled NOTIFY flatpakEnabledChanged FINAL)
     Q_PROPERTY(AppImageClient* appImages READ appImages CONSTANT FINAL)
     Q_PROPERTY(bool appImagesEnabled READ appImagesEnabled WRITE setAppImagesEnabled NOTIFY appImagesEnabledChanged FINAL)
+    Q_PROPERTY(GitClient* git READ git CONSTANT FINAL)
+    Q_PROPERTY(bool gitEnabled READ gitEnabled WRITE setGitEnabled NOTIFY gitEnabledChanged FINAL)
+    /// How many of the things on the Git page have a newer release; 0 while the page is off.
+    Q_PROPERTY(int gitUpdateCount READ gitUpdateCount NOTIFY gitUpdateCountChanged FINAL)
     /// The app was started with an AppImage file to add.
     Q_PROPERTY(bool hasStartupFile READ hasStartupFile NOTIFY startupFileChanged FINAL)
     Q_PROPERTY(QStringList selectedInstall READ selectedInstall NOTIFY selectionChanged FINAL)
@@ -99,6 +104,10 @@ class Backend : public QObject {
     AppImageClient* appImages() { return &m_appImages; }
     bool appImagesEnabled() const { return m_appImagesEnabled; }
     void setAppImagesEnabled(bool enabled);
+    GitClient* git() { return &m_git; }
+    bool gitEnabled() const { return m_gitEnabled; }
+    void setGitEnabled(bool enabled);
+    int gitUpdateCount() const { return m_gitEnabled ? m_git.newsCount() + m_appImages.updateCount() : 0; }
     bool hasStartupFile() const { return !m_startupFile.isEmpty(); }
     void setStartupFile(const QUrl& file) { m_startupFile = file; }
     /// The file from the command line; handed out once.
@@ -162,6 +171,8 @@ class Backend : public QObject {
     void paruAvailableChanged();
     void flatpakEnabledChanged();
     void appImagesEnabledChanged();
+    void gitEnabledChanged();
+    void gitUpdateCountChanged();
     void startupFileChanged();
     void selectionChanged();
     /// Something the user asked for could not be done, and `text` says why.
@@ -171,6 +182,8 @@ class Backend : public QObject {
     void onLoaded(std::expected<catalog::LoadResult, QString> result);
     /// The network and subprocess checks that follow a database load.
     void refreshSources();
+    /// Reads the lists of what came from files and projects and looks for newer releases.
+    void refreshProjects();
     void checkUpdates();
     void onUpdatesChecked(int exitCode, QProcess::ExitStatus status);
     /// Marks the updates checkupdates last listed again, after the package list was read anew.
@@ -187,6 +200,7 @@ class Backend : public QObject {
     AurClient m_aur;
     FlatpakClient m_flatpak;
     AppImageClient m_appImages;
+    GitClient m_git;
     Transaction m_transaction;
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;
@@ -207,6 +221,7 @@ class Backend : public QObject {
     bool m_aurEnabled      = false;
     bool m_flatpakEnabled  = false;
     bool m_appImagesEnabled = false;
+    bool m_gitEnabled = false;
     QUrl m_startupFile;
     PackageSelection m_selection;
     bool m_paruAvailable   = false;
