@@ -144,6 +144,7 @@ qt_add_executable(${PROJECT_NAME}
     src/catalog.hpp src/catalog.cpp
     src/packagelist.hpp src/packagelist.cpp
     src/packagemodel.hpp src/packagemodel.cpp
+    src/packagerelations.hpp src/packagerelations.cpp
     src/aurclient.hpp src/aurclient.cpp
     src/flatpakclient.hpp src/flatpakclient.cpp
     src/appimageclient.hpp src/appimageclient.cpp
@@ -181,6 +182,7 @@ set(PI_QML_FILES
     qml/DetailsHero.qml
     qml/ScreenshotStrip.qml
     qml/FactsCard.qml
+    qml/PackageFiles.qml
     qml/UpdatesPage.qml
     qml/UpdateNoticeBox.qml
     qml/AurPage.qml

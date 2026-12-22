@@ -5,6 +5,7 @@
 #include "pi/string_utils.hpp"
 
 #include <cstddef>  // for size_t
+#include <cstdlib>  // for free
 
 #if defined(PI_HAVE_ALPM_PHYSICAL_ARCHS) && PI_HAVE_ALPM_PHYSICAL_ARCHS
 #include <cstdlib>  // for free
@@ -294,6 +295,44 @@ auto Handle::unsatisfied(std::span<const std::string> depends) const -> std::vec
     std::vector<std::string> missing;
     std::ranges::remove_copy_if(depends, std::back_inserter(missing), satisfied);
     return missing;
+}
+
+auto Handle::relations(const std::string& name) const -> Relations {
+    auto* handle = m_raw.get();
+    auto* pkg    = alpm_db_get_pkg(alpm_get_localdb(handle), name.c_str());
+    const bool installed = pkg != nullptr;
+    for (auto* node = alpm_get_syncdbs(handle); node != nullptr && pkg == nullptr; node = node->next) {
+        pkg = alpm_db_get_pkg(static_cast<alpm_db_t*>(node->data), name.c_str());
+    }
+    if (pkg == nullptr) {
+        return {};
+    }
+
+    Relations result;
+    detail::for_each_item<const alpm_depend_t>(alpm_pkg_get_provides(pkg), [&](const alpm_depend_t* dep) {
+        const std::unique_ptr<char, decltype(&std::free)> text{alpm_dep_compute_string(dep), &std::free};
+        result.provides.emplace_back(utils::view_or_empty(text.get()));
+    });
+
+    // the caller owns the list and its names
+    auto* dependents = alpm_pkg_compute_requiredby(pkg);
+    detail::for_each_item<const char>(dependents, [&](const char* dependent) {
+        result.required_by.emplace_back(dependent);
+    });
+    alpm_list_free_inner(dependents, std::free);
+    alpm_list_free(dependents);
+    std::ranges::sort(result.required_by);
+    const auto repeated = std::ranges::unique(result.required_by);
+    result.required_by.erase(repeated.begin(), repeated.end());
+
+    if (installed) {
+        const auto* files = alpm_pkg_get_files(pkg);
+        result.files.reserve(files->count);
+        for (const auto& file : std::span{files->files, files->count}) {
+            result.files.emplace_back(std::string{"/"} + file.name);
+        }
+    }
+    return result;
 }
 
 auto vercmp(const char* lhs, const char* rhs) noexcept -> std::int32_t {

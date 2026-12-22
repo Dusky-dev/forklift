@@ -117,6 +117,16 @@ struct PlanError {
 };
 using PlanResult = std::expected<Plan, PlanError>;
 
+/// What one package offers to others, who needs it and what it installed.
+struct Relations {
+    /// As written by the package, with versions.
+    std::vector<std::string> provides;
+    /// Sorted names: installed dependents of an installed package, else dependents in the repositories.
+    std::vector<std::string> required_by;
+    /// Absolute paths, directories with a trailing slash. Empty when not installed.
+    std::vector<std::string> files;
+};
+
 /// A read-only libalpm handle.
 class Handle final {
  public:
@@ -132,6 +142,9 @@ class Handle final {
 
     /// Dependencies unresolved by installed packages, configured repositories or AssumeInstalled.
     [[nodiscard]] auto unsatisfied(std::span<const std::string> depends) const -> std::vector<std::string>;
+
+    /// Everything empty for a name the databases do not have.
+    [[nodiscard]] auto relations(const std::string& name) const -> Relations;
 
     /// Prepare without taking the database lock. All results outlive the handle.
     [[nodiscard]] auto plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons = {}) noexcept -> PlanResult;

@@ -35,6 +35,7 @@ struct DbPackage {
     std::int64_t install_date{};
     std::string_view architecture{"any"};
     std::string_view installed_repo{};
+    std::string_view files{};
 };
 
 struct AlpmDb {
@@ -62,7 +63,7 @@ struct AlpmDb {
             desc += std::format("%INSTALLDATE%\n{}\n\n", pkg.install_date);
         }
         write_desc(dir, pkg, std::move(desc));
-        REQUIRE(file_utils::write_file((dir / "files").native(), "%FILES%\n\n"));
+        REQUIRE(file_utils::write_file((dir / "files").native(), std::format("%FILES%\n{}\n\n", pkg.files)));
     }
 
     void repo(const std::string& name, std::initializer_list<DbPackage> packages) {

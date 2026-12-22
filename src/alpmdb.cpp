@@ -82,6 +82,19 @@ auto unsatisfied(const QStringList& depends) -> QStringList {
     return handle ? qt_utils::to_qstring_list(handle->unsatisfied(qt_utils::to_std_strings(depends))) : depends;
 }
 
+auto relations(const QString& name) -> Relations {
+    const auto handle = pi::alpm::Handle::open();
+    if (!handle) {
+        return {};
+    }
+    const auto found = handle->relations(qt_utils::to_std(name));
+    return {
+        .provides   = qt_utils::to_qstring_list(found.provides),
+        .requiredBy = qt_utils::to_qstring_list(found.required_by),
+        .files      = qt_utils::to_qstring_list(found.files),
+    };
+}
+
 auto load() -> std::expected<Databases, QString> {
     const auto config = pi::pacman_conf::read_checked();
     if (!config) {

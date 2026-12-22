@@ -26,6 +26,17 @@ ScrollPage {
         return bytes > 0 ? Look.formatSize(bytes) : ""
     }
 
+    property bool showFiles: false
+    /// glibc and friends are required by thousands, so the chips are cut off at first
+    property bool allDependents: false
+    readonly property int dependentLimit: 60
+
+    PackageRelations {
+        id: relations
+        name: root.pkgName
+        revision: Backend.revision
+    }
+
     function date(seconds: real): string {
         return seconds > 0 ? Qt.formatDate(new Date(seconds * 1000)) : ""
     }
@@ -79,8 +90,25 @@ ScrollPage {
         }
     }
 
-    FactsCard {
+    Row {
         visible: root.known
+        spacing: 8
+
+        Chip {
+            text: qsTr("Overview")
+            current: !root.showFiles
+            onClicked: root.showFiles = false
+        }
+
+        Chip {
+            text: qsTr("Files")
+            current: root.showFiles
+            onClicked: root.showFiles = true
+        }
+    }
+
+    FactsCard {
+        visible: root.known && !root.showFiles
         width: parent.width
 
         InfoItem {
@@ -127,7 +155,7 @@ ScrollPage {
     }
 
     Column {
-        visible: root.pkg.depends.length > 0
+        visible: root.pkg.depends.length > 0 && !root.showFiles
         width: parent.width
         spacing: 10
 
@@ -151,5 +179,64 @@ ScrollPage {
                 }
             }
         }
+    }
+
+    Column {
+        visible: relations.requiredBy.length > 0 && !root.showFiles
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: qsTr("Required by")
+        }
+
+        Flow {
+            width: parent.width
+            spacing: 8
+
+            Repeater {
+                model: root.allDependents ? relations.requiredBy : relations.requiredBy.slice(0, root.dependentLimit)
+
+                Chip {
+                    required property string modelData
+
+                    small: true
+                    text: modelData
+                    onClicked: root.openPackage(modelData)
+                }
+            }
+
+            Chip {
+                visible: !root.allDependents && relations.requiredBy.length > root.dependentLimit
+                text: qsTr("Show all (%1)").arg(relations.requiredBy.length)
+                onClicked: root.allDependents = true
+            }
+        }
+    }
+
+    Column {
+        visible: relations.provides.length > 0 && !root.showFiles
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: qsTr("Provides")
+        }
+
+        Muted {
+            width: parent.width
+            text: relations.provides.join("   ·   ")
+            color: Look.text
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    PackageFiles {
+        visible: root.known && root.showFiles
+        width: parent.width
+        height: Math.max(320, root.height - 120)
+        installed: root.pkg.installed
+        loading: relations.loading
+        files: relations.files
     }
 }
