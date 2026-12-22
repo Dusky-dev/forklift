@@ -13,6 +13,8 @@ Item {
 
     // The file that is waiting for a yes
     property appImageCandidate candidate
+    // The app whose update options are open
+    property appImageItem tuned
     // The app that is waiting to be removed
     property appImageItem doomed
 
@@ -68,6 +70,57 @@ Item {
         onOpened: firstButton.forceActiveFocus(Qt.TabFocusReason)
     }
 
+    component InputField: TextField {
+        id: input
+        implicitHeight: 40
+        leftPadding: 14
+        rightPadding: 14
+        font.pixelSize: Look.fontBody
+        color: Look.text
+        placeholderTextColor: Look.textMuted
+        selectionColor: Look.accent
+        selectedTextColor: Look.accentInk
+        selectByMouse: true
+
+        background: Rectangle {
+            radius: height / 2
+            color: Look.surface
+            border.width: input.activeFocus ? 2 : 1
+            border.color: input.activeFocus ? Look.accent : Look.border
+        }
+    }
+
+    // A switch with its label
+    component OptionRow: Item {
+        id: option
+
+        property alias text: optionLabel.text
+        property bool checked: false
+
+        signal toggled
+
+        implicitHeight: Math.max(optionLabel.implicitHeight, optionSwitch.implicitHeight)
+
+        PlainText {
+            id: optionLabel
+            anchors.verticalCenter: option.verticalCenter
+            width: option.width - optionSwitch.width - 12
+            wrapMode: Text.WordWrap
+        }
+
+        Toggle {
+            id: optionSwitch
+            anchors.right: option.right
+            anchors.verticalCenter: option.verticalCenter
+            active: option.checked
+            name: optionLabel.text
+            onClicked: {
+                option.checked = !option.checked;
+                option.toggled();
+            }
+        }
+    }
+
     // A list inside a sheet that scrolls once it gets long
     component CappedList: Flickable {
         default property alias rows: column.data
@@ -86,10 +139,6 @@ Item {
             id: column
             width: parent.width
         }
-    }
-
-    function origin(source: string): string {
-        return source.length > 0 ? "github.com/" + source : "";
     }
 
     // Files can be dropped anywhere on the page
@@ -156,8 +205,8 @@ Item {
             PillButton {
                 enabled: !root.client.busy
                 tone: "soft"
-                text: qsTr("From GitHub…")
-                onClicked: githubDialog.open()
+                text: qsTr("From a project…")
+                onClicked: projectDialog.open()
             },
             PillButton {
                 enabled: !root.client.busy
@@ -214,7 +263,8 @@ Item {
             PlainText {
                 anchors.verticalCenter: parent.verticalCenter
                 width: status.width - (status.working ? 32 : 0) - (stop.visible ? stop.width + 10 : 0)
-                text: root.client.downloading ? qsTr("Downloading %1… %2 %").arg(root.client.subject).arg(root.client.progress)
+                text: root.client.downloading && root.client.progress < 0 ? qsTr("Downloading %1…").arg(root.client.subject)
+                    : root.client.downloading ? qsTr("Downloading %1… %2 %").arg(root.client.subject).arg(root.client.progress)
                     : root.client.busy ? qsTr("Adding %1…").arg(root.client.subject)
                     : root.client.checking ? qsTr("Looking for newer releases…")
                     : [root.client.error, root.client.added].filter(part => part.length > 0).join("\n")
@@ -247,7 +297,7 @@ Item {
 
             required property appImageItem modelData
             // where newer releases come from
-            readonly property string origin: root.origin(modelData.source)
+            readonly property string origin: modelData.source
             readonly property bool hasUpdate: modelData.update.length > 0
 
             width: list.rowWidth
@@ -293,7 +343,8 @@ Item {
                     width: texts.width
                     text: row.modelData.missing ? qsTr("The file is gone: %1").arg(row.modelData.path)
                         : row.hasUpdate ? qsTr("Release %1 is available from %2").arg(row.modelData.update).arg(row.origin)
-                        : [row.modelData.summary, row.modelData.version, row.modelData.size, row.origin].filter(part => part.length > 0).join(" · ")
+                        : [row.modelData.skipped.length > 0 ? qsTr("Release %1 skipped").arg(row.modelData.skipped) : "",
+                            row.modelData.summary, row.modelData.version, row.modelData.size, row.origin].filter(part => part.length > 0).join(" · ")
                     color: row.modelData.missing ? Look.warning : row.hasUpdate ? Look.accent : Look.textMuted
                     elide: Text.ElideRight
                 }
@@ -313,6 +364,19 @@ Item {
                     text: qsTr("Update")
                     Accessible.name: qsTr("Update %1").arg(row.modelData.name)
                     onClicked: root.client.update(row.modelData.id)
+                }
+
+                PillButton {
+                    visible: row.origin.length > 0
+                    enabled: !root.client.busy
+                    size: "small"
+                    tone: "soft"
+                    text: qsTr("Options")
+                    Accessible.name: qsTr("Update options of %1").arg(row.modelData.name)
+                    onClicked: {
+                        root.tuned = row.modelData;
+                        optionsDialog.open();
+                    }
                 }
 
                 PillButton {
@@ -344,7 +408,7 @@ Item {
         anchors.centerIn: list
         plain: true
         title: qsTr("No AppImages added yet")
-        text: qsTr("Drop an AppImage file here, choose one with “Add AppImage…” or take one from a project on GitHub. It is copied to %1 and gets a menu entry.").arg(root.client.directory)
+        text: qsTr("Drop an AppImage file here, choose one with “Add AppImage…” or take one from a project on GitHub, Codeberg or GitLab. It is copied to %1 and gets a menu entry.").arg(root.client.directory)
     }
 
     Sheet {
@@ -395,7 +459,7 @@ Item {
     }
 
     Sheet {
-        id: githubDialog
+        id: projectDialog
 
         // which file of the release is taken
         property int picked: 0
@@ -408,53 +472,37 @@ Item {
             target: root.client
 
             function onOfferChanged(): void {
-                githubDialog.picked = root.client.offer.preferred;
+                projectDialog.picked = root.client.offer.preferred;
             }
         }
 
         contentItem: Column {
-            id: githubBody
+            id: projectBody
             spacing: 14
 
             Heading {
-                width: githubBody.width
-                text: qsTr("Add an AppImage from GitHub")
+                width: projectBody.width
+                text: qsTr("Add an AppImage from a project")
             }
 
             Muted {
-                width: githubBody.width
-                text: qsTr("Give the link of a project on GitHub that publishes AppImage files. The file of its newest release is downloaded, and newer releases are offered on this page as updates.")
+                width: projectBody.width
+                text: qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com that publishes AppImage files. The file of its newest release is downloaded, and newer releases are offered on this page as updates.")
                 font.pixelSize: Look.fontBody
                 lineHeight: 1.25
                 wrapMode: Text.WordWrap
             }
 
             Row {
-                width: githubBody.width
+                width: projectBody.width
                 spacing: 10
 
-                TextField {
+                InputField {
                     id: linkField
-                    width: githubBody.width - lookUp.width - 10
-                    implicitHeight: 40
-                    leftPadding: 14
-                    rightPadding: 14
-                    font.pixelSize: Look.fontBody
-                    color: Look.text
+                    width: projectBody.width - lookUp.width - 10
                     placeholderText: "https://github.com/owner/project"
-                    placeholderTextColor: Look.textMuted
-                    selectionColor: Look.accent
-                    selectedTextColor: Look.accentInk
-                    selectByMouse: true
-                    Accessible.name: qsTr("Link of the project on GitHub")
+                    Accessible.name: qsTr("Link of the project")
                     onAccepted: if (lookUp.enabled) lookUp.clicked()
-
-                    background: Rectangle {
-                        radius: height / 2
-                        color: Look.surface
-                        border.width: linkField.activeFocus ? 2 : 1
-                        border.color: linkField.activeFocus ? Look.accent : Look.border
-                    }
                 }
 
                 PillButton {
@@ -462,8 +510,16 @@ Item {
                     enabled: linkField.text.trim().length > 0 && !root.client.lookingUp
                     tone: "soft"
                     text: qsTr("Look up")
-                    onClicked: root.client.lookUp(linkField.text)
+                    onClicked: root.client.lookUp(linkField.text, preReleases.checked)
                 }
+            }
+
+            OptionRow {
+                id: preReleases
+                width: projectBody.width
+                text: qsTr("Include pre-releases, now and for later updates")
+                // the answer on screen is to the other question
+                onToggled: if (root.client.offer.source.length > 0 && lookUp.enabled) lookUp.clicked()
             }
 
             Row {
@@ -478,13 +534,13 @@ Item {
 
                 Muted {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Asking GitHub…")
+                    text: qsTr("Looking up the project…")
                 }
             }
 
             PlainText {
                 visible: text.length > 0
-                width: githubBody.width
+                width: projectBody.width
                 text: root.client.offer.error
                 color: Look.danger
                 wrapMode: Text.WordWrap
@@ -492,11 +548,11 @@ Item {
 
             Column {
                 visible: root.client.offer.files.length > 0
-                width: githubBody.width
+                width: projectBody.width
                 spacing: 8
 
                 PlainText {
-                    width: githubBody.width
+                    width: projectBody.width
                     text: qsTr("Release %1 of %2").arg(root.client.offer.release).arg(root.client.offer.source)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
@@ -504,7 +560,7 @@ Item {
 
                 // a release can carry many files
                 CappedList {
-                    width: githubBody.width
+                    width: projectBody.width
                     spacing: 8
 
                     Repeater {
@@ -516,14 +572,14 @@ Item {
                             required property appImageChoice modelData
                             required property int index
 
-                            readonly property bool chosen: index === githubDialog.picked
+                            readonly property bool chosen: index === projectDialog.picked
 
-                            width: githubBody.width
+                            width: projectBody.width
                             implicitHeight: 40
                             Accessible.name: modelData.name
                             Accessible.role: Accessible.RadioButton
                             Accessible.checked: chosen
-                            onClicked: githubDialog.picked = index
+                            onClicked: projectDialog.picked = index
 
                             background: Rectangle {
                                 radius: Look.radius
@@ -554,30 +610,148 @@ Item {
                 }
 
                 Muted {
-                    width: githubBody.width
+                    width: projectBody.width
                     text: qsTr("The file is saved in %1 and added to your menu. To read its name and icon the file itself is run right away, so only add projects you trust: nobody has checked this program and it is not sandboxed.").arg(root.client.directory)
                     font.pixelSize: Look.fontBody
                     lineHeight: 1.25
                     wrapMode: Text.WordWrap
                 }
+
+                Notice {
+                    width: projectBody.width
+                    tone: Notice.Warning
+                    text: root.client.offer.files[projectDialog.picked]?.verifiable ?? true ? ""
+                        : qsTr("No checksum is listed for this file, so a damaged or exchanged download would not be noticed.")
+                }
             }
 
             Row {
-                anchors.right: githubBody.right
+                anchors.right: projectBody.right
                 spacing: 10
 
                 PillButton {
                     tone: "soft"
                     text: qsTr("Cancel")
-                    onClicked: githubDialog.close()
+                    onClicked: projectDialog.close()
                 }
 
                 PillButton {
                     enabled: root.client.offer.files.length > 0 && !root.client.busy
                     text: qsTr("Download and add")
                     onClicked: {
-                        root.client.addOffered(githubDialog.picked);
-                        githubDialog.close();
+                        root.client.addOffered(projectDialog.picked);
+                        projectDialog.close();
+                    }
+                }
+            }
+        }
+    }
+
+    // What counts as an update of one app
+    Sheet {
+        id: optionsDialog
+        firstButton: optionsCancel
+        onAboutToShow: {
+            wantsPreReleases.checked = root.tuned.preReleases;
+            filterField.text = root.tuned.filter;
+        }
+
+        contentItem: Column {
+            id: optionsBody
+            spacing: 14
+
+            Heading {
+                width: optionsBody.width
+                text: qsTr("Updates of %1").arg(root.tuned.name)
+                elide: Text.ElideRight
+            }
+
+            Muted {
+                width: optionsBody.width
+                text: qsTr("Newer releases come from %1.").arg(root.tuned.source)
+                font.pixelSize: Look.fontBody
+                elide: Text.ElideMiddle
+            }
+
+            OptionRow {
+                id: wantsPreReleases
+                visible: root.tuned.offersPreReleases
+                width: optionsBody.width
+                text: qsTr("Include pre-releases")
+            }
+
+            Column {
+                width: optionsBody.width
+                spacing: 6
+
+                PlainText {
+                    width: parent.width
+                    text: qsTr("Which file to take")
+                }
+
+                InputField {
+                    id: filterField
+                    width: parent.width
+                    placeholderText: "*-x86_64.AppImage"
+                    Accessible.name: qsTr("Pattern for the name of the file to take")
+                    onAccepted: optionsSave.clicked()
+                }
+
+                Muted {
+                    width: parent.width
+                    text: qsTr("Only needed when a project renames its files or publishes several kinds. “*” stands for any text. Leave it empty to stay with the kind of file that is installed.")
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            Row {
+                id: skipping
+
+                // what is on offer can be skipped, what was skipped can be offered again
+                readonly property bool offered: root.tuned.update.length > 0
+                readonly property string release: offered ? root.tuned.update : root.tuned.skipped
+
+                visible: release.length > 0
+                width: optionsBody.width
+                spacing: 10
+
+                PlainText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: skipping.width - skipButton.width - 10
+                    text: skipping.offered ? qsTr("Release %1 is available.").arg(skipping.release)
+                        : qsTr("Release %1 is skipped.").arg(skipping.release)
+                    elide: Text.ElideMiddle
+                }
+
+                PillButton {
+                    id: skipButton
+                    size: "small"
+                    tone: "soft"
+                    text: skipping.offered ? qsTr("Skip this release") : qsTr("Offer it again")
+                    onClicked: {
+                        optionsDialog.close();
+                        root.client.skipRelease(root.tuned.id, skipping.offered ? skipping.release : "");
+                    }
+                }
+            }
+
+            Row {
+                anchors.right: optionsBody.right
+                spacing: 10
+
+                PillButton {
+                    id: optionsCancel
+                    tone: "soft"
+                    text: qsTr("Cancel")
+                    onClicked: optionsDialog.close()
+                }
+
+                PillButton {
+                    id: optionsSave
+                    text: qsTr("Save")
+                    onClicked: {
+                        optionsDialog.close();
+                        root.client.setUpdateOptions(root.tuned.id, wantsPreReleases.checked, filterField.text);
                     }
                 }
             }

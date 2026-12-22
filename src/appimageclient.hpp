@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "appimagedesktop.hpp"
 #include "appimagesource.hpp"
 #include "catalog.hpp"
 
@@ -12,6 +13,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 
 /// What adding an AppImage came to.
@@ -36,6 +38,10 @@ struct AppImageItem {
     Q_PROPERTY(bool terminal MEMBER terminal FINAL)
     Q_PROPERTY(QString source MEMBER source FINAL)
     Q_PROPERTY(QString update MEMBER update FINAL)
+    Q_PROPERTY(bool offersPreReleases MEMBER offersPreReleases FINAL)
+    Q_PROPERTY(bool preReleases MEMBER preReleases FINAL)
+    Q_PROPERTY(QString filter MEMBER filter FINAL)
+    Q_PROPERTY(QString skipped MEMBER skipped FINAL)
 
  public:
     QString id;  ///< name of the menu entry without ".desktop"
@@ -47,8 +53,12 @@ struct AppImageItem {
     bool missing  = false;
     bool owned    = false;  ///< the file is one this app put into the install folder
     bool terminal = false;  ///< a command line tool
-    QString source;         ///< "owner/repo" on GitHub when the file came from there
+    QString source;         ///< "github.com/owner/repo" when the file came from there
     QString update;         ///< the newer release that can be installed; empty when there is none known
+    bool offersPreReleases = false;  ///< the place it came from has pre-releases to choose
+    bool preReleases       = false;  ///< the user wants pre-releases as updates
+    QString filter;                  ///< the pattern the user gave for the name of the file to take
+    QString skipped;                 ///< the release the user does not want to be offered
 
     friend bool operator==(const AppImageItem&, const AppImageItem&) = default;
 };
@@ -59,10 +69,12 @@ struct AppImageChoice {
     QML_VALUE_TYPE(appImageChoice)
     Q_PROPERTY(QString name MEMBER name FINAL)
     Q_PROPERTY(QString size MEMBER size FINAL)
+    Q_PROPERTY(bool verifiable MEMBER verifiable FINAL)
 
  public:
     QString name;
-    QString size;  ///< for display
+    QString size;             ///< for display; empty when it is not listed
+    bool verifiable = false;  ///< a checksum is listed that the download is compared with
 
     bool operator==(const AppImageChoice&) const = default;
 };
@@ -84,7 +96,7 @@ struct AppImageImport {
     bool operator==(const AppImageImport&) const = default;
 };
 
-/// What a GitHub link led to, before anything is downloaded.
+/// What the link of a project led to, before anything is downloaded.
 struct AppImageOffer {
     Q_GADGET
     QML_VALUE_TYPE(appImageOffer)
@@ -95,7 +107,7 @@ struct AppImageOffer {
     Q_PROPERTY(QString error MEMBER error FINAL)
 
  public:
-    QString source;   ///< "owner/repo"; empty when nothing was looked up
+    QString source;   ///< "github.com/owner/repo"; empty when nothing was looked up
     QString release;  ///< name of the newest release
     QList<AppImageChoice> files;
     int preferred = 0;  ///< the file the link named, else the first
@@ -124,7 +136,7 @@ struct AppImageCandidate {
 /// icon, all as the user. There is no catalogue; a newer file that is added replaces the
 /// older one of the same app.
 ///
-/// A file can also be taken from the newest release of a GitHub repository. Its menu
+/// A file can also be taken from the newest release of a project on GitHub, Codeberg or GitLab. Its menu
 /// entry then remembers the repository and the upload, newer releases are looked for and
 /// offered as updates. Nothing is ever replaced without the user asking for it.
 ///
@@ -142,9 +154,9 @@ class AppImageClient : public QObject {
     Q_PROPERTY(QString subject READ subject NOTIFY busyChanged FINAL)
     /// The file is still being downloaded.
     Q_PROPERTY(bool downloading READ downloading NOTIFY busyChanged FINAL)
-    /// How much of the download is there, in percent.
+    /// How much of the download is there, in percent; -1 when its size is not known.
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged FINAL)
-    /// A GitHub link is being looked up.
+    /// The link of a project is being looked up.
     Q_PROPERTY(bool lookingUp READ lookingUp NOTIFY offerChanged FINAL)
     /// What the last link that was looked up led to.
     Q_PROPERTY(AppImageOffer offer READ offer NOTIFY offerChanged FINAL)
@@ -192,17 +204,24 @@ class AppImageClient : public QObject {
     /// Copies the file, reads its menu entry and icon (which runs the file's own extractor)
     /// and adds it to the menu.
     Q_INVOKABLE void add(const QUrl& file);
-    /// Asks GitHub for the newest release of the repository `link` names; `offer` has the answer.
-    Q_INVOKABLE void lookUp(const QString& link);
+    /// Asks for the newest release of the project `link` names; `offer` has the answer.
+    /// `preReleases` count as releases then, for this question and for the updates of what is added.
+    Q_INVOKABLE void lookUp(const QString& link, bool preReleases = false);
     /// Forgets the answer, and the question if it is still on its way.
     Q_INVOKABLE void clearOffer();
     /// Downloads file number `file` of `offer` and adds it like a file the user picked.
     Q_INVOKABLE void addOffered(int file);
     /// Looks for newer releases of the apps that came from a repository. Without `now`,
-    /// GitHub is only asked when the last answers are some hours old.
+    /// they are only asked when the last answers are some hours old.
     Q_INVOKABLE void checkUpdates(bool now = true);
     /// Downloads the newer release of an app and replaces its file.
     Q_INVOKABLE void update(const QString& id);
+    /// Whether pre-releases are updates of an app, and which file of a release is taken, as a
+    /// pattern for its name. An empty `filter` takes the kind of file that is installed.
+    Q_INVOKABLE void setUpdateOptions(const QString& id, bool preReleases, const QString& filter);
+    /// Does not offer `release` as an update of an app any more, only later ones. An empty
+    /// `release` takes that back.
+    Q_INVOKABLE void skipRelease(const QString& id, const QString& release);
     /// True once per run of the app, when there are AppImages of other programs to ask about.
     Q_INVOKABLE bool takeImportPrompt();
     /// Moves the AppImages of `imports` over: each is added like a file the user picked and
@@ -235,7 +254,11 @@ class AppImageClient : public QObject {
 
     void setMessage(const QString& error, const QString& added);
     void setBusy(bool busy, const QString& subject = {});
-    void download(const appimage::Source& source, const appimage::Asset& asset, const QString& replaces = {});
+    /// Downloads `asset` of the release `tag`. `options` has what the user chose for the app.
+    void download(const appimage::Source& source, const appimage::Asset& asset, const QString& tag, const appimage::Tracking& options,
+        const QString& replaces = {});
+    /// Writes other update options into the menu entry of an app.
+    void changeTracking(const QString& id, const std::function<void(appimage::Tracking&)>& change);
     void onDownloaded();
 
     QFutureWatcher<AppImageResult> m_watcher;
@@ -254,9 +277,10 @@ class AppImageClient : public QObject {
     QNetworkReply* m_lookup = nullptr;
     AppImageOffer m_offer;
     appimage::Source m_offeredSource;
+    bool m_offeredPreReleases = false;
     QList<appimage::Asset> m_offeredAssets;
     std::unique_ptr<Download> m_download;
-    /// The newest release of each repository that was asked about, by sourceValue().
+    /// The newest release of each project that was asked about, by releaseKey().
     QHash<QString, appimage::Release> m_releases;
     int m_checks         = 0;  ///< questions about newer releases that are on their way
     int m_progress       = 0;

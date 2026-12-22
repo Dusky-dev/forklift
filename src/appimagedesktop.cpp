@@ -5,6 +5,9 @@
 #include <QRegularExpression>
 #include <QSet>
 
+#include <algorithm>
+#include <array>
+
 using namespace Qt::StringLiterals;
 
 namespace appimage {
@@ -73,6 +76,34 @@ QList<Group> parse(const QString& desktopFile) {
 /// A value is written back only if it cannot start a new line or end the text early.
 bool printable(const QString& value) {
     return std::ranges::none_of(value, [](QChar ch) { return ch.unicode() < 0x20 && ch != u'\t'; });
+}
+
+bool printable(const Tracking& tracking) {
+    return std::ranges::all_of(std::array{tracking.source, tracking.variant, tracking.release, tracking.filter, tracking.skip},
+        [](const QString& value) { return printable(value); });
+}
+
+constexpr std::array TRACKING_KEYS{SOURCE_KEY, ASSET_KEY, VARIANT_KEY, RELEASE_KEY, PRERELEASES_KEY, FILTER_KEY, SKIP_KEY};
+
+/// The lines that store `tracking`; none without a source.
+QStringList trackingLines(const Tracking& tracking) {
+    if (tracking.source.isEmpty()) {
+        return {};
+    }
+    QStringList lines{SOURCE_KEY + u'=' + tracking.source, ASSET_KEY + u'=' + QString::number(tracking.asset), VARIANT_KEY + u'=' + tracking.variant};
+    if (!tracking.release.isEmpty()) {
+        lines << RELEASE_KEY + u'=' + tracking.release;
+    }
+    if (tracking.preReleases) {
+        lines << PRERELEASES_KEY + "=true"_L1;
+    }
+    if (!tracking.filter.isEmpty()) {
+        lines << FILTER_KEY + u'=' + tracking.filter;
+    }
+    if (!tracking.skip.isEmpty()) {
+        lines << SKIP_KEY + u'=' + tracking.skip;
+    }
+    return lines;
 }
 
 /// Keys whose value is text for people, with or without a locale: "Name", "Name[de]".
@@ -199,8 +230,7 @@ QString integrate(const QString& desktopFile, const QString& appImagePath, const
     }
     if (main == nullptr || main->values.value(u"Name"_s).isEmpty() || main->values.value(u"Exec"_s).isEmpty()
         || main->values.value(u"Type"_s, u"Application"_s) != "Application"_L1
-        || !printable(appImagePath) || !printable(iconPath) || !printable(tracking.source) || !printable(tracking.variant)
-        || !printable(tracking.release)) {
+        || !printable(appImagePath) || !printable(iconPath) || !printable(tracking)) {
         return {};
     }
     const auto program = quoteExec(appImagePath);
@@ -242,13 +272,7 @@ QString integrate(const QString& desktopFile, const QString& appImagePath, const
         out << u"Actions="_s + actions.join(u';') + u';';
     }
     out << PATH_KEY + u'=' + appImagePath;
-    if (!tracking.source.isEmpty()) {
-        out << SOURCE_KEY + u'=' + tracking.source << ASSET_KEY + u'=' + QString::number(tracking.asset)
-            << VARIANT_KEY + u'=' + tracking.variant;
-        if (!tracking.release.isEmpty()) {
-            out << RELEASE_KEY + u'=' + tracking.release;
-        }
-    }
+    out << trackingLines(tracking);
 
     for (const auto& action : std::as_const(actions)) {
         const auto wanted = u"Desktop Action "_s + action;
@@ -274,7 +298,33 @@ Tracking tracking(const QHash<QString, QString>& mainGroup) {
     return {.source  = mainGroup.value(SOURCE_KEY),
             .asset   = mainGroup.value(ASSET_KEY).toLongLong(),
             .variant = mainGroup.value(VARIANT_KEY),
-            .release = mainGroup.value(RELEASE_KEY)};
+            .release = mainGroup.value(RELEASE_KEY),
+            .preReleases = mainGroup.value(PRERELEASES_KEY) == "true"_L1,
+            .filter  = mainGroup.value(FILTER_KEY),
+            .skip    = mainGroup.value(SKIP_KEY)};
+}
+
+QString withTracking(const QString& entry, const Tracking& tracking) {
+    if (!printable(tracking) || !mainGroup(entry).contains(PATH_KEY)) {
+        return {};
+    }
+    QStringList out;
+    bool main = false;
+    for (const auto& line : entry.split(u'\n')) {
+        if (isGroupHeader(line)) {
+            main = line == "[Desktop Entry]"_L1;
+        }
+        const auto key = QStringView(line).left(line.indexOf(u'='));
+        if (main && std::ranges::any_of(TRACKING_KEYS, [key](QLatin1StringView own) { return key == own; })) {
+            continue;
+        }
+        out << line;
+        if (main && key == PATH_KEY) {
+            out << trackingLines(tracking);
+        }
+    }
+    const auto result = out.join(u'\n');
+    return result.toUtf8().size() > MAX_ENTRY_BYTES ? QString() : result;
 }
 
 QString safeName(const QString& name) {

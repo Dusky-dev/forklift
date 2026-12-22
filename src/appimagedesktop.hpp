@@ -15,15 +15,24 @@ inline constexpr QLatin1StringView SOURCE_KEY{"X-CachyOS-PI-Source"};
 inline constexpr QLatin1StringView ASSET_KEY{"X-CachyOS-PI-Asset"};
 inline constexpr QLatin1StringView VARIANT_KEY{"X-CachyOS-PI-Variant"};
 inline constexpr QLatin1StringView RELEASE_KEY{"X-CachyOS-PI-Release"};
+inline constexpr QLatin1StringView PRERELEASES_KEY{"X-CachyOS-PI-PreReleases"};
+inline constexpr QLatin1StringView FILTER_KEY{"X-CachyOS-PI-Filter"};
+inline constexpr QLatin1StringView SKIP_KEY{"X-CachyOS-PI-Skip"};
 /// No desktop entry is read or written beyond this size.
 inline constexpr qint64 MAX_ENTRY_BYTES = 256 * 1024;
 
 /// Where a managed AppImage was downloaded from, so that a newer release can be found.
 struct Tracking {
-    QString source;   ///< the repository, as sourceValue() writes it; empty for a file added by hand
+    QString source = {};   ///< the repository, as sourceValue() writes it; empty for a file added by hand
     qint64 asset = 0; ///< the upload that is installed; 0 when only `release` is known
-    QString variant;  ///< which file of a release it is, see variant()
-    QString release;  ///< the release it is from; may lack the "v" of a tag
+    QString variant = {};  ///< which file of a release it is, see variant()
+    QString release = {};  ///< the release it is from; may lack the "v" of a tag
+    // what the user chose for this app
+    bool preReleases = false;  ///< pre-releases are updates too
+    QString filter = {};       ///< a pattern such as "*-gtk-*" for the name of the file to take; empty for the kind that is installed
+    QString skip = {};         ///< a release that is not to be offered
+
+    bool operator==(const Tracking&) const = default;
 };
 
 /// The keys of the [Desktop Entry] group of a desktop file; other groups are ignored and
@@ -53,6 +62,10 @@ QString integrate(const QString& desktopFile, const QString& appImagePath, const
 
 /// What integrate() stored about the source of a file; without a source when there is none.
 Tracking tracking(const QHash<QString, QString>& mainGroup);
+
+/// `entry`, a menu entry written by integrate(), with `tracking` in place of what it stored
+/// about its source. Empty when `entry` is not one or the result is not usable.
+QString withTracking(const QString& entry, const Tracking& tracking);
 
 /// A file name that is safe to use as it is: letters, digits and ". _ + -" only.
 QString safeName(const QString& name);

@@ -30,13 +30,16 @@ Flatpak apps and add AppImage files to the menu.
   user. Reading the name and icon runs the file's own extractor, so the page
   asks first. The menu entries carry a mark and are the only record; adding a
   newer file of the same app replaces the old one.
-  A file can also be taken from a project on GitHub ("From GitHub…", a link
-  like `https://github.com/owner/project`): the AppImage of its newest release
-  is downloaded, the menu entry remembers the project, and a newer release is
-  shown as an update on the page. GitHub is asked at most every six hours, or
-  when "Check for updates" is pressed; nothing is replaced without a click.
-  Releases are not signed: the download is only compared with the size and
-  checksum GitHub lists for it.
+  A file can also be taken from a project on GitHub, Codeberg or GitLab.com
+  ("From a project…", a link like `https://github.com/owner/project`): the
+  AppImage of its newest release is downloaded, the menu entry remembers the
+  project, and a newer release is shown as an update on the page. The project
+  is asked about at most every six hours, or when "Check for updates" is
+  pressed; nothing is replaced without a click. "Options" sets for each app
+  whether pre-releases count, which file of a release to take, and skips a
+  release. Releases are not signed: the download is only compared with the size
+  and checksum listed for it. Codeberg lists no checksum and GitLab neither, and
+  the dialog says so.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
 - **Appearance**: the settings page switches between colour themes (four of our
