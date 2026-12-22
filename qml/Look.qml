@@ -24,15 +24,21 @@ QtObject {
     // Window.color requests an alpha buffer before the native window is created.
     // Keep that choice fixed even when the setting changes during this session.
     property bool translucentAtStartup: false
+    // A window cannot switch between its own title bar and the desktop's while it is open.
+    property bool ownTitleBar: false
     Component.onCompleted: {
         translucentAtStartup = settings.translucent
+        ownTitleBar = !settings.systemTitleBar
         reloadThemes()
     }
 
     readonly property int minimumOpacity: 30
     readonly property int opacityPercent: Math.max(minimumOpacity, Math.min(100, Math.round(settings.backgroundOpacity * 100)))
-    readonly property color windowClear: translucentAtStartup ? "transparent" : window
+    readonly property color windowClear: translucentAtStartup || windowRadius > 0 ? "transparent" : window
     readonly property real backgroundOpacity: translucentAtStartup && settings.translucent ? opacityPercent / 100 : 1
+    // Rounded corners need an alpha buffer. X11 offers one without a compositor to blend it,
+    // which would leave the corners black. The radius is that of Breeze.
+    readonly property int windowRadius: ownTitleBar && Qt.platform.pluginName.startsWith("wayland") ? 5 : 0
     readonly property real cardOpacity: (1 + backgroundOpacity) / 2
 
     readonly property SystemPalette systemPalette: SystemPalette {
@@ -110,6 +116,11 @@ QtObject {
     readonly property int fontSubheading: fontHeading - 2
     readonly property int fontHeading: 22
     readonly property int fontHero: 30
+
+    /// The corner radius of a window with this Window.visibility.
+    function cornerRadius(visibility: int): int {
+        return visibility === Window.Windowed ? windowRadius : 0;
+    }
 
     /// What a selection is shown in: danger when it removes the item, accent when it installs it.
     function selectionInk(forRemoval: bool): color {

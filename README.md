@@ -55,6 +55,8 @@ Flatpak apps and add AppImage files to the menu.
   To see the desktop through the window, turn on **Transparent background**
   under **Settings → Appearance** and restart the app. Adjust the opacity
   from 30% to 100%. Your compositor controls whether the background blurs.
+  The window has its own title bar in the colours of the theme; **System title bar**
+  in the same place brings back the one of your desktop after a restart.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `cachyos-pi-helper`, a tiny pkexec helper that only accepts
   `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit` and `rate-mirrors` (which runs

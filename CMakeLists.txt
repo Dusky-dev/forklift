@@ -161,6 +161,8 @@ add_theme_catalog(${PROJECT_NAME})
 set(PI_QML_FILES
     qml/Main.qml
     qml/Look.qml
+    qml/WindowFrame.qml
+    qml/TitleBarButton.qml
     qml/AppearanceSettings.qml
     qml/Glyph.qml
     qml/AppIcon.qml
@@ -361,6 +363,16 @@ if(BUILD_TESTING)
     target_link_libraries(test-themecatalog PRIVATE project_options project_warnings pi::pi Qt6::Test Qt6::Qml Qt6::Quick)
     add_test(NAME themecatalog COMMAND test-themecatalog)
     set_tests_properties(themecatalog PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
+    qt_add_executable(test-windowframe tests/test_windowframe.cpp)
+    add_theme_catalog(test-windowframe)
+    qt_add_resources(test-windowframe frame_qml PREFIX "${pi_qml_path}"
+        FILES "${pi_qmldir}" qml/Look.qml qml/AppearanceSettings.qml qml/WindowFrame.qml qml/TitleBarButton.qml
+              qml/Glyph.qml qml/PlainText.qml qml/Dialog.qml)
+    target_include_directories(test-windowframe PRIVATE src)
+    target_link_libraries(test-windowframe PRIVATE project_options project_warnings pi::pi Qt6::Test Qt6::Qml Qt6::Quick)
+    add_test(NAME windowframe COMMAND test-windowframe)
+    set_tests_properties(windowframe PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
     qt_add_executable(test-icontheme tests/test_icontheme.cpp src/icontheme.hpp src/icontheme.cpp)
     target_include_directories(test-icontheme PRIVATE src)
