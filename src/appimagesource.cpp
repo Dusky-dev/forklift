@@ -176,6 +176,12 @@ bool sameRelease(QStringView one, QStringView other) {
     return !one.isEmpty() && withoutV(one) == withoutV(other);
 }
 
+bool olderRelease(QStringView one, QStringView other) {
+    const auto first  = leadingVersion(one);
+    const auto second = leadingVersion(other);
+    return !first.isNull() && !second.isNull() && first < second;
+}
+
 QUrl releaseUrl(const Source& source, bool preReleases) {
     switch (source.forge) {
     case Forge::GitHub:
@@ -303,9 +309,7 @@ const Asset* newerAsset(const Release& release, const Tracking& tracked) {
         return std::is_lt(*order) ? &asset : nullptr;
     }
     // "2.1-beta1" is not followed by "2.0", which is what is left without pre-releases
-    const auto have = leadingVersion(tracked.release);
-    const auto get  = leadingVersion(release.tag);
-    if (!have.isNull() && !get.isNull() && get < have) {
+    if (olderRelease(release.tag, tracked.release)) {
         return nullptr;
     }
     const bool newer = asset.id != tracked.asset && (tracked.asset != 0 || !sameRelease(tracked.release, release.tag));

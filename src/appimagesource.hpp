@@ -82,6 +82,10 @@ std::optional<std::strong_ordering> compareReleases(QStringView installed, QStri
 /// True when both name the same release: "1.2.0" and "v1.2" do. Never for an empty name.
 bool sameRelease(QStringView one, QStringView other);
 
+/// True when the versions the names start with say that `one` is older than `other`: "2.0" is
+/// older than "2.1-beta1". False when one of them starts with none.
+bool olderRelease(QStringView one, QStringView other);
+
 /// A file name without its version: "App-1.2.3-x86_64.AppImage" and "App-1.10-x86_64.AppImage"
 /// give the same text. Tells the files of one release apart across releases.
 QString variant(const QString& fileName);
