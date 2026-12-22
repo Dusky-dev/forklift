@@ -9,4 +9,6 @@ Settings {
     property real backgroundOpacity: 0.85
     /// the title bar of the desktop instead of WindowFrame
     property bool systemTitleBar: false
+    /// WindowFrame looks like the title bars of the desktop, not like the theme
+    property bool titleBarFollowsSystem: false
 }

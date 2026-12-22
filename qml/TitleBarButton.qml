@@ -7,9 +7,10 @@ AbstractButton {
 
     property string glyph
     property bool closes: false
-    property color ink: Look.text
-
-    readonly property color fill: closes ? Look.danger : Look.text
+    property color ink
+    /// what the circle is filled with, and the symbol on it
+    property color backdrop
+    property color hoveredInk
 
     width: 30
     // like the buttons of any title bar, not a stop for Tab
@@ -23,7 +24,7 @@ AbstractButton {
             height: 20
             radius: 10
             visible: root.hovered || root.down
-            color: root.fill
+            color: root.backdrop
             opacity: root.down ? 0.7 : 1
         }
     }
@@ -34,7 +35,7 @@ AbstractButton {
             size: 20
             strokeWidth: 1.5
             path: root.glyph
-            color: root.hovered || root.down ? Look.sidebar : root.ink
+            color: root.hovered || root.down ? root.hoveredInk : root.ink
         }
     }
 }

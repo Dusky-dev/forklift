@@ -34,7 +34,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja git pkgconf \
             qt6-base qt6-declarative qt6-tools appstream-qt pacman elfutils vulkan-headers \
-            kwindowsystem wayland wayland-protocols libx11
+            kwindowsystem wayland wayland-protocols libx11 kdecoration kcoreaddons breeze
 
       - uses: actions/checkout@v7
 

@@ -158,6 +158,8 @@ qt_add_executable(${PROJECT_NAME}
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
     src/frameeffects.hpp src/frameeffects.cpp
+    src/decorationhost.hpp src/systemtitlebar.hpp src/systemtitlebar.cpp
+    src/kwinconfig.hpp src/kwinconfig.cpp
     src/transaction.hpp src/transaction.cpp
     src/updatenotice.hpp src/updatenotice.cpp
     src/wheelscroll.hpp src/wheelscroll.cpp
@@ -265,6 +267,7 @@ qt_add_translations(TARGETS ${PROJECT_NAME} SOURCE_TARGETS ${PROJECT_NAME} pi-sc
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PI_VERSION="${PROJECT_VERSION}"
+    PI_MODULE_DIR="${PI_HELPER_DIR}"
     PI_HELPER_PATH="${PI_HELPER_DIR}/cachyos-pi-helper")
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -306,6 +309,22 @@ if(KF6WindowSystem_FOUND)
     target_compile_definitions(${PROJECT_NAME} PRIVATE PI_WINDOW_SHADOW)
 else()
     message(STATUS "KF6WindowSystem not found: no window shadow")
+endif()
+
+# Draws the title bar with the decoration chosen in Plasma, if the user wants that. Loaded at run time, because
+# the interface it needs is tied to the version of Plasma: after an update that breaks it, the
+# app goes on with buttons of its own.
+find_package(KDecoration3 QUIET)
+find_package(KF6CoreAddons QUIET)
+if(TARGET KDecoration3::KDecoration3Private AND TARGET KF6::CoreAddons)
+    add_library(cachyos-pi-kdecoration MODULE src/kdecoration/host.cpp src/decorationhost.hpp)
+    set_target_properties(cachyos-pi-kdecoration PROPERTIES PREFIX "")
+    target_include_directories(cachyos-pi-kdecoration PRIVATE src)
+    target_link_libraries(cachyos-pi-kdecoration PRIVATE project_options Qt6::Widgets
+        KDecoration3::KDecoration KDecoration3::KDecoration3Private KF6::CoreAddons)
+    install(TARGETS cachyos-pi-kdecoration LIBRARY DESTINATION ${PI_HELPER_DIR})
+else()
+    message(STATUS "KDecoration3 or KF6CoreAddons not found: the title bar cannot look like that of Plasma")
 endif()
 
 # The project warnings are for our own sources, not for the code qmlcachegen generates.
@@ -422,7 +441,13 @@ if(BUILD_TESTING)
     add_test(NAME themecatalog COMMAND test-themecatalog)
     set_tests_properties(themecatalog PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
-    qt_add_executable(test-windowframe tests/test_windowframe.cpp src/frameeffects.hpp src/frameeffects.cpp)
+    qt_add_executable(test-windowframe tests/test_windowframe.cpp src/frameeffects.hpp src/frameeffects.cpp
+        src/decorationhost.hpp src/systemtitlebar.hpp src/systemtitlebar.cpp
+        src/kwinconfig.hpp src/kwinconfig.cpp)
+    target_compile_definitions(test-windowframe PRIVATE PI_MODULE_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    if(TARGET cachyos-pi-kdecoration)
+        add_dependencies(test-windowframe cachyos-pi-kdecoration)
+    endif()
     add_theme_catalog(test-windowframe)
     qt_add_resources(test-windowframe frame_qml PREFIX "${pi_qml_path}"
         FILES "${pi_qmldir}" qml/Look.qml qml/AppearanceSettings.qml qml/WindowFrame.qml qml/TitleBarButton.qml

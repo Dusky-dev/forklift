@@ -78,6 +78,16 @@ ScrollPage {
 
         ToggleCard {
             width: appearance.width
+            title: qsTr("Follow system appearance")
+            description: qsTr("Give the title bar of this app the colours of your desktop instead of the theme, and on Plasma the buttons of your window decoration.")
+            enabled: Look.ownTitleBar
+            opacity: enabled ? 1 : 0.5
+            active: Look.settings.titleBarFollowsSystem
+            onToggled: Look.settings.titleBarFollowsSystem = !active
+        }
+
+        ToggleCard {
+            width: appearance.width
             title: qsTr("Transparent background")
             description: qsTr("Show the desktop through the window and sidebar. Your compositor controls the blur.")
             warning: active && !Look.translucentAtStartup ? qsTr("Restart the app to enable transparency.") : ""

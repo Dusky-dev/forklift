@@ -67,6 +67,8 @@ Flatpak apps and add AppImage files to the menu.
   from 30% to 100%. Your compositor controls whether the background blurs.
   The window has its own title bar in the colours of the theme; **System title bar**
   in the same place brings back the one of your desktop after a restart.
+  **Follow system appearance** keeps the bar but takes the colours of the desktop, and on
+  Plasma the background and buttons of your window decoration.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `cachyos-pi-helper`, a tiny pkexec helper that only accepts
   `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit`, `rate-mirrors` (which runs
@@ -101,7 +103,8 @@ sudo pacman -S --needed base-devel cmake git ninja qt6-base qt6-declarative qt6-
 ```
 
 The title bar uses `kwindowsystem` (its shadow), `wayland`, `wayland-protocols` and `libx11` (the
-menu of the window manager) if they are installed.
+menu of the window manager), `kdecoration` and `kcoreaddons` (the title bar of the decoration
+chosen in Plasma) if they are installed. Rebuild after an update of Plasma if the title bar loses that look.
 
 Qt 6.10 or newer and a C++26 compiler (GCC 15+, Clang 20+) are required.
 
