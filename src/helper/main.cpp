@@ -100,7 +100,7 @@ auto resolve_package_file(std::string_view given) noexcept -> std::optional<std:
 
 auto usage() noexcept -> std::optional<Args> {
     std::println(stderr, "usage: cachyos-pi-helper install <pkg>... | remove <pkg>... | upgrade | rate-mirrors\n"
-                         "       cachyos-pi-helper mark-dependencies <pkg>...\n"
+                         "       cachyos-pi-helper mark-dependencies <pkg>... | mark-explicit <pkg>...\n"
                          "       cachyos-pi-helper replace install|upgrade <removal>... -- <incoming>... -- [target...]\n"
                          "       cachyos-pi-helper pacman --sync|--upgrade|--database [options] -- <target>...");
     return std::nullopt;
@@ -171,6 +171,9 @@ auto pacman_args(std::string_view verb, Arguments rest) noexcept -> std::optiona
     }
     if (verb == "mark-dependencies"sv) {
         return with_package_names({"pacman", "-D", "--asdeps"}, rest);
+    }
+    if (verb == "mark-explicit"sv) {
+        return with_package_names({"pacman", "-D", "--asexplicit"}, rest);
     }
     if (verb == "remove"sv) {
         return with_package_names({"pacman", "-Rs", "--noconfirm"}, rest);
