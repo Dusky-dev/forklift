@@ -33,6 +33,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
     m_pythonEnabled = m_settings.value(u"python/enabled"_s, false).toBool();
+    m_python.setCodeFolders(m_settings.value(u"python/codeFolders"_s).toStringList());
     m_paruAvailable  = !QStandardPaths::findExecutable(u"paru"_s).isEmpty();
 
     connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
@@ -61,6 +62,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     });
     connect(&m_flatpak, &FlatpakClient::changed, this, &Backend::prunePendingFlatpak);
     connect(&m_python, &PythonClient::changed, this, &Backend::prunePendingPython);
+    connect(&m_python, &PythonClient::codeFoldersChanged, this, [this] { m_settings.setValue(u"python/codeFolders"_s, m_python.codeFolders()); });
     connect(&m_python, &PythonClient::updatesChanged, this, &Backend::chosenPythonUpdatesChanged);
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });

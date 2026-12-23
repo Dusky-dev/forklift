@@ -165,6 +165,7 @@ qt_add_executable(${PROJECT_NAME}
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
     src/pythonrules.hpp src/pythonrules.cpp
+    src/pythonimports.hpp src/pythonimports.cpp
     src/pythonpackages.hpp src/pythonpackages.cpp
     src/pythonremoval.hpp src/pythonremoval.cpp
     src/pythonchanges.hpp src/pythonchanges.cpp
@@ -244,6 +245,7 @@ set(PI_QML_FILES
     qml/PythonRow.qml
     qml/PythonDetailsPage.qml
     qml/PythonInstallDialog.qml
+    qml/PythonFoldersDialog.qml
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/ScanNotice.qml
@@ -481,7 +483,7 @@ if(BUILD_TESTING)
     add_test(NAME helper COMMAND test-helper)
 
     qt_add_executable(test-transaction tests/test_transaction.cpp src/transaction.cpp src/transaction.hpp
-        src/pythonremoval.hpp src/pythonremoval.cpp src/pythonpackages.hpp src/pythonpackages.cpp src/pythonrules.hpp src/pythonrules.cpp
+        src/pythonremoval.hpp src/pythonremoval.cpp src/pythonimports.hpp src/pythonimports.cpp src/pythonpackages.hpp src/pythonpackages.cpp src/pythonrules.hpp src/pythonrules.cpp
         src/sandbox.hpp src/sandbox.cpp $<TARGET_OBJECTS:pi_doctest_main>)
     target_compile_definitions(test-transaction PRIVATE PI_HELPER_PATH="/missing" PI_SCAN_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
     target_include_directories(test-transaction PRIVATE src libpi/tests)
@@ -514,6 +516,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-python tests/test_python.cpp
         src/pythonrules.hpp src/pythonrules.cpp
+        src/pythonimports.hpp src/pythonimports.cpp
         src/pythonpackages.hpp src/pythonpackages.cpp
         src/pythonremoval.hpp src/pythonremoval.cpp
         src/pythonchanges.hpp src/pythonchanges.cpp

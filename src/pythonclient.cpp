@@ -4,6 +4,8 @@
 #include "pythonrules.hpp"
 #include "qt_utils.hpp"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
@@ -42,19 +44,26 @@ bool isOfKind(const PythonPackage& package, const QString& kind) {
     if (kind == "apps"_L1 || kind == "libraries"_L1) {
         return (package.commands.isEmpty() && package.lost.isEmpty()) == (kind == "libraries"_L1);
     }
+    if (kind == "used"_L1) {
+        return !package.usedBy.isEmpty();
+    }
     return kind == "hiding"_L1 ? !package.hidden.isEmpty() : package.status == kind;
 }
 
 }  // namespace
 
 PythonClient::PythonClient(QObject* parent) : QObject(parent) {
-    connect(&m_scanning, &QFutureWatcher<QList<PythonPackage>>::finished, this, [this] {
+    connect(&m_scanning, &QFutureWatcher<Scanned>::finished, this, [this] {
         if (std::exchange(m_again, false)) {
             refresh();
             return;
         }
         if (!std::exchange(m_dropped, false)) {
-            setPackages(m_scanning.result());
+            const auto [packages, code] = m_scanning.result();
+            m_code      = code;
+            m_codeCount = static_cast<int>(std::ranges::count_if(m_code.files, &python::CodeFile::python));
+            emit codeChanged();
+            setPackages(packages);
         }
         emit loadingChanged();
         if (std::exchange(m_checkAfter, false)) {
@@ -70,6 +79,7 @@ PythonClient::PythonClient(QObject* parent) : QObject(parent) {
 
 PythonClient::~PythonClient() {
     m_scanning.disconnect(this);
+    m_stopping = true;
     m_scanning.waitForFinished();
 }
 
@@ -116,8 +126,49 @@ void PythonClient::refresh() {
         m_again = true;
         return;
     }
-    m_scanning.setFuture(QtConcurrent::run([] { return python::scan(python::places(), ownedOf); }));
+    m_scanning.setFuture(QtConcurrent::run([this, folders = m_codeFolders, before = m_code] {
+        Scanned scanned;
+        scanned.code     = python::readCode(folders, before, [this] { return m_stopping.load(); });
+        scanned.packages = python::scan(python::places(), ownedOf, scanned.code);
+        return scanned;
+    }));
     emit loadingChanged();
+}
+
+void PythonClient::setCodeFolders(const QStringList& folders) {
+    if (folders != m_codeFolders) {
+        m_codeFolders = folders;
+        emit codeFoldersChanged();
+    }
+}
+
+void PythonClient::changeCodeFolders(const QStringList& folders) {
+    if (folders != m_codeFolders) {
+        setCodeFolders(folders);
+        refresh();
+    }
+}
+
+void PythonClient::addCodeFolder(const QUrl& folder) {
+    const auto path = folder.toLocalFile();
+    if (!path.isEmpty() && QFileInfo(path).isDir() && !m_codeFolders.contains(path)) {
+        changeCodeFolders(m_codeFolders + QStringList{path});
+    }
+}
+
+void PythonClient::removeCodeFolder(const QString& folder) {
+    auto folders = m_codeFolders;
+    folders.removeAll(folder);
+    changeCodeFolders(folders);
+}
+
+QStringList PythonClient::shortPaths(const QStringList& paths) const {
+    const auto home = QDir::homePath() + u'/';
+    auto shown      = paths;
+    for (auto& path : shown) {
+        path = path.startsWith(home) ? "~/"_L1 + path.sliced(home.size()) : path;
+    }
+    return shown;
 }
 
 void PythonClient::clear() {
@@ -127,6 +178,9 @@ void PythonClient::clear() {
     m_sinceCheck.invalidate();
     m_checker.clear();
     emit checkingUpdatesChanged();
+    m_code      = {};
+    m_codeCount = 0;
+    emit codeChanged();
     setPackages({});
 }
 
@@ -195,7 +249,10 @@ QString PythonClient::consequences(const QStringList& keys, bool replaced) const
     broken << result.alsoBreaks;
 
     QStringList lines;
-    lines << (broken.isEmpty() ? tr("No other installed package needs what is removed. Scripts of your own still might.")
+    if (!result.usedBy.isEmpty()) {
+        lines << tr("These files of your own import what is removed, and can't do that afterwards: %1.").arg(listed(shortPaths(result.usedBy)));
+    }
+    lines << (broken.isEmpty() ? (result.usedBy.isEmpty() ? tr("No other installed package needs what is removed. Scripts of your own still might.") : tr("No other installed package needs what is removed."))
                                : tr("These stay installed but stop working, or lose a part: %1.").arg(listed(broken)));
     if (!result.commands.isEmpty()) {
         lines << (replaced ? tr("These commands disappear, or come back from another place: %1.") : tr("These commands disappear: %1.")).arg(listed(result.commands));

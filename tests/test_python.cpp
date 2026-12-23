@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "pythonimports.hpp"
 #include "pythonpackages.hpp"
 #include "pythonremoval.hpp"
 #include "pythonchanges.hpp"
@@ -40,6 +41,7 @@ class Computer {
         QByteArray version   = "1.0";
         QByteArray installer = "pip";
         QByteArray directUrl = {};
+        QList<QByteArray> files = {};  ///< instead of name/__init__.py
     };
 
     /// Puts it below `prefix`, for the Python `python`. Returns its record.
@@ -50,7 +52,10 @@ class Computer {
         for (const auto& need : package.needs) {
             metadata += "Requires-Dist: " + need + '\n';
         }
-        QByteArray record(package.name + "/__init__.py,sha256=x,100\n");
+        QByteArray record(package.files.isEmpty() ? package.name + "/__init__.py,sha256=x,100\n" : QByteArray());
+        for (const auto& file : package.files) {
+            record += file + ",sha256=x,100\n";
+        }
         for (const auto& command : package.commands) {
             record += "../../../bin/" + command + ",sha256=x,20\n";
             write(path(prefix) + "/bin/"_L1 + QString::fromUtf8(command), "#!/usr/bin/python\n");
@@ -76,9 +81,13 @@ class Computer {
         add(u"usr"_s, package);
     }
 
+    /// Puts a file of the user's own code into the folder "code".
+    void code(const char* below, const QByteArray& text) { write(path("code/") + QString::fromUtf8(below), text); }
+    python::Code readCode(const python::Code& before = {}) const { return python::readCode({path("code")}, before, [] { return false; }); }
+
     QList<PythonPackage> scan() const {
         const python::Places places{.user = path("home"), .system = path("usr"), .pipx = {path("pipx")}, .systemPipx = {}, .uv = {path("uv")}};
-        return python::scan(places, [this](const QSet<QString>& files) { return files & m_owned; });
+        return python::scan(places, [this](const QSet<QString>& files) { return files & m_owned; }, readCode());
     }
 
  private:
@@ -591,6 +600,122 @@ class TestPython : public QObject {
         QCOMPARE(text, (QStringList{u"try uv black[d]"_s, u"try uv old-app"_s, u"python3 old-library"_s, u"python3 old-library"_s, u"python3 black"_s, u"uv black[d]"_s, u"uv old-app"_s, u"uv ruff"_s}));
         QVERIFY(runs.at(0).environment.contains(u"UV_TOOL_DIR=/scratch/tools"_s));
         QVERIFY(runs.at(5).environment.isEmpty());
+    }
+
+    void imports_data() {
+        QTest::addColumn<QByteArray>("source");
+        QTest::addColumn<QStringList>("imports");
+        const auto row = [](const char* name, const char* source, const QStringList& imports) { QTest::newRow(name) << QByteArray(source) << imports; };
+        row("plain", "import os, numpy as np\nimport a.b.c\n", {u"os"_s, u"numpy"_s, u"a.b.c"_s});
+        row("from", "from a.b import c as d, e\nfrom f import *\nfrom g import(h)", {u"a.b.c"_s, u"a.b.e"_s, u"f"_s, u"g.h"_s});
+        row("relative", "from . import a\nfrom .b import c\nfrom ..d import e\n", {});
+        row("several lines", "from a import (\n    b,  # import x\n    c,\n)\nimport d, \\\n    e\n", {u"a.b"_s, u"a.c"_s, u"d"_s, u"e"_s});
+        row("below others", "try:\n    import a\nexcept ImportError: import b\nif x: y = 1; import c\r\n", {u"a"_s, u"b"_s, u"c"_s});
+        row("lazy", "lazy import a\nlazy from b import c\n", {u"a"_s, u"b.c"_s});
+        row("strings", "\"\"\"\nimport a\n\"\"\"\nx = 'import b'\ny = '\\'; import c'\nz = '''it's\nimport d'''\nimport e\n", {u"e"_s});
+        row("comment", "# import a\nb = 1  # it's fine\nimport c\n", {u"c"_s});
+        row("other words", "important = 1\nfoo.import_module(a)\nyield from a\nimport 5\n", {});
+        row("open string", "x = 'abc\nimport a\n", {u"a"_s});
+    }
+    void imports() {
+        QFETCH(QByteArray, source);
+        QFETCH(QStringList, imports);
+        QCOMPARE(python::importsIn(source), imports);
+    }
+
+    void notebooks() {
+        QCOMPARE(python::importsInNotebook("{\"cells\": [{\"cell_type\": \"markdown\", \"source\": [\"import a\"]}, "
+                                           "{\"cell_type\": \"code\", \"source\": [\"%matplotlib inline\\n\", \"!echo (\\n\", \"import b\\n\", \"import c\"]}, "
+                                           "{\"cell_type\": \"code\", \"source\": \"from d import e\"}]}"),
+            (QStringList{u"b"_s, u"c"_s, u"d.e"_s}));
+        QVERIFY(python::importsInNotebook("damaged").isEmpty());
+    }
+
+    void codeFolders() {
+        Computer computer;
+        computer.code("a.py", "import x");
+        computer.code("tool", "#!/usr/bin/env python3\nimport x\n");
+        computer.code("README", "import x");
+        computer.code("b/c/d.pyw", "import x");
+        computer.code("b/.hidden/e.py", "import x");
+        computer.code("b/node_modules/e.py", "import x");
+        computer.code("project/.venv/pyvenv.cfg", "");
+        computer.code("project/.venv/lib/e.py", "import x");
+        computer.code("project/src/f.py", "import x");
+        computer.code("inline.py", "# /// script\n# dependencies = [\"x\"]\n# ///\nimport x\n");
+        QVERIFY(QFile::link(computer.path("code"), computer.path("code/b/loop")));
+        const auto code = computer.readCode();
+        QStringList found;
+        for (const auto& [path, file] : code.files.asKeyValueRange()) {
+            if (file.python) {
+                found << path.section("/code/"_L1, 1) + (code.isApart(path) ? "*"_L1 : ""_L1);
+            }
+        }
+        found.sort();
+        QCOMPARE(found, (QStringList{u"a.py"_s, u"b/c/d.pyw"_s, u"inline.py*"_s, u"project/src/f.py*"_s, u"tool"_s}));
+        QVERIFY(code.complete);
+
+        computer.code("a.py", "import changed");
+        const auto again = computer.readCode(code);
+        QCOMPARE(again.files.value(computer.path("code/a.py")).imports, QStringList{u"changed"_s});
+        QCOMPARE(again.files.size(), code.files.size());
+        QVERIFY(python::readCode({computer.path("code"), computer.path("code/b"), computer.path("missing")}, {}, [] { return false; }).files.size() == code.files.size());
+    }
+
+    void usedByCode() {
+        Computer computer;
+        computer.user({.name = "unclear"});
+        computer.user({.name = "leftover", .needs = {"below"}, .requested = false});
+        computer.user({.name = "below", .requested = false});
+        computer.user({.name = "unused", .requested = false});
+        computer.user({.name = "Pillow", .files = {"PIL/__init__.py", "PIL/Image.py", "PIL/_imaging.cpython-314-x86_64-linux-gnu.so", "tests/__init__.py"}});
+        computer.user({.name = "google-one", .files = {"google/one/__init__.py", "google/one/a.py"}});
+        computer.user({.name = "google-two", .files = {"google/two/b.py"}});
+        computer.user({.name = "single", .files = {"single_file.py"}});
+        computer.user({.name = "typing"});
+        computer.user({.name = "helpers"});
+        computer.user({.name = "apart"});
+        computer.user({.name = "app", .commands = {"app"}});
+        computer.user({.name = "mine", .directUrl = QByteArray("{\"url\": \"file://") + computer.path("code/mine").toUtf8() + "\", \"dir_info\": {\"editable\": true}}", .files = {"__editable__.mine-1.0.py"}});
+        QVERIFY(write(computer.path("usr/lib/python3.14/typing.py"), ""));
+        computer.code("a.py", "import unclear, leftover, typing, tests\nfrom PIL import Image\nfrom google.one import a\nimport single_file\nimport helpers\n");
+        computer.code("helpers.py", "from google import two\n");
+        computer.code("mine/mine/__init__.py", "import mine\n");
+        computer.code("mine/mine/below/x.py", "import mine.other\n");
+        computer.code("b.py", "import mine\n");
+        computer.code("project/venv/pyvenv.cfg", "");
+        computer.code("project/c.py", "import apart\n");
+
+        const auto packages = computer.scan();
+        const auto users    = [&](const QString& name) {
+            QStringList files;
+            for (const auto& path : named(packages, name).usedBy) {
+                files << path.section("/code/"_L1, 1);
+            }
+            return files.join(u' ');
+        };
+        QCOMPARE(users(u"unclear"_s), u"a.py"_s);
+        QCOMPARE(named(packages, u"unclear"_s).status, u"used"_s);
+        QCOMPARE(users(u"leftover"_s), u"a.py"_s);
+        QCOMPARE(named(packages, u"leftover"_s).status, u"used"_s);
+        // what that needs is needed as well
+        QCOMPARE(named(packages, u"below"_s).status, u"needed"_s);
+        QCOMPARE(named(packages, u"unused"_s).status, u"leftover"_s);
+        QCOMPARE(users(u"Pillow"_s), u"a.py"_s);
+        QCOMPARE(users(u"google-one"_s), u"a.py"_s);
+        QCOMPARE(users(u"google-two"_s), u"helpers.py"_s);
+        QCOMPARE(users(u"single"_s), u"a.py"_s);
+        QCOMPARE(users(u"typing"_s), QString());   // Python has its own
+        QCOMPARE(users(u"helpers"_s), QString());  // the file next to it
+        QCOMPARE(users(u"mine"_s), u"b.py"_s);     // not its own code
+        QCOMPARE(users(u"apart"_s), QString());
+        QCOMPARE(named(packages, u"apart"_s).status, u"unclear"_s);
+        QCOMPARE(named(packages, u"apart"_s).usedApart.size(), 1);
+
+        const auto removal = python::removal(packages, {named(packages, u"app"_s).key});
+        QVERIFY(removal.usedBy.isEmpty());
+        QVERIFY(removal.leftovers.isEmpty());
+        QCOMPARE(python::removal(packages, {named(packages, u"unclear"_s).key}).usedBy, QStringList{computer.path("code/a.py")});
     }
 
     void projects() {

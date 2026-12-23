@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "pythonimports.hpp"
+
 #include <QHash>
 #include <QList>
 #include <QObject>
@@ -57,6 +59,8 @@ struct PythonPackage {
     Q_PROPERTY(QList<PythonLink> needs MEMBER needs FINAL)
     Q_PROPERTY(QList<PythonLink> neededBy MEMBER neededBy FINAL)
     Q_PROPERTY(QStringList alsoAffected MEMBER alsoAffected FINAL)
+    Q_PROPERTY(QStringList usedBy MEMBER usedBy FINAL)
+    Q_PROPERTY(QStringList usedApart MEMBER usedApart FINAL)
     Q_PROPERTY(qint64 size MEMBER size FINAL)
     Q_PROPERTY(bool system MEMBER system FINAL)
     Q_PROPERTY(bool editable MEMBER editable FINAL)
@@ -78,6 +82,7 @@ struct PythonPackage {
     /// "needed": came along with something that still needs it
     /// "optional": an optional part of something that is installed uses it
     /// "unclear": installed for itself, but nothing here shows what for
+    /// "used": the same as one of the last two or the next, but code of the user imports it
     /// "leftover": came along with something, and nothing needs it now
     /// "stranded": for a Python that is gone, so it does not work
     QString status;
@@ -88,6 +93,8 @@ struct PythonPackage {
     QList<PythonLink> needs;
     QList<PythonLink> neededBy;
     QStringList alsoAffected;  ///< what needs it through one of `neededBy`
+    QStringList usedBy;     ///< files of the user's own code that import it
+    QStringList usedApart;  ///< the same for projects that have their own environment, and probably another copy in it
     qint64 size   = 0;
     bool system   = false;  ///< in a folder of the system, where changing it needs root
     bool editable = false;  ///< runs from the folder in `address`
@@ -124,8 +131,8 @@ using OwnedOf = std::function<QSet<QString>(const QSet<QString>&)>;
 /// The version of the Python at `path`, such as "3.14"; empty when there is none.
 QString versionAt(const QString& path);
 
-/// Everything in `places`, sorted by name. Only reads files: starting Python could run code of
+/// Everything in `places`, sorted by name, and what `code` uses of it. Only reads files: starting Python could run code of
 /// the packages. Not for the GUI thread.
-QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf);
+QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf, const Code& code = {});
 
 }  // namespace python

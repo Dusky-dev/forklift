@@ -11,6 +11,7 @@ Item {
 
     readonly property PythonClient client: Backend.python
     readonly property int stranded: countOf("stranded", client.revision)
+    readonly property int used: countOf("used", client.revision)
     readonly property int hiding: countOf("hiding", client.revision)
 
     signal openPackage(string key)
@@ -46,6 +47,7 @@ Item {
 
     // the last one of a kind that has its own chip is gone
     onStrandedChanged: if (stranded === 0 && kind === "stranded") kind = ""
+    onUsedChanged: if (used === 0 && kind === "used") kind = ""
     onHidingChanged: if (hiding === 0 && kind === "hiding") kind = ""
 
     EmptyState {
@@ -79,6 +81,13 @@ Item {
                 implicitHeight: 30
                 text: qsTr("Install an app")
                 onClicked: installDialog.open()
+            },
+            PillButton {
+                tone: "soft"
+                implicitHeight: 30
+                text: qsTr("Your code…")
+                Accessible.name: qsTr("Check your own code for the packages it uses")
+                onClicked: foldersDialog.open()
             },
             PillButton {
                 tone: "soft"
@@ -140,6 +149,7 @@ Item {
                     ListElement { name: ""; label: qsTr("All"); always: true }
                     ListElement { name: "apps"; label: qsTr("Apps"); always: true }
                     ListElement { name: "libraries"; label: qsTr("Libraries"); always: true }
+                    ListElement { name: "used"; label: qsTr("Used by your code"); always: false }
                     ListElement { name: "leftover"; label: qsTr("Leftovers"); always: true }
                     ListElement { name: "stranded"; label: qsTr("Not working"); always: false }
                     ListElement { name: "hiding"; label: qsTr("In place of pacman's"); always: false }
@@ -162,7 +172,8 @@ Item {
         Muted {
             visible: root.kind === "leftover" && list.count > 0
             width: pageHeader.width - Look.gutter
-            text: qsTr("These take up %1. They came along with something, and no installed package needs them now. Scripts of your own still might. Tick what you want to remove.").arg(root.leftoverSize(root.client.revision))
+            text: qsTr("These take up %1. They came along with something, and no installed package needs them now. %2 Tick what you want to remove.").arg(root.leftoverSize(root.client.revision))
+                .arg(root.client.codeFolders.length > 0 ? qsTr("The code in your folders doesn't import them.") : qsTr("Scripts of your own still might."))
             wrapMode: Text.WordWrap
         }
 
@@ -205,6 +216,10 @@ Item {
             : root.client.count === 0 ? qsTr("Nothing here was installed with pip, pipx or uv.")
             : root.query.trim().length > 0 ? qsTr("No Python packages match “%1”.").arg(root.query)
             : root.kind === "leftover" ? qsTr("No leftovers.") : qsTr("None.")
+    }
+
+    PythonFoldersDialog {
+        id: foldersDialog
     }
 
     PythonInstallDialog {

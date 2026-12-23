@@ -64,6 +64,9 @@ PythonRemoval removal(const QList<PythonPackage>& packages, const QStringList& k
         if (package.status == "stranded"_L1) {
             continue;  // nothing that needs it works either
         }
+        if (package.fallback.isEmpty()) {
+            result.usedBy << package.usedBy;
+        }
         bool any = false;
         for (const auto& link : package.neededBy) {
             if (isGone(link) || !dependsOn(link, package)) {
@@ -78,6 +81,7 @@ PythonRemoval removal(const QList<PythonPackage>& packages, const QStringList& k
             result.alsoBreaks << package.alsoAffected;
         }
     }
+    result.usedBy.removeDuplicates();
     result.commands.removeDuplicates();
     result.commands.sort();
     result.alsoBreaks.removeDuplicates();
@@ -88,7 +92,7 @@ PythonRemoval removal(const QList<PythonPackage>& packages, const QStringList& k
     QSet<QString> reached;
     QList<const PythonPackage*> open;
     for (const auto& package : packages) {
-        const bool asked = package.status == "wanted"_L1 || package.status == "unclear"_L1;
+        const bool asked = package.status == "wanted"_L1 || package.status == "unclear"_L1 || !package.usedBy.isEmpty();
         if (!gone.contains(package.key) && (asked || std::ranges::any_of(package.neededBy, &PythonLink::packaged))) {
             reached.insert(package.key);
             open << &package;

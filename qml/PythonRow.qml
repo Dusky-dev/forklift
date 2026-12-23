@@ -100,6 +100,8 @@ AbstractButton {
                     return qsTr("Python %1 is gone").arg(row.modelData.python);
                 if (row.unmet.length > 0)
                     return row.unmet[0].version.length > 0 ? qsTr("Needs another %1").arg(row.unmet[0].name) : qsTr("%1 is missing").arg(row.unmet[0].name);
+                if (row.modelData.usedBy.length > 0)
+                    return qsTr("Used by your code");
                 switch (row.modelData.status) {
                 case "wanted": return qsTr("You installed it");
                 case "needed": return row.modelData.neededBy.length > 1

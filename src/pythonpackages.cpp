@@ -46,6 +46,9 @@ struct Distribution {
     bool packaged  = false;  ///< pacman installed it
     QStringList commands;
     QStringList lost;  ///< those that are another program's now
+    QStringList modules;  ///< what can be imported from it
+    QStringList usedBy;   ///< see PythonPackage
+    QStringList usedApart;
     qint64 size = 0;
     QList<python::Requirement> requirements;
 };
@@ -145,6 +148,34 @@ std::pair<QString, QString> fileAndSize(const QString& line) {
     return end < 1 ? std::pair<QString, QString>() : std::pair{line.sliced(1, end - 1).replace("\"\""_L1, "\""_L1), line.section(u',', -1)};
 }
 
+/// What can be imported from a package with these files, whose paths are relative to site-packages.
+/// For "google/protobuf/__init__.py", without a "google/__init__.py", that is "google.protobuf".
+QStringList modulesIn(const QStringList& files) {
+    static const QRegularExpression name(u"^\\w+(?:/\\w+)*$"_s);
+    QSet<QString> folders;  // with an __init__
+    QStringList modules;
+    for (const auto& file : files) {
+        if (file.endsWith("/__init__"_L1)) {
+            folders << file.chopped(9);
+        }
+    }
+    for (const auto& file : files) {
+        auto module = file;
+        for (auto end = file.indexOf(u'/'); end >= 0; end = file.indexOf(u'/', end + 1)) {
+            if (const auto folder = file.first(end); folders.contains(folder)) {
+                module = folder;
+                break;
+            }
+        }
+        // some leave their tests there, which would look like those of the user's projects
+        if (name.match(module).hasMatch() && module != "tests"_L1 && !module.startsWith("__editable__"_L1)) {
+            modules << module.replace(u'/', u'.');
+        }
+    }
+    modules.removeDuplicates();
+    return modules;
+}
+
 /// The files of a package: what they take up, and which of them are commands in `bin`.
 void readRecord(Distribution& package, const QString& bin) {
     QFile file(package.key + "/RECORD"_L1);
@@ -156,6 +187,7 @@ void readRecord(Distribution& package, const QString& bin) {
             return;
         }
     }
+    QStringList code;
     const auto start = (wheel ? package.folder : package.key) + u'/';
     while (!file.atEnd() && file.pos() < MAX_RECORD) {
         const auto line = QString::fromUtf8(file.readLine(MAX_LINE)).trimmed();
@@ -169,6 +201,10 @@ void readRecord(Distribution& package, const QString& bin) {
         bool known         = false;
         const auto bytes   = size.toLongLong(&known);
         package.size += known ? bytes : QFileInfo(path).size();
+        if ((path.endsWith(".py"_L1) || path.endsWith(".so"_L1)) && path.startsWith(package.folder + u'/')) {
+            const auto below = path.sliced(package.folder.size() + 1);
+            code << below.first(below.indexOf(u'.', below.lastIndexOf(u'/') + 1));  // "name.cpython-314-….so"
+        }
         if (outside && path.startsWith(bin) && path.indexOf(u'/', bin.size()) < 0 && QFileInfo(path).isFile()) {
             // pip writes files; pipx and uv put links to their environments there
             (QFileInfo(path).isSymLink() ? package.lost : package.commands) << path.sliced(bin.size());
@@ -176,6 +212,18 @@ void readRecord(Distribution& package, const QString& bin) {
     }
     package.commands.removeDuplicates();
     package.commands.sort();
+    package.modules = modulesIn(code);
+}
+
+/// For packages whose files say nothing, such as those that run from a folder.
+void guessModules(Distribution& package) {
+    if (!package.modules.isEmpty()) {
+        return;
+    }
+    package.modules = QString::fromUtf8(readSmall(package.key + "/top_level.txt"_L1)).split(u'\n', Qt::SkipEmptyParts);
+    if (package.modules.isEmpty()) {
+        package.modules << QString(package.id).replace(u'-', u'_');
+    }
 }
 
 /// Where a package came from, if not from the package index.
@@ -243,6 +291,7 @@ void complete(Distribution& package, const QString& bin) {
     package.installer = QString::fromUtf8(readSmall(package.key + "/INSTALLER"_L1)).trimmed();
     readAddress(package);
     readRecord(package, bin + u'/');
+    guessModules(package);
     package.requested = wasRequested(package);
 }
 
@@ -296,7 +345,7 @@ class Graph {
         reach();
     }
 
-    /// Whether anything that was installed for itself, or by pacman, leads to it.
+    /// Whether anything that was installed for itself, or by pacman, or that the user's code imports leads to it.
     bool isReached(qsizetype package) const { return m_reached.at(package); }
 
     const QList<Edge>& edges() const { return m_edges; }
@@ -424,7 +473,7 @@ class Graph {
         m_reached.fill(false, m_packages.size());
         QList<qsizetype> open;
         for (qsizetype i = 0; i < m_packages.size(); ++i) {
-            if (m_packages.at(i).packaged || m_packages.at(i).requested) {
+            if (m_packages.at(i).packaged || m_packages.at(i).requested || !m_packages.at(i).usedBy.isEmpty()) {
                 m_reached[i] = true;
                 open << i;
             }
@@ -465,6 +514,8 @@ PythonPackage shown(const Distribution& package, const QString& python) {
     item.python    = python;
     item.commands  = package.commands;
     item.lost      = package.lost;
+    item.usedBy    = package.usedBy;
+    item.usedApart = package.usedApart;
     item.size      = package.size;
     item.system    = package.system;
     item.origin    = package.system    ? u"sudo"_s
@@ -476,15 +527,91 @@ PythonPackage shown(const Distribution& package, const QString& python) {
     return item;
 }
 
-QString statusOf(const PythonPackage& item, const Distribution& package, bool reached) {
+/// `kept` tells whether something that is still wanted needs it, and `reached` whether it would at least like it.
+QString statusOf(const PythonPackage& item, const Distribution& package, bool kept, bool reached) {
+    const bool used = !package.usedBy.isEmpty();
     if (package.requested) {
-        return item.commands.isEmpty() && item.lost.isEmpty() && item.neededBy.isEmpty() ? u"unclear"_s : u"wanted"_s;
+        return !item.commands.isEmpty() || !item.lost.isEmpty() || !item.neededBy.isEmpty() ? u"wanted"_s : used ? u"used"_s : u"unclear"_s;
     }
     if (!reached) {
         return u"leftover"_s;
     }
-    // the first of them is the one that matters most
-    return item.neededBy.isEmpty() || item.neededBy.constFirst().optional ? u"optional"_s : u"needed"_s;
+    return kept ? u"needed"_s : used ? u"used"_s : u"optional"_s;
+}
+
+/// Which packages of a site the user's code imports. `standard` is the folder of Python's own
+/// modules, and `launchers` are the commands that pip wrote.
+void findUses(Site& site, const python::Code& code, const QString& standard, const QSet<QString>& launchers) {
+    struct Module {
+        QString name;
+        Distribution* package;
+    };
+    QHash<QString, QList<Module>> modules;  // by the first part of the name
+    for (auto& package : site.packages) {
+        for (const auto& module : std::as_const(package.modules)) {
+            modules[module.section(u'.', 0, 0)] << Module{module, &package};
+        }
+    }
+    // these come first for Python
+    modules.removeIf([&](const auto& entry) { return QFileInfo::exists(standard + u'/' + entry.key() + ".py"_L1) || QFileInfo::exists(standard + u'/' + entry.key() + "/__init__.py"_L1); });
+
+    for (const auto& [path, file] : code.files.asKeyValueRange()) {
+        if (file.imports.isEmpty() || launchers.contains(path)) {
+            continue;
+        }
+        const auto folder = path.section(u'/', 0, -2);
+        auto top          = folder;  // where the package that the file is part of starts
+        while (code.files.contains(top + "/__init__.py"_L1)) {
+            top = top.section(u'/', 0, -2);
+        }
+        const auto isLocal = [&](const QString& name) {
+            return std::ranges::any_of(QStringList{folder, top}, [&](const QString& at) {
+                return code.files.contains(at + u'/' + name + ".py"_L1) || code.files.contains(at + u'/' + name + "/__init__.py"_L1);
+            });
+        };
+        QSet<Distribution*> used;
+        for (const auto& import : file.imports) {
+            const auto first      = import.section(u'.', 0, 0);
+            const auto candidates = modules.constFind(first);
+            if (candidates == modules.constEnd() || isLocal(first)) {
+                continue;
+            }
+            // several packages can share the first part, and then the closest one is meant
+            qsizetype best = 0;
+            QList<Distribution*> closest;
+            for (const auto& [name, package] : *candidates) {
+                const bool inside = import == name || import.startsWith(name + u'.');
+                // the user's copy is used instead of the one in the system's folder
+                if (!inside || name.size() < best || (name.size() == best && !closest.isEmpty() && package->system && !closest.constFirst()->system)) {
+                    continue;
+                }
+                if (name.size() > best) {
+                    closest.clear();
+                    best = name.size();
+                }
+                closest << package;
+            }
+            if (closest.isEmpty()) {
+                for (const auto& [name, package] : *candidates) {
+                    if (name.startsWith(import + u'.')) {
+                        closest << package;
+                    }
+                }
+            }
+            used.unite(QSet<Distribution*>(closest.cbegin(), closest.cend()));
+        }
+        const bool apart = code.isApart(path);
+        for (auto* package : std::as_const(used)) {
+            // the code of the package itself
+            if (!package->local || !path.startsWith(package->address + u'/')) {
+                (apart ? package->usedApart : package->usedBy) << path;
+            }
+        }
+    }
+    for (auto& package : site.packages) {
+        package.usedBy.sort();
+        package.usedApart.sort();
+    }
 }
 
 QList<PythonPackage> listSite(const Site& site) {
@@ -535,7 +662,7 @@ QList<PythonPackage> listSite(const Site& site) {
             item.fallback = copy->version;
             item.hidden   = copy->packaged && copy->version != package.version ? copy->version : QString();
         }
-        item.status = site.present ? statusOf(item, package, graph.isReached(i)) : u"stranded"_s;
+        item.status = site.present ? statusOf(item, package, !neededBy[0].isEmpty(), graph.isReached(i)) : u"stranded"_s;
         std::ranges::stable_sort(item.needs, {}, &PythonLink::optional);
         items << item;
     }
@@ -717,7 +844,7 @@ Places places() {
     return {.user = home + "/.local"_L1, .system = u"/usr"_s, .pipx = pipx, .systemPipx = {u"/opt/pipx/venvs"_s}, .uv = uv};
 }
 
-QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf) {
+QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf, const Code& code) {
     QList<Site> sites;
     const auto siteOf = [&](const QString& version) -> Site& {
         const auto known = std::ranges::find(sites, version, &Site::python);
@@ -766,7 +893,16 @@ QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf) {
     }
 
     QList<PythonPackage> items;
-    for (const auto& site : std::as_const(sites)) {
+    for (auto& site : sites) {
+        if (!code.files.isEmpty()) {
+            QSet<QString> launchers;
+            for (const auto& package : std::as_const(site.packages)) {
+                for (const auto& command : package.commands) {
+                    launchers << (package.system ? places.system : places.user) + "/bin/"_L1 + command;
+                }
+            }
+            findUses(site, code, places.system + "/lib/python"_L1 + (site.present ? site.python : versionAt(places.system + "/bin/python3"_L1)), launchers);
+        }
         items << listSite(site);
     }
     QList<Environments> environments;
