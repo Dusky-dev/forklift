@@ -12,6 +12,7 @@
 #include "sourceclient.hpp"
 #include "packagemodel.hpp"
 #include "pendingchanges.hpp"
+#include "pythonclient.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
 #include "updatenotice.hpp"
@@ -80,6 +81,8 @@ class Backend : public QObject {
     Q_PROPERTY(BinaryClient* binaries READ binaries CONSTANT FINAL)
     Q_PROPERTY(CloneClient* clones READ clones CONSTANT FINAL)
     Q_PROPERTY(bool gitEnabled READ gitEnabled WRITE setGitEnabled NOTIFY gitEnabledChanged FINAL)
+    Q_PROPERTY(PythonClient* python READ python CONSTANT FINAL)
+    Q_PROPERTY(bool pythonEnabled READ pythonEnabled WRITE setPythonEnabled NOTIFY pythonEnabledChanged FINAL)
     /// How many of the things on the Git page have a newer release; 0 while the page is off.
     Q_PROPERTY(int gitUpdateCount READ gitUpdateCount NOTIFY gitUpdateCountChanged FINAL)
     /// The app was started with an AppImage file to add.
@@ -139,6 +142,9 @@ class Backend : public QObject {
     CloneClient* clones() { return &m_clones; }
     bool gitEnabled() const { return m_gitEnabled; }
     void setGitEnabled(bool enabled);
+    PythonClient* python() { return &m_python; }
+    bool pythonEnabled() const { return m_pythonEnabled; }
+    void setPythonEnabled(bool enabled);
     /// Downloads package number `file` of what a link led to, for a review.
     Q_INVOKABLE void fetchOffered(int file);
     /// Downloads program number `file` of what a link led to, for a review.
@@ -239,6 +245,7 @@ class Backend : public QObject {
     void flatpakEnabledChanged();
     void appImagesEnabledChanged();
     void gitEnabledChanged();
+    void pythonEnabledChanged();
     void gitUpdateCountChanged();
     void startupFileChanged();
     void pendingChanged();
@@ -278,6 +285,7 @@ class Backend : public QObject {
     SourceClient m_source{&m_list};
     BinaryClient m_binaries;
     CloneClient m_clones;
+    PythonClient m_python;
     Transaction m_transaction;
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;
@@ -301,6 +309,7 @@ class Backend : public QObject {
     bool m_flatpakEnabled  = false;
     bool m_appImagesEnabled = false;
     bool m_gitEnabled = false;
+    bool m_pythonEnabled = false;
     QUrl m_startupFile;
     PendingChanges m_pending;
     QStringList m_marked;

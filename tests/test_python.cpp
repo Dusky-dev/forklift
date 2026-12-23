@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "pythonpackages.hpp"
+#include "pythonrules.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+bool write(const QString& path, const QByteArray& data) {
+    QFile file(path);
+    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+/// A computer with Python 3.14, and packages as pip, pipx, uv and pacman leave them.
+class Computer {
+ public:
+    Computer() {
+        [[maybe_unused]] const bool made = write(path("usr/bin/python3.14"), "") && write(path("usr/include/python3.14/patchlevel.h"), "#define PY_VERSION  \"3.14.2\"\n");
+    }
+
+    QString path(const QString& below) const { return m_folder.path() + u'/' + below; }
+    QString path(const char* below) const { return path(QString::fromUtf8(below)); }
+
+    struct Package {
+        QByteArray name;
+        QList<QByteArray> needs = {};
+        bool requested = true;
+        QList<QByteArray> commands = {};
+        QByteArray version   = "1.0";
+        QByteArray installer = "pip";
+        QByteArray directUrl = {};
+    };
+
+    /// Puts it below `prefix`, for the Python `python`. Returns its record.
+    QString add(const QString& prefix, const Package& package, const QString& python = u"3.14"_s) {
+        const auto site   = path(prefix) + "/lib/python"_L1 + python + "/site-packages/"_L1;
+        const auto folder = QString::fromUtf8(package.name + '-' + package.version + ".dist-info/");
+        QByteArray metadata("Metadata-Version: 2.4\nName: " + package.name + "\nVersion: " + package.version + "\nSummary: About " + package.name + '\n');
+        for (const auto& need : package.needs) {
+            metadata += "Requires-Dist: " + need + '\n';
+        }
+        QByteArray record(package.name + "/__init__.py,sha256=x,100\n");
+        for (const auto& command : package.commands) {
+            record += "../../../bin/" + command + ",sha256=x,20\n";
+            write(path(prefix) + "/bin/"_L1 + QString::fromUtf8(command), "#!/usr/bin/python\n");
+        }
+        write(site + folder + "METADATA"_L1, metadata + "\nName: in the description\n");
+        write(site + folder + "RECORD"_L1, record);
+        write(site + folder + "INSTALLER"_L1, package.installer + '\n');
+        if (package.requested) {
+            write(site + folder + "REQUESTED"_L1, "");
+        }
+        if (!package.directUrl.isEmpty()) {
+            write(site + folder + "direct_url.json"_L1, package.directUrl);
+        }
+        if (package.installer == "pacman") {
+            m_owned << site + folder + "METADATA"_L1;
+        }
+        return site + folder.chopped(1);
+    }
+
+    void user(const Package& package) { add(u"home"_s, package); }
+    void pacman(Package package) {
+        package.installer = "pacman";
+        add(u"usr"_s, package);
+    }
+
+    QList<PythonPackage> scan() const {
+        const python::Places places{.user = path("home"), .system = path("usr"), .pipx = {path("pipx")}, .systemPipx = {}, .uv = {path("uv")}};
+        return python::scan(places, [this](const QSet<QString>& files) { return files & m_owned; });
+    }
+
+ private:
+    QTemporaryDir m_folder;
+    QSet<QString> m_owned;
+};
+
+PythonPackage named(const QList<PythonPackage>& packages, const QString& name) {
+    const auto found = std::ranges::find(packages, name, &PythonPackage::name);
+    return found != packages.end() ? *found : PythonPackage();
+}
+
+QStringList names(const QList<PythonLink>& links) {
+    QStringList all;
+    for (const auto& link : links) {
+        all << link.name;
+    }
+    return all;
+}
+
+}  // namespace
+
+class TestPython : public QObject {
+    Q_OBJECT
+
+ private slots:
+    void versions_data() {
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<QString>("specifier");
+        QTest::addColumn<bool>("good");
+        const auto row = [](const char* version, const char* specifier, bool good) {
+            QTest::newRow(qPrintable(QLatin1StringView(version) + u' ' + QLatin1StringView(specifier))) << QString::fromUtf8(version) << QString::fromUtf8(specifier) << good;
+        };
+        row("1.0", "", true);
+        row("1.10", ">1.9", true);
+        row("1.0", "==1.0.0", true);
+        row("2.5.1", ">=2,<3", true);
+        row("3.0", ">=2,<3", false);
+        row("3.0rc1", "<3", false);
+        row("3.0rc1", ">=3", false);
+        row("3.0rc1", ">=3.0b2", true);
+        row("3.0.dev1", "<3.0a1", true);
+        row("3.0.post1", ">3.0", false);
+        row("3.0.post1", ">=3.0", true);
+        row("3.0.post2", ">3.0.post1", true);
+        row("2.4.7", "~=2.4", true);
+        row("3.0", "~=2.4", false);
+        row("2.4.9", "~=2.4.2", true);
+        row("2.5", "~=2.4.2", false);
+        row("2.4.9", "==2.4.*", true);
+        row("2.40", "==2.4.*", false);
+        row("2", "==2.0.*", true);
+        row("2.4.9", "!=2.4.*", false);
+        row("2.1+cu126", "==2.1", true);
+        row("2.1+cu126", "==2.1+cpu", false);
+        row("2.1+cu126", ">2.1", false);
+        row("1!1.0", ">2025.1", true);
+        row("2025.1", "===2025.1", true);
+        row("1.0-1", "==1.0.post1", true);
+        row("v1.0-Beta.2", "==1.0b2", true);
+    }
+    void versions() {
+        QFETCH(QString, version);
+        QFETCH(QString, specifier);
+        QTEST(python::satisfies(version, specifier).value_or(false), "good");
+        QVERIFY(python::satisfies(version, specifier).has_value());
+    }
+
+    void strangeVersions() {
+        QVERIFY(!python::satisfies(u"unknown"_s, u">1"_s));
+        QVERIFY(!python::satisfies(u"1.0"_s, u">=1.*"_s));
+        QVERIFY(!python::satisfies(u"1.0"_s, u"1.0"_s));
+        QVERIFY(!python::satisfies(u"99999999999999999999999"_s, u">1"_s));
+    }
+
+    void requirements() {
+        const auto plain = python::parseRequirement(u"Foo.Bar"_s);
+        QVERIFY(plain);
+        QCOMPARE(plain->key, u"foo-bar"_s);
+        QVERIFY(plain->specifier.isEmpty() && plain->marker.isEmpty() && plain->extras.isEmpty());
+
+        const auto full = python::parseRequirement(u"requests[socks,Use_Chardet]>=2.22.0,<3 ; python_version < \"3.15\""_s);
+        QVERIFY(full);
+        QCOMPARE(full->name, u"requests"_s);
+        QCOMPARE(full->extras, QStringList({u"socks"_s, u"use-chardet"_s}));
+        QCOMPARE(full->specifier, u">=2.22.0,<3"_s);
+        QCOMPARE(full->marker, u"python_version < \"3.15\""_s);
+
+        const auto old = python::parseRequirement(u"six (>=1.9)"_s);
+        QVERIFY(old);
+        QCOMPARE(old->specifier, u">=1.9"_s);
+
+        const auto link = python::parseRequirement(u"tool @ git+https://example.org/tool.git@main ; extra == 'dev'"_s);
+        QVERIFY(link);
+        QCOMPARE(link->key, u"tool"_s);
+        QVERIFY(link->specifier.isEmpty());
+        QCOMPARE(link->marker, u"extra == 'dev'"_s);
+
+        QVERIFY(!python::parseRequirement(u"-e ."_s));
+        QVERIFY(!python::parseRequirement(QString()));
+    }
+
+    void markers() {
+        const auto here = python::environment(u"3.14.2"_s);
+        QVERIFY(python::applies({}, here));
+        QVERIFY(python::applies(u"python_version >= \"3.9\""_s, here));  // as versions, not as text
+        QVERIFY(!python::applies(u"python_full_version < '3.14.2'"_s, here));
+        QVERIFY(!python::applies(u"sys_platform == 'win32'"_s, here));
+        QVERIFY(python::applies(u"platform_system != \"Windows\" and (os_name == 'nt' or implementation_name == 'cpython')"_s, here));
+        QVERIFY(python::applies(u"sys_platform == 'win32' or 'linux' in sys_platform"_s, here));
+        QVERIFY(python::applies(u"sys_platform not in 'win32 darwin'"_s, here));
+        QVERIFY(!python::applies(u"extra == 'socks'"_s, here));
+        QVERIFY(python::applies(u"extra == 'use_chardet'"_s, here, u"use-chardet"_s));
+        QVERIFY(!python::applies(u"python_version < '3' and extra == 'socks'"_s, here, u"socks"_s));
+        // better one dependency too many than one too few
+        QVERIFY(python::applies(u"moon_phase == 'full'"_s, here));
+        QVERIFY(python::applies(u"python_version >"_s, here));
+        QVERIFY(python::applies(QString(200, u'('), here));
+    }
+
+    void labels() {
+        Computer computer;
+        computer.user({.name = "httpie", .needs = {"requests[socks]>=2", "rich", "colorama; sys_platform == 'win32'"}, .commands = {"http", "https"}});
+        computer.user({.name = "requests", .needs = {"urllib3<3", "PySocks>=1.5; extra == 'socks'", "chardet; extra == 'use_chardet'"}, .requested = false});
+        computer.user({.name = "urllib3", .requested = false});
+        computer.user({.name = "PySocks", .requested = false, .version = "1.7"});
+        computer.user({.name = "chardet", .requested = false});
+        computer.user({.name = "rich", .requested = false});
+        computer.user({.name = "numpy"});
+        computer.user({.name = "old-parent", .needs = {"old_child"}, .requested = false});
+        computer.user({.name = "old.child", .needs = {"old-parent"}, .requested = false});
+        computer.user({.name = "black", .needs = {"aiohttp; extra == 'd'", "chardet; extra == 'dev'", "pytest; extra == 'dev'"}, .commands = {"black"}});
+        computer.user({.name = "aiohttp", .needs = {"yarl"}, .requested = false});
+        computer.user({.name = "yarl", .requested = false});
+        const auto found = computer.scan();
+
+        QCOMPARE(found.size(), 12);
+        QCOMPARE(named(found, u"httpie"_s).status, u"wanted"_s);
+        QCOMPARE(named(found, u"httpie"_s).commands, QStringList({u"http"_s, u"https"_s}));
+        QCOMPARE(named(found, u"httpie"_s).size, 140);
+        QCOMPARE(named(found, u"httpie"_s).summary, u"About httpie"_s);
+        QCOMPARE(names(named(found, u"httpie"_s).needs), QStringList({u"requests"_s, u"rich"_s}));
+        QCOMPARE(named(found, u"requests"_s).status, u"needed"_s);
+        QCOMPARE(named(found, u"urllib3"_s).status, u"needed"_s);
+        QCOMPARE(names(named(found, u"urllib3"_s).neededBy), QStringList{u"requests"_s});
+        QCOMPARE(named(found, u"urllib3"_s).alsoAffected, QStringList{u"httpie"_s});
+        QCOMPARE(named(found, u"PySocks"_s).status, u"needed"_s);
+        // an optional part of requests that httpie does not ask for
+        QCOMPARE(named(found, u"chardet"_s).status, u"leftover"_s);
+        QCOMPARE(named(found, u"numpy"_s).status, u"unclear"_s);
+        // two that only need each other
+        QCOMPARE(named(found, u"old-parent"_s).status, u"leftover"_s);
+        QCOMPARE(named(found, u"old.child"_s).status, u"leftover"_s);
+        // could have been "pip install black[d]"
+        QCOMPARE(named(found, u"aiohttp"_s).status, u"optional"_s);
+        QCOMPARE(named(found, u"yarl"_s).status, u"needed"_s);
+        for (const auto& package : found) {
+            QCOMPARE(package.origin, u"pip"_s);
+            QCOMPARE(package.python, u"3.14"_s);
+        }
+    }
+
+    void whatDoesNotFit() {
+        Computer computer;
+        computer.user({.name = "pydantic", .needs = {"pydantic-core==2.41.5", "typing-extensions"}});
+        computer.user({.name = "pydantic-core", .requested = false, .version = "2.46.0"});
+        const auto needs = named(computer.scan(), u"pydantic"_s).needs;
+        QCOMPARE(needs.size(), 2);
+        QVERIFY(!needs.at(0).fits);
+        QCOMPARE(needs.at(0).version, u"2.46.0"_s);
+        QVERIFY(!needs.at(1).fits);
+        QVERIFY(needs.at(1).version.isEmpty());
+    }
+
+    void pacmanPackages() {
+        Computer computer;
+        computer.pacman({.name = "requests", .needs = {"urllib3", "idna"}});
+        computer.pacman({.name = "urllib3", .version = "2.6"});
+        computer.user({.name = "urllib3", .requested = false, .version = "1.26"});
+        computer.user({.name = "idna", .requested = false});
+        computer.user({.name = "mine", .needs = {"requests"}});
+        const auto sudo = computer.add(u"usr"_s, {.name = "sudoed"});
+        const auto found = computer.scan();
+
+        QCOMPARE(found.size(), 4);  // none of pacman's
+        // pacman's requests has pacman's urllib3
+        QCOMPARE(named(found, u"urllib3"_s).status, u"leftover"_s);
+        QCOMPARE(named(found, u"urllib3"_s).hidden, u"2.6"_s);
+        // but only the user's idna
+        QCOMPARE(named(found, u"idna"_s).status, u"needed"_s);
+        QVERIFY(named(found, u"idna"_s).neededBy.constFirst().packaged);
+        QVERIFY(named(found, u"idna"_s).neededBy.constFirst().key.isEmpty());
+        QVERIFY(named(found, u"mine"_s).needs.constFirst().packaged);
+        QCOMPARE(named(found, u"sudoed"_s).origin, u"sudo"_s);
+        QCOMPARE(named(found, u"sudoed"_s).key, sudo);
+        QVERIFY(named(found, u"sudoed"_s).system);
+    }
+
+    void origins() {
+        Computer computer;
+        computer.user({.name = "fromgit", .requested = false, .directUrl = "{\"url\":\"https://me:secret@example.org/a.git\",\"vcs_info\":{\"vcs\":\"git\",\"commit_id\":\"abc123\"}}"});
+        computer.user({.name = "fromfolder", .directUrl = "{\"url\":\"file:///home/me/my%20code\",\"dir_info\":{\"editable\":true}}"});
+        computer.user({.name = "fromfile", .directUrl = "{\"url\":\"https://example.org/a.whl\",\"archive_info\":{}}"});
+        computer.user({.name = "bypoetry", .requested = false, .installer = "poetry"});
+        const auto found = computer.scan();
+
+        QCOMPARE(named(found, u"fromgit"_s).origin, u"git"_s);
+        QCOMPARE(named(found, u"fromgit"_s).address, u"https://example.org/a.git"_s);
+        QCOMPARE(named(found, u"fromgit"_s).commit, u"abc123"_s);
+        // nothing brings a git link along
+        QCOMPARE(named(found, u"fromgit"_s).status, u"unclear"_s);
+        QCOMPARE(named(found, u"fromfolder"_s).origin, u"folder"_s);
+        QCOMPARE(named(found, u"fromfolder"_s).address, u"/home/me/my code"_s);
+        QVERIFY(named(found, u"fromfolder"_s).editable);
+        QCOMPARE(named(found, u"fromfile"_s).origin, u"file"_s);
+        QCOMPARE(named(found, u"bypoetry"_s).origin, u"other"_s);
+        QCOMPARE(named(found, u"bypoetry"_s).status, u"unclear"_s);
+    }
+
+    void oldPython() {
+        Computer computer;
+        computer.add(u"home"_s, {.name = "accelerate", .needs = {"numpy"}, .commands = {"accelerate"}}, u"3.13"_s);
+        computer.user({.name = "numpy", .requested = false});
+        const auto found = computer.scan();
+        QCOMPARE(named(found, u"accelerate"_s).status, u"stranded"_s);
+        QCOMPARE(named(found, u"accelerate"_s).python, u"3.13"_s);
+        // the two Pythons do not see each other's packages
+        QCOMPARE(named(found, u"numpy"_s).status, u"leftover"_s);
+    }
+
+    void environments() {
+        Computer computer;
+        const auto link = [&](const char* environment) {
+            QDir().mkpath(computer.path(environment) + "/bin"_L1);
+            return QFile::link(computer.path("usr/bin/python3.14"), computer.path(environment) + "/bin/python"_L1);
+        };
+        computer.add(u"pipx/black"_s, {.name = "black", .needs = {"click"}, .commands = {"black", "blackd"}});
+        computer.add(u"pipx/black"_s, {.name = "click", .requested = false});
+        QVERIFY(link("pipx/black"));
+        QVERIFY(write(computer.path("pipx/black/pipx_metadata.json"), "{\"main_package\":{\"package\":\"black\",\"apps\":[\"black\",\"blackd\"],\"suffix\":\"\"},\"injected_packages\":{}}"));
+        computer.add(u"uv/httpie"_s, {.name = "httpie", .commands = {"http", "httpie"}, .installer = "uv"});
+        QVERIFY(link("uv/httpie"));
+        QVERIFY(write(computer.path("uv/httpie/uv-receipt.toml"),
+            "[tool]\nrequirements = [{ name = \"httpie\" }]\nentrypoints = [\n    { name = \"http\", install-path = \"/x/http\", from = \"httpie\" },\n]\n"));
+        // made with a Python that was replaced since
+        computer.add(u"uv/ruff"_s, {.name = "ruff", .commands = {"ruff"}, .installer = "uv"}, u"3.13"_s);
+        QVERIFY(link("uv/ruff"));
+        const auto found = computer.scan();
+
+        QCOMPARE(found.size(), 3);
+        QCOMPARE(named(found, u"black"_s).origin, u"pipx"_s);
+        QCOMPARE(named(found, u"black"_s).commands, QStringList({u"black"_s, u"blackd"_s}));
+        QCOMPARE(named(found, u"black"_s).size, 240);  // with click
+        QCOMPARE(named(found, u"black"_s).status, u"wanted"_s);
+        QCOMPARE(named(found, u"httpie"_s).origin, u"uv"_s);
+        QCOMPARE(named(found, u"httpie"_s).commands, QStringList{u"http"_s});
+        QCOMPARE(named(found, u"ruff"_s).status, u"stranded"_s);
+        QCOMPARE(named(found, u"ruff"_s).commands, QStringList{u"ruff"_s});
+    }
+
+    void eggs() {
+        Computer computer;
+        const auto egg = computer.path("home/lib/python3.14/site-packages/Old_Tool-2.0-py3.14.egg-info/");
+        QVERIFY(write(egg + "PKG-INFO"_L1, "Name: Old-Tool\nVersion: 2.0\nSummary: UNKNOWN\n"));
+        QVERIFY(write(egg + "requires.txt"_L1, "six\n\n[fast]\nnumpy\n\n[:python_version < \"3\"]\nenum34\n"));
+        QVERIFY(write(egg + "installed-files.txt"_L1, "../old_tool.py\n../../../../bin/old-tool\n"));
+        QVERIFY(write(egg + "../old_tool.py"_L1, "12345"));
+        QVERIFY(write(computer.path("home/bin/old-tool"), "123"));
+        computer.user({.name = "six", .requested = false});
+        const auto found = computer.scan();
+        const auto tool  = named(found, u"Old-Tool"_s);
+        QCOMPARE(tool.status, u"wanted"_s);
+        QVERIFY(tool.summary.isEmpty());
+        QCOMPARE(names(tool.needs), QStringList{u"six"_s});
+        QCOMPARE(tool.commands, QStringList{u"old-tool"_s});
+        QCOMPARE(tool.size, 8);
+    }
+
+    void damaged() {
+        Computer computer;
+        const auto site = computer.path("home/lib/python3.14/site-packages/");
+        QVERIFY(QDir().mkpath(site + "empty-1.0.dist-info"_L1));
+        QVERIFY(write(site + "noname-1.0.dist-info/METADATA"_L1, "Version: 1.0\n"));
+        QVERIFY(write(site + "~umpy-1.0.dist-info/METADATA"_L1, "Name: numpy\nVersion: 1.0\n"));
+        QVERIFY(computer.scan().isEmpty());
+        QVERIFY(python::scan({.user = u"/nowhere"_s, .system = u"/nowhere"_s, .pipx = {}, .systemPipx = {}, .uv = {}}, {}).isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestPython)
+#include "test_python.moc"

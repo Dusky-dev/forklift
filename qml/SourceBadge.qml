@@ -1,6 +1,6 @@
 import QtQuick
 
-// Where a package comes from: "cachyos", "arch", "aur", "flatpak", "appimage", "package" (a file of a project), "source" (built from one), "program" (a plain file of one), "clone" (a folder with the source code of one) or "local".
+// Where a package comes from: "cachyos", "arch", "aur", "flatpak", "appimage", "package" (a file of a project), "source" (built from one), "program" (a plain file of one), "clone" (a folder with the source code of one), one of the origins of PythonPackage or "local".
 Pill {
     required property string source
 
@@ -16,6 +16,14 @@ Pill {
         case "program": return qsTr("Program");
         case "clone": return qsTr("Clone");
         case "local": return qsTr("Local");
+        case "pip": return "pip";
+        case "pipx": return "pipx";
+        case "uv": return "uv";
+        case "git": return qsTr("Git link");
+        case "folder": return qsTr("Local folder");
+        case "file": return qsTr("Package file");
+        case "sudo": return qsTr("pip with sudo");
+        case "other": return qsTr("Unknown");
         }
         return source;
     }
