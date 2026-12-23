@@ -47,12 +47,12 @@ QStringList folders();
 struct Found {
     QString path;
     qint64 size = 0;
-    QString target;  ///< what it is a link to; empty when it is a file
 
     bool operator==(const Found&) const = default;
 };
 
-/// The programs in `folders`, sorted by name. Links that lead nowhere are left out.
+/// The programs in `folders` that could come from a project, sorted by name. Links and
+/// short scripts that only start something installed elsewhere are left out.
 QList<Found> scan(const QStringList& folders);
 
 /// Changes whenever the file does; empty when there is none.

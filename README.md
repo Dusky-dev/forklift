@@ -98,7 +98,9 @@ its settings folder are still called `cachyos-pi`.
   Plain programs, single files or in an archive, are copied to `~/.local/bin` after you
   picked them, and updated from there. Only the programs are taken out of an archive,
   not the libraries or data next to them. Other programs in `~/.local/bin` and `~/bin`
-  are listed as untracked; link one to its project to get updates for it.
+  are listed as untracked; link one to its project to get updates for it. Links and short
+  scripts that only start another program, such as the commands pip installs, are left out
+  of that list.
   "Clone…" copies the source code of a project into a folder you pick, with `git clone`,
   and "Add a folder I have…" lists a clone you made yourself. This works with any https or
   ssh address, not only the three sites. New commits of the branch you are on are looked
