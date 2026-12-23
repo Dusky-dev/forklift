@@ -15,6 +15,7 @@ ScrollPage {
 
     readonly property flatpakItem app: lookup(appId, copy, Backend.flatpak.revision)
     readonly property bool known: app.id.length > 0
+    readonly property bool pending: Backend.pendingCount > 0 && Backend.isFlatpakPending(app.id, app.key)
 
     // `revision` only makes the binding look the app up again after a reload.
     function lookup(id: string, key: string, revision: int): flatpakItem {
@@ -37,8 +38,9 @@ ScrollPage {
             visible: !root.app.installed && root.app.available
             implicitWidth: 150
             size: "large"
-            text: qsTr("Install")
-            onClicked: Backend.installFlatpak(root.appId)
+            tone: root.pending ? "soft" : "primary"
+            text: root.pending ? qsTr("Will be installed") : qsTr("Install")
+            onClicked: Backend.toggleFlatpakPending(root.app.id, root.app.key)
         }
 
         PillButton {
@@ -61,8 +63,8 @@ ScrollPage {
             visible: root.app.installed
             implicitWidth: 150
             tone: "danger"
-            text: qsTr("Remove")
-            onClicked: Backend.removeFlatpak(root.app.key)
+            text: root.pending ? qsTr("Will be removed") : qsTr("Remove")
+            onClicked: Backend.toggleFlatpakPending(root.app.id, root.app.key)
         }
     }
 

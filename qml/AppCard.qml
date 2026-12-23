@@ -16,6 +16,8 @@ AbstractButton {
     /// The card can be ticked, apart from its install or remove icon.
     property bool markable: false
     property bool showTags: false
+    /// The install or remove icon. Without it the card only opens the app.
+    property bool queueButtonShown: true
 
     /// Shift+click selects everything up to this card. Without it, it is a plain click.
     property bool selectsRanges: false
@@ -99,13 +101,13 @@ AbstractButton {
             spacing: 4
 
             SectionTitle {
-                width: texts.width - 32
+                width: texts.width - (queueButton.visible ? 32 : 0)
                 text: root.title
                 elide: Text.ElideRight
             }
 
             Muted {
-                width: texts.width - 32
+                width: texts.width - (queueButton.visible ? 32 : 0)
                 text: root.summary
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
@@ -156,6 +158,7 @@ AbstractButton {
 
         QueueButton {
             id: queueButton
+            visible: root.queueButtonShown
             anchors.verticalCenter: content.verticalCenter
             anchors.right: content.right
             anchors.rightMargin: 12

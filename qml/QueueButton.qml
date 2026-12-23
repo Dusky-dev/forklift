@@ -8,8 +8,6 @@ AbstractButton {
     /// The app is installed, so the button removes it.
     property bool forRemoval: false
     property bool queued: false
-    /// The click asks to do it right away instead of putting it on the pending list.
-    property bool immediate: false
     /// What the app is called, for screen readers.
     property string itemName
     readonly property color ink: Look.selectionInk(forRemoval)
@@ -23,8 +21,7 @@ AbstractButton {
     ToolTip.visible: hovered
     ToolTip.delay: 500
     ToolTip.text: queued ? qsTr("Take off the pending changes")
-        : immediate ? (forRemoval ? qsTr("Remove") : qsTr("Install"))
-        : forRemoval ? qsTr("Add to removal") : qsTr("Add to install")
+        : forRemoval ? qsTr("Remove") : qsTr("Install")
 
     background: Rectangle {
         radius: height / 2

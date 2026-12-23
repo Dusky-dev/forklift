@@ -4,14 +4,37 @@
 #include "aurclient.hpp"
 #include "packagelist.hpp"
 
+#include <QtQml/qqmlregistration.h>
+
+/// A Flatpak app to install, or one installed copy of it to remove.
+struct PendingFlatpak {
+    Q_GADGET
+    QML_VALUE_TYPE(pendingFlatpak)
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString key MEMBER key FINAL)
+    Q_PROPERTY(QString title MEMBER title FINAL)
+    Q_PROPERTY(bool removal READ removal FINAL)
+
+ public:
+    QString id;
+    QString key;  ///< the installed copy to remove; empty to install the app
+    QString title;
+
+    [[nodiscard]] bool removal() const { return !key.isEmpty(); }
+    [[nodiscard]] bool is(const QString& appId, const QString& copy) const {
+        return copy.isEmpty() ? !removal() && id == appId : key == copy;
+    }
+};
+
 /// What the user collected to install and remove. Pending actions survive navigation and are reconciled after a database reload.
 struct PendingChanges {
     QStringList install;
     QStringList remove;
     QList<AurPackage> aur;
+    QList<PendingFlatpak> flatpak;
 
     [[nodiscard]] int count() const {
-        return static_cast<int>(install.size() + remove.size() + aur.size());
+        return static_cast<int>(install.size() + remove.size() + aur.size() + flatpak.size());
     }
 
     /// Adds the packages that are installed, for removal, or those that are not, for installing.

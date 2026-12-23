@@ -11,8 +11,10 @@ ActionBar {
     signal apply
 
     text: qsTr("Pending: %1").arg(Backend.pendingCount)
-    names: Backend.pendingInstall.concat(Backend.pendingAur.map(pkg => pkg.name)).map(name => "+ " + name)
-        .concat(Backend.pendingRemove.map(name => "− " + name)).join("   ")
+    names: Backend.pendingInstall.concat(Backend.pendingFlatpak.filter(app => !app.removal).map(app => app.title))
+        .concat(Backend.pendingAur.map(pkg => pkg.name)).map(name => "+ " + name)
+        .concat(Backend.pendingRemove.concat(Backend.pendingFlatpak.filter(app => app.removal).map(app => app.title))
+            .map(name => "− " + name)).join("   ")
 
     PillButton {
         tone: "soft"

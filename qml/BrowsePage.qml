@@ -174,13 +174,13 @@ Item {
                 tone: "danger"
                 implicitHeight: 30
                 text: qsTr("Remove orphans")
-                onClicked: Backend.removeMany(filter.shownNames())
+                onClicked: Backend.queueMany(filter.shownNames(), true)
             },
             PillButton {
                 visible: root.canSelectAll && (root.selecting || !root.installedOnly)
                 tone: "soft"
                 implicitHeight: 30
-                text: root.installedOnly ? qsTr("Select all") : qsTr("Add all to install")
+                text: root.installedOnly ? qsTr("Select all") : qsTr("Install all")
                 onClicked: root.selectAll()
             },
             PillButton {

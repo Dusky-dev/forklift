@@ -195,6 +195,8 @@ ScrollPage {
                         required installed
                         required upgradable
 
+                        queueButtonShown: false
+
                         width: shelf.cardWidth
                         height: 104
                         pkgName: card.name
