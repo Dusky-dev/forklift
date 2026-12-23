@@ -79,7 +79,7 @@ ScrollPage {
         ToggleCard {
             width: appearance.width
             title: qsTr("Follow system appearance")
-            description: qsTr("Give the title bar of this app the colours of your desktop instead of the theme, and on Plasma the buttons of your window decoration.")
+            description: qsTr("Give the title bar of this app the colours of your desktop instead of the theme. On Plasma, the window buttons are those of your window decoration either way.")
             enabled: Look.ownTitleBar
             opacity: enabled ? 1 : 0.5
             active: Look.settings.titleBarFollowsSystem
