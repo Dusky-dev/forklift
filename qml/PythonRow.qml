@@ -9,16 +9,31 @@ AbstractButton {
     required property pythonPackage modelData
     readonly property var unmet: modelData.needs.filter(link => !link.fits && !link.optional)
 
+    /// It is one of the pending changes.
+    property bool queued: false
+    /// Shows a tick box that puts it there.
+    property bool tickable: false
+
     signal open
+    signal tick
 
     implicitHeight: 64
     hoverEnabled: true
     Accessible.name: [modelData.name, badge.text, verdict.text].join(", ")
     onClicked: open()
 
+    Keys.onPressed: event => {
+        if (row.tickable && event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
+            row.tick();
+            event.accepted = true;
+        }
+    }
+
     background: Card {
-        hovered: row.hovered
+        hovered: row.hovered || box.hovered
         focused: row.visualFocus
+        selected: row.queued
+        forRemoval: true
     }
 
     contentItem: Item {
@@ -70,13 +85,15 @@ AbstractButton {
 
         PlainText {
             id: verdict
-            anchors.right: body.right
-            anchors.rightMargin: 16
+            anchors.right: box.visible ? box.left : body.right
+            anchors.rightMargin: box.visible ? 8 : 16
             anchors.verticalCenter: body.verticalCenter
             width: Math.min(implicitWidth, body.width * 0.4)
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideRight
             text: {
+                if (row.queued)
+                    return qsTr("Will be removed");
                 const first = row.modelData.neededBy.length > 0 ? row.modelData.neededBy[0].name : "";
                 if (row.modelData.status === "stranded")
                     return qsTr("Python %1 is gone").arg(row.modelData.python);
@@ -91,7 +108,18 @@ AbstractButton {
                 }
                 return qsTr("Leftover");
             }
-            color: row.modelData.status === "stranded" || row.unmet.length > 0 || row.modelData.status === "leftover" ? Look.warning : Look.textMuted
+            color: row.queued ? Look.danger : row.modelData.status === "stranded" || row.unmet.length > 0 || row.modelData.status === "leftover" ? Look.warning : Look.textMuted
+        }
+
+        SelectToggle {
+            id: box
+            visible: row.tickable
+            anchors.right: body.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: body.verticalCenter
+            selected: row.queued
+            itemName: row.modelData.name
+            onClicked: row.tick()
         }
     }
 

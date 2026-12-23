@@ -26,15 +26,32 @@ struct PendingFlatpak {
     }
 };
 
+/// A Python package to remove.
+struct PendingPython {
+    Q_GADGET
+    QML_VALUE_TYPE(pendingPython)
+    Q_PROPERTY(QString key MEMBER key FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString summary MEMBER summary FINAL)
+    Q_PROPERTY(QString origin MEMBER origin FINAL)
+
+ public:
+    QString key;  ///< of the PythonPackage
+    QString name;
+    QString summary;
+    QString origin;
+};
+
 /// What the user collected to install and remove. Pending actions survive navigation and are reconciled after a database reload.
 struct PendingChanges {
     QStringList install;
     QStringList remove;
     QList<AurPackage> aur;
     QList<PendingFlatpak> flatpak;
+    QList<PendingPython> python;
 
     [[nodiscard]] int count() const {
-        return static_cast<int>(install.size() + remove.size() + aur.size() + flatpak.size());
+        return static_cast<int>(install.size() + remove.size() + aur.size() + flatpak.size() + python.size());
     }
 
     /// Adds the packages that are installed, for removal, or those that are not, for installing.

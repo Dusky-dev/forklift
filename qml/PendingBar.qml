@@ -14,6 +14,7 @@ ActionBar {
     names: Backend.pendingInstall.concat(Backend.pendingFlatpak.filter(app => !app.removal).map(app => app.title))
         .concat(Backend.pendingAur.map(pkg => pkg.name)).map(name => "+ " + name)
         .concat(Backend.pendingRemove.concat(Backend.pendingFlatpak.filter(app => app.removal).map(app => app.title))
+            .concat(Backend.pendingPython.map(pkg => pkg.name))
             .map(name => "− " + name)).join("   ")
 
     PillButton {

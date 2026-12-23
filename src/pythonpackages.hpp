@@ -52,6 +52,7 @@ struct PythonPackage {
     Q_PROPERTY(QString python MEMBER python FINAL)
     Q_PROPERTY(QString status MEMBER status FINAL)
     Q_PROPERTY(QString hidden MEMBER hidden FINAL)
+    Q_PROPERTY(QString fallback MEMBER fallback FINAL)
     Q_PROPERTY(QStringList commands MEMBER commands FINAL)
     Q_PROPERTY(QList<PythonLink> needs MEMBER needs FINAL)
     Q_PROPERTY(QList<PythonLink> neededBy MEMBER neededBy FINAL)
@@ -81,7 +82,9 @@ struct PythonPackage {
     /// "stranded": for a Python that is gone, so it does not work
     QString status;
     QString hidden;  ///< version of pacman's copy that this one is used instead of; empty for the same or none
+    QString fallback; ///< version of the copy in the system's folder that takes over when this one is removed
     QStringList commands;
+    QStringList lost;  ///< commands of it that another program has put its own in place of
     QList<PythonLink> needs;
     QList<PythonLink> neededBy;
     QStringList alsoAffected;  ///< what needs it through one of `neededBy`
@@ -108,6 +111,9 @@ Places places();
 
 /// Which of some files belong to pacman packages.
 using OwnedOf = std::function<QSet<QString>(const QSet<QString>&)>;
+
+/// The version of the Python at `path`, such as "3.14"; empty when there is none.
+QString versionAt(const QString& path);
 
 /// Everything in `places`, sorted by name. Only reads files: starting Python could run code of
 /// the packages. Not for the GUI thread.

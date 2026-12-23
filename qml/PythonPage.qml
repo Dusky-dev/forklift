@@ -28,6 +28,15 @@ Item {
         return client.list(kind, query)
     }
 
+    // Those of the list that can be removed here.
+    readonly property bool ticking: kind === "leftover" || kind === "stranded"
+    readonly property var tickable: ticking ? list.model.filter(item => client.canRemove(item.key)).map(item => item.key) : []
+    readonly property bool allTicked: tickable.length > 0 && tickable.every(key => isPending(key, Backend.pendingPython))
+
+    function isPending(key: string, pending: var): bool {
+        return pending.some(item => item.key === key)
+    }
+
     function leftoverSize(revision: int): string {
         return Look.formatSize(client.sizeOf("leftover"))
     }
@@ -49,11 +58,18 @@ Item {
         id: pageHeader
         visible: Backend.pythonEnabled
         title: qsTr("Python")
-        subtitle: qsTr("What pip, pipx and uv installed. Experimental, and only for looking.")
+        subtitle: qsTr("What pip, pipx and uv installed. Experimental.")
         actions: [
             Muted {
                 anchors.verticalCenter: parent?.verticalCenter
                 text: qsTr("%n package(s)", "", list.count)
+            },
+            PillButton {
+                visible: root.tickable.length > 0
+                tone: "soft"
+                implicitHeight: 30
+                text: root.allTicked ? qsTr("Untick all") : qsTr("Tick all")
+                onClicked: Backend.setPythonPending(root.tickable, !root.allTicked)
             },
             PillButton {
                 tone: "soft"
@@ -123,7 +139,7 @@ Item {
         Muted {
             visible: root.kind === "leftover" && list.count > 0
             width: pageHeader.width - Look.gutter
-            text: qsTr("These take up %1. They came along with something, and no installed package needs them now. Scripts of your own still might.").arg(root.leftoverSize(root.client.revision))
+            text: qsTr("These take up %1. They came along with something, and no installed package needs them now. Scripts of your own still might. Tick what you want to remove.").arg(root.leftoverSize(root.client.revision))
             wrapMode: Text.WordWrap
         }
     }
@@ -138,7 +154,10 @@ Item {
 
         delegate: PythonRow {
             width: list.rowWidth
+            queued: root.isPending(modelData.key, Backend.pendingPython)
+            tickable: root.tickable.includes(modelData.key)
             onOpen: root.openPackage(modelData.key)
+            onTick: Backend.setPythonPending([modelData.key], !queued)
         }
     }
 

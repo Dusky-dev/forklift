@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "pythonremoval.hpp"
+
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -46,7 +48,7 @@ struct Addon {
 ///
 /// Repository operations and the mirror ranking run through the pkexec helper; AUR installs are
 /// delegated to paru, which runs as the user and elevates through the helper too.
-/// Flatpak operations run the flatpak command as the user.
+/// Flatpak operations run the flatpak command as the user, and Python ones pip, pipx and uv.
 ///
 /// pacman is never interrupted once it runs. Only work done as the user (paru
 /// builds, flatpak) can be stopped, the way Ctrl+C in a terminal stops it: SIGINT to its
@@ -105,7 +107,9 @@ class Transaction : public QObject {
         InstallNeeded,
         BuildSource,
         /// The pending Flatpak changes, one run each.
-        FlatpakApply };
+        FlatpakApply,
+        /// Removes Python packages of the user.
+        PythonRemove };
     Q_ENUM(Kind)
 
     explicit Transaction(QObject* parent = nullptr);
@@ -163,6 +167,9 @@ class Transaction : public QObject {
     /// each of `cleanups`, which may fail. `install` and `remove` name the apps in the dialog.
     void prepareFlatpakChanges(const QStringList& install, const QStringList& remove, const QList<QStringList>& runs,
         const QList<QStringList>& cleanups);
+    /// Removes the Python packages in `plan` with `runs`, stopping at the first that fails.
+    /// `consequences` is what the dialog says about it, and `obstacle` why it can't be done.
+    void preparePython(const QList<PlanEntry>& plan, const QList<python::Run>& runs, const QString& consequences, const QString& obstacle = {});
     Q_INVOKABLE void confirm();
     /// Aborts planning/confirmation, or interrupts a cancellable running operation.
     Q_INVOKABLE void cancel();
@@ -186,7 +193,7 @@ class Transaction : public QObject {
     void begin(Kind kind, const QStringList& targets, const QStringList& removals = {});
     bool plansInstall() const { return m_kind == Install || m_kind == InstallNeeded || m_kind == Apply; }
     void replan();
-    void launch(const QString& program, const QStringList& args, const QString& workingDirectory);
+    void launch(const QString& program, const QStringList& args, const QString& workingDirectory, const QStringList& variables = {});
     void interrupt();
     void appendLog(const QString& text);
     void onRunFinished(int exitCode, QProcess::ExitStatus status);
@@ -206,13 +213,17 @@ class Transaction : public QObject {
     quint64 m_generation = 0;
     QString m_program;
     QStringList m_args;
+    QStringList m_environment;  ///< of a PythonRemove, added to that of the app
+    QString m_consequences;     ///< of a PythonRemove
     QStringList m_strays;       ///< of InstallFile and RemoveFile
     QStringList m_file;         ///< of InstallFile: the checksum and the path
-    /// A run of `m_program` that follows a successful one.
+    /// A run that follows a successful one.
     struct FollowUp {
         QStringList args;
         QString failure;          ///< what to say when it fails, as something was already done by then
         bool optional = false;  ///< the operation succeeds without it
+        QString program = {};   ///< empty for `m_program`
+        QStringList environment = {};
     };
     QList<FollowUp> m_followUps;
     QString m_workingDirectory;

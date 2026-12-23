@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pythonclient.hpp"
 #include "pi/alpm.hpp"
+#include "qt_utils.hpp"
 
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -37,7 +38,7 @@ bool isOfKind(const PythonPackage& package, const QString& kind) {
         return true;
     }
     if (kind == "apps"_L1 || kind == "libraries"_L1) {
-        return package.commands.isEmpty() == (kind == "libraries"_L1);
+        return (package.commands.isEmpty() && package.lost.isEmpty()) == (kind == "libraries"_L1);
     }
     return kind == "hiding"_L1 ? !package.hidden.isEmpty() : package.status == kind;
 }
@@ -111,4 +112,72 @@ qint64 PythonClient::sizeOf(const QString& kind) const {
 PythonPackage PythonClient::package(const QString& key) const {
     const auto found = std::ranges::find(m_packages, key, &PythonPackage::key);
     return found != m_packages.end() ? *found : PythonPackage();
+}
+
+bool PythonClient::canRemove(const QString& key) const {
+    const auto found = package(key);
+    return !found.name.isEmpty() && python::obstacle(found, m_packages) == python::Obstacle::None;
+}
+
+QString PythonClient::obstacle(const QString& key) const {
+    const auto found = package(key);
+    if (found.name.isEmpty()) {
+        return {};
+    }
+    PythonPackage other;
+    switch (python::obstacle(found, m_packages, &other)) {
+    case python::Obstacle::Command:
+        if (other.name.isEmpty()) {
+            return tr("It can't be removed now, because another program has put its own command in place of one of its commands (%1), and that would be deleted as well.").arg(found.lost.join(", "_L1));
+        }
+        return tr("It can't be removed yet: %1 %2 from %3 has a command of the same name, which would be deleted as well. Remove that one first. If you want to keep it, install it again afterwards.")
+            .arg(other.name, other.version, other.origin == "pipx"_L1 || other.origin == "uv"_L1 ? other.origin : tr("pip for Python %1").arg(other.python));
+    case python::Obstacle::Name: return tr("It can't be removed from here, because its record is damaged.");
+    case python::Obstacle::Root:
+    case python::Obstacle::None: break;
+    }
+    return {};
+}
+
+QString PythonClient::consequences(const QStringList& keys) const {
+    constexpr qsizetype SHOWN = 12;
+    const auto listed = [](const QStringList& names) {
+        return names.size() > SHOWN ? tr("%1 and %2 more").arg(names.first(SHOWN).join(", "_L1)).arg(names.size() - SHOWN) : names.join(", "_L1);
+    };
+    const auto result = removal(keys);
+    QStringList broken;
+    for (const auto& link : result.breaks) {
+        broken << (link.packaged ? tr("%1 (from pacman)").arg(link.name) : link.name);
+    }
+    broken << result.alsoBreaks;
+
+    QStringList lines;
+    lines << (broken.isEmpty() ? tr("No other installed package needs what is removed. Scripts of your own still might.")
+                               : tr("These stay installed but stop working, or lose a part: %1.").arg(listed(broken)));
+    if (!result.commands.isEmpty()) {
+        lines << tr("These commands disappear: %1.").arg(listed(result.commands));
+    }
+    if (!result.leftovers.isEmpty()) {
+        lines << tr("Nothing needs these afterwards, and they are kept as leftovers: %1.").arg(listed(result.leftoverNames));
+    }
+    QStringList folders;
+    QStringList replaced;
+    for (const auto& package : m_packages) {
+        if (keys.contains(package.key)) {
+            if (package.origin == "folder"_L1) {
+                folders << package.address;
+            }
+            if (!package.fallback.isEmpty()) {
+                replaced << tr("%1 %2").arg(package.name, package.fallback);
+            }
+        }
+    }
+    if (!replaced.isEmpty()) {
+        lines << tr("The copies in the system's folder are used from then on: %1.").arg(listed(replaced));
+    }
+    if (!folders.isEmpty()) {
+        lines << tr("The folders they were installed from are kept: %1.").arg(listed(folders));
+    }
+    lines << tr("This frees up %1. Settings and data of the packages are kept.").arg(qt_utils::format_size(result.size));
+    return lines.join("\n\n"_L1);
 }

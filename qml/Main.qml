@@ -121,7 +121,8 @@ ApplicationWindow {
         stack.push(component, properties);
     }
 
-    // What waits in the repositories goes first, in one operation, then the Flatpak apps. The AUR
+    // What waits in the repositories goes first, in one operation, then the Flatpak apps and the Python
+    // packages. The AUR
     // packages come last with their review. Each step starts once the one before it has worked out.
     readonly property bool canApply: Backend.error.length === 0
         && (Backend.pendingCount > Backend.pendingAur.length || !hasAurReview)
@@ -135,6 +136,8 @@ ApplicationWindow {
             todo.push("repositories");
         if (Backend.pendingFlatpak.length > 0)
             todo.push("flatpak");
+        if (Backend.pendingPython.length > 0)
+            todo.push("python");
         if (Backend.pendingAur.length > 0 && !hasAurReview)
             todo.push("aur");
         steps = todo;
@@ -163,6 +166,8 @@ ApplicationWindow {
             openPage(aurDetailsPage, {"item": aurToUpdate[0], "queue": aurToUpdate, "updates": true});
         else if (step === "flatpak")
             Backend.applyPendingFlatpak();
+        else if (step === "python")
+            Backend.applyPendingPython();
         else if (step === "aur")
             reviewPendingAur();
     }
@@ -549,6 +554,7 @@ ApplicationWindow {
             onOpenPackage: name => root.openPackage(name)
             onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
             onOpenFlatpak: (appId, copy) => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": copy})
+            onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
             onApply: root.applyPending()
         }
     }

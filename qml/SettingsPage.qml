@@ -299,7 +299,7 @@ ScrollPage {
         ToggleCard {
             width: sources.width
             title: qsTr("Python packages (experimental)")
-            description: qsTr("Shows what pip, pipx and uv installed, where each package came from and whether anything still needs it. For now it only looks and changes nothing.")
+            description: qsTr("Shows what pip, pipx and uv installed, where each package came from and whether anything still needs it. You can remove packages; nothing is removed by itself.")
             active: Backend.pythonEnabled
             onToggled: Backend.pythonEnabled = !Backend.pythonEnabled
         }

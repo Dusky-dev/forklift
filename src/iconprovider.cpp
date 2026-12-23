@@ -152,6 +152,11 @@ void IconProvider::resolve(const Request& request) {
         return;
     }
 
+    if (id.startsWith("python/"_L1)) {
+        generate(request, id.mid(7));
+        return;
+    }
+
     if (id.startsWith("appimage/"_L1)) {
         const auto app  = id.mid(9);
         const auto tile = app.section(u'.', -1);

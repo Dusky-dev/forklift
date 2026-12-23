@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pythonpackages.hpp"
+#include "pythonremoval.hpp"
 #include "pythonrules.hpp"
 
 #include <QDir>
@@ -362,6 +363,125 @@ class TestPython : public QObject {
         QVERIFY(write(site + "~umpy-1.0.dist-info/METADATA"_L1, "Name: numpy\nVersion: 1.0\n"));
         QVERIFY(computer.scan().isEmpty());
         QVERIFY(python::scan({.user = u"/nowhere"_s, .system = u"/nowhere"_s, .pipx = {}, .systemPipx = {}, .uv = {}}, {}).isEmpty());
+    }
+
+    void removing() {
+        Computer computer;
+        computer.user({.name = "httpie", .needs = {"requests[socks]>=2", "rich"}, .commands = {"http"}});
+        computer.user({.name = "requests", .needs = {"urllib3>=2", "PySocks; extra == 'socks'"}, .requested = false, .version = "2.5"});
+        computer.user({.name = "urllib3", .requested = false, .version = "2.1"});
+        computer.user({.name = "PySocks", .requested = false});
+        computer.user({.name = "rich", .requested = false});
+        computer.user({.name = "notebook", .needs = {"rich"}});
+        computer.pacman({.name = "system-tool", .needs = {"urllib3"}});
+        const auto packages = computer.scan();
+        const auto keyOf    = [&packages](const QString& name) { return named(packages, name).key; };
+
+        // urllib3 is needed by something of pacman's, and rich by the notebook
+        auto result = python::removal(packages, {keyOf(u"httpie"_s)});
+        QVERIFY(result.breaks.isEmpty());
+        QCOMPARE(result.commands, QStringList{u"http"_s});
+        QCOMPARE(result.leftoverNames, (QStringList{u"PySocks"_s, u"requests"_s}));
+        QCOMPARE(result.leftoverSize, 200);
+
+        result = python::removal(packages, {keyOf(u"urllib3"_s)});
+        QCOMPARE(names(result.breaks), (QStringList{u"requests"_s, u"system-tool"_s}));
+        QCOMPARE(result.alsoBreaks, QStringList{u"httpie"_s});
+
+        // what is removed as well does not count as broken
+        result = python::removal(packages, {keyOf(u"httpie"_s), keyOf(u"requests"_s), keyOf(u"rich"_s)});
+        QCOMPARE(names(result.breaks), QStringList{u"notebook"_s});
+        QVERIFY(result.alsoBreaks.isEmpty());
+        QCOMPARE(result.leftoverNames, QStringList{u"PySocks"_s});
+    }
+
+    void leftoversOfLeftovers() {
+        Computer computer;
+        computer.user({.name = "app", .needs = {"wheel", "tools"}});
+        computer.user({.name = "wheel", .needs = {"deep"}, .requested = false});
+        computer.user({.name = "deep", .requested = false});
+        computer.user({.name = "tools", .requested = false});
+        computer.user({.name = "forgotten", .needs = {"wheel"}, .requested = false});
+        const auto packages = computer.scan();
+        const auto app      = named(packages, u"app"_s).key;
+        QCOMPARE(python::removal(packages, {app}).leftoverNames, QStringList{u"tools"_s});
+        QCOMPARE(python::removal(packages, {app, named(packages, u"forgotten"_s).key}).leftoverNames, (QStringList{u"deep"_s, u"tools"_s, u"wheel"_s}));
+    }
+
+    void removingWithFallback() {
+        Computer computer;
+        computer.user({.name = "old-user", .needs = {"six<2"}});
+        computer.user({.name = "new-user", .needs = {"six>=2"}});
+        computer.user({.name = "six", .version = "2.0"});
+        computer.pacman({.name = "six", .version = "1.0"});
+        const auto packages = computer.scan();
+        const auto six      = named(packages, u"six"_s);
+        QCOMPARE(six.fallback, u"1.0"_s);
+        QCOMPARE(names(python::removal(packages, {six.key}).breaks), QStringList{u"new-user"_s});
+    }
+
+    void sharedCommands() {
+        // the same app from pip and from uv: both would delete the command, whoever's it is
+        for (const bool pipHasIt : {true, false}) {
+            Computer computer;
+            computer.user({.name = "httpie", .commands = {"http"}});
+            const auto tool     = computer.path("uv/httpie");
+            const auto launcher = computer.path("home/bin/http");
+            computer.add(u"uv/httpie"_s, {.name = "httpie", .commands = {"http"}, .installer = "uv"});
+            QVERIFY(write(tool + "/uv-receipt.toml"_L1, "[tool]\nentrypoints = [{ name = \"http\", install-path = \"" + launcher.toUtf8() + "\" }]\n"));
+            QVERIFY(QFile::link(computer.path("usr/bin/python3.14"), tool + "/bin/python"_L1));
+            if (!pipHasIt) {
+                QVERIFY(QFile::remove(launcher));
+                QVERIFY(QFile::link(tool + "/bin/http"_L1, launcher));
+            }
+            const auto packages = computer.scan();
+            const auto from     = [&packages](const QString& origin) { return *std::ranges::find(packages, origin, &PythonPackage::origin); };
+            const auto owner    = from(pipHasIt ? u"pip"_s : u"uv"_s);
+            const auto loser    = from(pipHasIt ? u"uv"_s : u"pip"_s);
+            PythonPackage other;
+            QCOMPARE(owner.commands, QStringList{u"http"_s});
+            QCOMPARE(loser.lost, QStringList{u"http"_s});
+            QCOMPARE(loser.status, u"wanted"_s);
+            QCOMPARE(python::obstacle(owner, packages), python::Obstacle::None);
+            QCOMPARE(python::obstacle(loser, packages, &other), python::Obstacle::Command);
+            QCOMPARE(other.origin, owner.origin);
+        }
+    }
+
+    void removalCommands() {
+        Computer computer;
+        computer.user({.name = "black", .commands = {"black"}});
+        computer.add(u"home"_s, {.name = "black", .commands = {"black"}, .version = "0.9"}, u"3.13"_s);
+        computer.add(u"home"_s, {.name = "click"}, u"3.13"_s);
+        computer.add(u"usr"_s, {.name = "cowsay"});
+        computer.add(u"home"_s, {.name = "-r"});
+        const auto packages = computer.scan();
+        const auto old      = std::ranges::find_if(packages, [](const PythonPackage& package) { return package.name == "black"_L1 && package.python == "3.13"_L1; });
+        QVERIFY(old != packages.end());
+        PythonPackage other;
+        // pip would delete the launcher of the one that works
+        QCOMPARE(python::obstacle(*old, packages, &other), python::Obstacle::Command);
+        QCOMPARE(other.python, u"3.14"_s);
+        const auto black = *std::ranges::find_if(packages, [](const PythonPackage& package) { return package.name == "black"_L1 && package.python == "3.14"_L1; });
+        const auto click = named(packages, u"click"_s);
+        QCOMPARE(python::obstacle(black, packages), python::Obstacle::None);
+        QCOMPARE(python::obstacle(click, packages), python::Obstacle::None);
+        QCOMPARE(python::obstacle(named(packages, u"cowsay"_s), packages), python::Obstacle::Root);
+        QCOMPARE(python::obstacle(named(packages, u"-r"_s), packages), python::Obstacle::Name);
+
+        PythonPackage uv;
+        uv.origin = u"uv"_s;
+        uv.key    = u"/data/uv/tools/ruff"_s;
+        auto pipx   = uv;
+        pipx.origin = u"pipx"_s;
+        pipx.key    = u"/data/pipx/venvs/poetry"_s;
+        const auto runs = python::removalRuns({black, click, uv, pipx}, u"3.14"_s);
+        QCOMPARE(runs.size(), 4);
+        QCOMPARE(runs.at(0), (python::Run{u"uv"_s, {u"tool"_s, u"uninstall"_s, u"ruff"_s}, {u"UV_TOOL_DIR=/data/uv/tools"_s}}));
+        QCOMPARE(runs.at(1), (python::Run{u"pipx"_s, {u"uninstall"_s, u"poetry"_s}, {u"PIPX_HOME=/data/pipx"_s}}));
+        QVERIFY(runs.at(2).arguments.contains(click.location));
+        QCOMPARE(runs.at(2).arguments.last(), u"click"_s);
+        QCOMPARE(runs.at(3).arguments, (QStringList{u"-m"_s, u"pip"_s, u"uninstall"_s, u"--yes"_s, u"--break-system-packages"_s, u"black"_s}));
     }
 };
 

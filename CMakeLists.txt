@@ -166,6 +166,7 @@ qt_add_executable(${PROJECT_NAME}
     src/sourceclient.hpp src/sourceclient.cpp
     src/pythonrules.hpp src/pythonrules.cpp
     src/pythonpackages.hpp src/pythonpackages.cpp
+    src/pythonremoval.hpp src/pythonremoval.cpp
     src/pythonclient.hpp src/pythonclient.cpp
     src/sandbox.hpp src/sandbox.cpp
     src/filescanner.hpp src/filescanner.cpp
@@ -476,6 +477,7 @@ if(BUILD_TESTING)
     add_test(NAME helper COMMAND test-helper)
 
     qt_add_executable(test-transaction tests/test_transaction.cpp src/transaction.cpp src/transaction.hpp
+        src/pythonremoval.hpp src/pythonremoval.cpp src/pythonpackages.hpp src/pythonpackages.cpp src/pythonrules.hpp src/pythonrules.cpp
         src/sandbox.hpp src/sandbox.cpp $<TARGET_OBJECTS:pi_doctest_main>)
     target_compile_definitions(test-transaction PRIVATE PI_HELPER_PATH="/missing" PI_SCAN_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
     target_include_directories(test-transaction PRIVATE src libpi/tests)
@@ -508,7 +510,8 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-python tests/test_python.cpp
         src/pythonrules.hpp src/pythonrules.cpp
-        src/pythonpackages.hpp src/pythonpackages.cpp)
+        src/pythonpackages.hpp src/pythonpackages.cpp
+        src/pythonremoval.hpp src/pythonremoval.cpp)
     target_include_directories(test-python PRIVATE src)
     target_link_libraries(test-python PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME python COMMAND test-python)
