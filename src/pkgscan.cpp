@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirListing>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -78,6 +79,14 @@ constexpr std::array RULES = {
         R"(\bbase64\s+(?:-d|-D|--decode)\b|\bopenssl\s+enc\s+-d\b|\bxxd\s+-r\b)",
         QT_TRANSLATE_NOOP("pkgscan", "Decodes encoded data"),
         QT_TRANSLATE_NOOP("pkgscan", "Check what the decoded data is and what happens with it.")},
+    Rule{"hidden-service", Severity::Danger, Everywhere, NoGroup,
+        R"(\b[a-z2-7]{16}(?:[a-z2-7]{40})?\.onion\b)",
+        QT_TRANSLATE_NOOP("pkgscan", "Contacts a hidden address in the Tor network"),
+        QT_TRANSLATE_NOOP("pkgscan", "Nobody can tell who runs it. Malware uses such addresses to receive orders and to send stolen data.")},
+    Rule{"computed-command", Severity::Warning, Everywhere, NoGroup,
+        CMD R"(["']?\$(?:\w+|\{\w+\})["']*\$(?:\w+|\{\w+\})["']?(?:\s|$|\$))",
+        QT_TRANSLATE_NOOP("pkgscan", "Runs a command that is put together from variables"),
+        QT_TRANSLATE_NOOP("pkgscan", "Look up what the variables hold. Splitting a command over several of them hides what runs.")},
     Rule{"reverse-shell", Severity::Danger, Everywhere, NoGroup,
         R"(/dev/(?:tcp|udp)/|\b(?:nc|ncat|netcat)\b[^#]*\s-[a-zA-Z]*e\b|\bsocat\b[^#]*\bexec:|\bbash\s+-i\s*>&)",
         QT_TRANSLATE_NOOP("pkgscan", "Opens a network connection from the shell"),
@@ -112,7 +121,7 @@ constexpr std::array RULES = {
         QT_TRANSLATE_NOOP("pkgscan", "Touches a home directory"),
         QT_TRANSLATE_NOOP("pkgscan", "Packages install into system directories. Check what is read from or written to the home directory.")},
     Rule{"autostart", Severity::Warning, Everywhere, NoGroup,
-        R"(\bcrontab\b|/etc/cron|\.config/autostart|/etc/xdg/autostart|\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b|/etc/profile\.d|\bLD_PRELOAD=)",
+        R"(\bcrontab\b|/etc/cron|\.config/autostart|/etc/xdg/autostart|\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b|/etc/systemd/system/|\.config/systemd/user|/etc/profile\.d|\bLD_PRELOAD=)",
         QT_TRANSLATE_NOOP("pkgscan", "Sets something up to run automatically"),
         QT_TRANSLATE_NOOP("pkgscan", "Cron jobs, autostart entries and shell start-up files keep running after the installation.")},
     Rule{"service", Severity::Warning, Everywhere, NoGroup,
@@ -139,7 +148,8 @@ constexpr std::array RULES = {
 
 /// Findings that do not come from a line rule.
 constexpr std::array OTHER_IDS = {"encoded-blob", "top-level-command", "system-write", "dynamic-source", "ip-host",
-    "throwaway-host", "vcs-unpinned", "no-checksum", "weak-checksum", "srcinfo-mismatch"};
+    "throwaway-host", "vcs-unpinned", "no-checksum", "weak-checksum", "srcinfo-mismatch",
+    "known-malware", "hidden-command", "package-fetch"};
 constexpr std::size_t KINDS = RULES.size() + OTHER_IDS.size();
 
 constexpr const char* idOf(std::size_t kind) {
@@ -219,16 +229,155 @@ bool hasEncodedBlob(const QString& code) {
     return false;
 }
 
+/// Packages that were published for attacks on the AUR, in June 2026 and before.
+/// From https://github.com/lenucksi/aur-malware-check and the incident notes of traur.
+bool namesKnownMalware(const QString& code) {
+    static const QRegularExpression names(u"(?<![\\w-])(?:atomic-lockfile|js-digest|lockfile-js|nextfile-js|crypto-javascript)(?![\\w-])"_s);
+    return names.match(code).hasMatch();
+}
+
+/// Undoes the ways to spell a command so that a search for it finds nothing: b''u''n, n\pm,
+/// $'\x62un' and ${IFS} in place of a space. Nothing when the line has none of them.
+std::optional<QString> unhide(const QString& code) {
+    static const QRegularExpression ansi(uR"(\$'((?:[^'\\]|\\.)*)')"_s);
+    static const QRegularExpression escape(uR"(\\(?:x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|([0-7]{1,3})))"_s);
+    static const QRegularExpression separator(uR"((?<=[A-Za-z0-9'"])\$(?:\{IFS[^}]*\}|IFS(?![A-Za-z0-9_]))(?:\$[0-9@*])?(?=[A-Za-z0-9_'"$/.@-]))"_s);
+    static const QRegularExpression word(uR"([A-Za-z0-9'"\\]+)"_s);
+    static const QRegularExpression splitWord(uR"([A-Za-z0-9]['"\\]+[A-Za-z0-9])"_s);
+    static const QSet<QString> tools{u"npm"_s, u"npx"_s, u"pnpm"_s, u"yarn"_s, u"bun"_s, u"bunx"_s, u"node"_s, u"pip"_s, u"pip3"_s, u"curl"_s, u"wget"_s,
+        u"bash"_s, u"sh"_s, u"zsh"_s, u"dash"_s, u"python"_s, u"python3"_s, u"perl"_s, u"ruby"_s, u"eval"_s, u"exec"_s, u"source"_s, u"base64"_s, u"xxd"_s,
+        u"openssl"_s, u"nc"_s, u"ncat"_s, u"socat"_s, u"sudo"_s, u"git"_s, u"systemctl"_s, u"crontab"_s, u"chmod"_s};
+
+    bool hidden = false;
+    // replaces the matches for which `with` knows a text
+    const auto replace = [&hidden](const QString& text, const QRegularExpression& pattern, const auto& with) {
+        QString out;
+        qsizetype last = 0;
+        for (const auto& match : pattern.globalMatch(text)) {
+            if (const std::optional<QString> plain = with(match)) {
+                out += QStringView(text).sliced(last, match.capturedStart() - last);
+                out += *plain;
+                last   = match.capturedEnd();
+                hidden = true;
+            }
+        }
+        return out + QStringView(text).sliced(last);
+    };
+    auto text = replace(code, ansi, [](const QRegularExpressionMatch& match) -> std::optional<QString> {
+        const auto body = match.captured(1);
+        QString out;
+        qsizetype last = 0;
+        bool letters   = false;
+        for (const auto& found : escape.globalMatch(body)) {
+            const int group = found.lastCapturedIndex();
+            const QChar c(static_cast<char16_t>(found.capturedView(group).toUInt(nullptr, group == 3 ? 8 : 16)));
+            letters = letters || (c.unicode() < 0x80 && c.isLetter());
+            out += QStringView(body).sliced(last, found.capturedStart() - last);
+            out += c;
+            last = found.capturedEnd();
+        }
+        out += QStringView(body).sliced(last);
+        // line breaks and colours are what this quoting is for, letters are not
+        return letters ? std::optional(out) : std::nullopt;
+    });
+    text = replace(text, separator, [](const QRegularExpressionMatch&) { return std::optional(u" "_s); });
+    text = replace(text, word, [](const QRegularExpressionMatch& match) -> std::optional<QString> {
+        auto plain = match.captured();
+        if (!splitWord.match(plain).hasMatch()) {
+            return std::nullopt;
+        }
+        plain.removeIf([](QChar c) { return c == u'\'' || c == u'"' || c == u'\\'; });
+        return tools.contains(plain) ? std::optional(plain) : std::nullopt;
+    });
+    return hidden ? std::optional(text) : std::nullopt;
+}
+
+struct PackageFetch {
+    bool any  = false;  ///< a package manager installs or runs something
+    bool only = true;   ///< it runs tools that the project most likely brought itself, as npx does
+    QStringList names;  ///< what it is told to install by name
+};
+
+/// Finds calls like "npm install name", "bun add name" or "pip install name". What such a
+/// package manager downloads runs its own scripts and is on no source list.
+PackageFetch packageFetch(const QString& code) {
+    static const QRegularExpression call(QStringLiteral(
+        R"((?:^|[;&|({`]|\b(?:then|do|else|exec|sudo|env|time|nice|command)\s|\bExec\s*=|\s-l?c\s+["'])\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:/\S*/)?)"
+        R"((?:(?:npm|pnpm|bun)\s+(?:-\S+\s+)*(?:install|i|add|dlx)|(?:npm\s+exec|bun\s+x)|yarn\s+(?:global\s+)?(?:add|dlx)|npx|pnpx|bunx)"
+        R"(|(?:python[0-9.]*\s+-m\s+|uv\s+)?pip[0-9.]*\s+install|(?:pipx|gem|cargo|go|uv\s+tool)\s+install)(?=[\s;&|"')]|$)([^;|&)`]*))"));
+    // options that take the next word with them
+    static const QSet<QString> valued{u"--cache"_s, u"--prefix"_s, u"--loglevel"_s, u"--registry"_s, u"-C"_s, u"--root"_s, u"--target"_s, u"-t"_s, u"-r"_s,
+        u"--requirement"_s, u"-c"_s, u"--constraint"_s, u"--python"_s, u"--find-links"_s, u"-f"_s, u"--index-url"_s, u"--path"_s, u"--features"_s, u"-F"_s,
+        u"--jobs"_s, u"-j"_s, u"--target-dir"_s, u"--profile"_s, u"--omit"_s, u"--include"_s, u"--userconfig"_s, u"--cwd"_s, u"--config"_s, u"--bin"_s,
+        u"--install-dir"_s, u"--bindir"_s, u"--ldflags"_s, u"-ldflags"_s, u"-tags"_s, u"-o"_s, u"--filter"_s, u"--index-strategy"_s, u"--workspace"_s, u"-w"_s};
+    static const QRegularExpression name(uR"(^(?:@[\w.-]+/)?[A-Za-z][\w.-]*(?:/[\w.-]+)*(?:\[[\w,.-]*\])?(?:(?:@|[=<>~!]=)\S*)?$)"_s);
+    static const QRegularExpression space(u"\\s+"_s);
+    static constexpr std::array ARCHIVES = {".tgz", ".tar.gz", ".whl", ".gem", ".tar.xz", ".zip"};
+    PackageFetch out;
+    for (const auto& match : call.globalMatch(code)) {
+        static const QRegularExpression runner(uR"(\b(?:npx|pnpx|bunx|npm\s+exec|bun\s+x)$)"_s);
+        const bool runs = runner.matchView(match.capturedView().first(match.capturedStart(1) - match.capturedStart())).hasMatch();
+        out.any         = true;
+        auto words = match.captured(1).remove(u'"').remove(u'\'').split(space, Qt::SkipEmptyParts);
+        // from files that are there already
+        if (words.contains("--no-index"_L1) || (match.capturedView().contains(u"cargo") && words.contains("--path"_L1))) {
+            continue;
+        }
+        for (qsizetype i = 0; i < words.size(); ++i) {
+            const auto& word = words.at(i);
+            if (word.startsWith(u'>') || word.startsWith(u'<') || word.startsWith("2>"_L1)) {
+                break;
+            }
+            if (valued.contains(word)) {
+                ++i;
+            } else if (word != "PKGPATH"_L1 && name.match(word).hasMatch()
+                && !std::ranges::any_of(ARCHIVES, [&word](const char* ending) { return word.endsWith(QLatin1StringView(ending)); })) {
+                out.names << word;
+                out.only = out.only && runs;
+                if (runs) {
+                    break;  // the rest is for that tool
+                }
+            }
+        }
+    }
+    return out;
+}
+
+/// Reports what a line shows only once its hidden words are spelled out. Returns that spelling.
+std::optional<QString> reportHidden(const QString& code, QStringView raw, int line, Report& report) {
+    auto plain = unhide(code);
+    if (plain) {
+        report(kind("hidden-command"), Severity::Danger, line, tr("Spells a command so that it is hard to recognise"),
+            tr("Without the disguise the line reads: %1").arg(excerptOf(*plain)), raw);
+    }
+    if (namesKnownMalware(plain.value_or(code))) {
+        report(kind("known-malware"), Severity::Danger, line, tr("Names a package that is known malware"),
+            tr("It was published to steal passwords and keys through hijacked AUR packages. Do not install this."), raw);
+    }
+    return plain;
+}
+
 /// Applies the line rules. `code` is the line with harmless parts (package directory paths) masked.
-void applyRules(const QString& code, QStringView raw, int line, unsigned scope, Report& report) {
+/// `plain` is the same line with its variables filled in and disguises undone, where that differs.
+/// `root`: pacman runs the file as administrator.
+void applyRules(const QString& code, const std::optional<QString>& plain, QStringView raw, int line, unsigned scope, bool root, Report& report) {
     unsigned taken = NoGroup;
     for (std::size_t k = 0; k < RULES.size(); ++k) {
         const auto& rule = RULES.at(k);
-        if ((rule.scope & scope) == 0U || (rule.group & taken) != 0U || !compiledRules().at(k).match(code).hasMatch()) {
+        const auto& expression = compiledRules().at(k);
+        if ((rule.scope & scope) == 0U || (rule.group & taken) != 0U
+            || !(expression.match(code).hasMatch() || (plain && expression.match(*plain).hasMatch()))) {
             continue;
         }
         taken |= rule.group;
         report(k, rule.severity, line, tr(rule.title), tr(rule.detail), raw);
+    }
+    if (const auto fetch = packageFetch(plain.value_or(code)); root && fetch.any) {
+        report(kind("package-fetch"), Severity::Danger, line, tr("Installs more software as administrator"),
+            tr("This runs a package manager as root while the package is installed. That is how AUR packages were hijacked in June 2026; pacman has dependencies for this."), raw);
+    } else if (!fetch.names.isEmpty()) {
+        report(kind("package-fetch"), fetch.only && (scope & InPkgbuild) != 0U ? Severity::Info : Severity::Warning, line, tr("Installs more software outside the source list"),
+            tr("It downloads %1 and runs its install scripts. Nothing checks what the server sends, so make sure that the app really needs it.").arg(fetch.names.join(u", "_s)), raw);
     }
     if (hasEncodedBlob(code)) {
         report(kind("encoded-blob"), Severity::Warning, line, tr("Contains a long block of encoded data"),
@@ -478,6 +627,17 @@ std::pair<QString, QString> splitRename(const QString& spec) {
     return {{}, spec};
 }
 
+/// Who a source comes from. On a forge anybody can have a repository, so there it is the owner.
+QString originOf(const QUrl& url) {
+    static constexpr std::array FORGES = {"github.com", "gitlab.com", "codeberg.org", "bitbucket.org", "git.sr.ht", "raw.githubusercontent.com"};
+    const auto host = url.host().toLower();
+    if (!std::ranges::any_of(FORGES, [&host](const char* forge) { return host == QLatin1StringView(forge); })) {
+        return host;
+    }
+    const auto owner = url.path().section(u'/', 1, 1).toLower();
+    return (host == "raw.githubusercontent.com"_L1 ? u"github.com"_s : host) + u'/' + owner;
+}
+
 /// Name under which makepkg stores a source: the part before "::", else the last part of the
 /// address. Only version control sources lose their "#fragment" and "?query"; for a plain
 /// download makepkg keeps them, so "x.sig?download=1" is not stored as a signature.
@@ -597,6 +757,9 @@ void scanSources(const Sources& sources, const QString& text, Report& report, An
                 if (!analysis.hosts.contains(host)) {
                     analysis.hosts << host;
                 }
+                if (const auto origin = originOf(url); url.scheme() != "file"_L1 && url.scheme() != "local"_L1 && !analysis.origins.contains(origin)) {
+                    analysis.origins << origin;
+                }
                 if (ipHost.match(host).hasMatch() || host.contains(u':')) {
                     add(kind("ip-host"), Severity::Warning, tr("Downloads from a bare IP address"),
                         tr("Real projects publish their files under a name. %1 cannot be traced to anybody.").arg(host));
@@ -632,6 +795,20 @@ void scanSources(const Sources& sources, const QString& text, Report& report, An
             }
         }
     }
+
+    static const QRegularExpression version(u"[<>=:].*$"_s);
+    for (const auto& [name, entries] : sources.arrays.asKeyValueRange()) {
+        const bool keys = name == "validpgpkeys"_L1;
+        if (!keys && !name.startsWith("depends"_L1) && !name.startsWith("makedepends"_L1) && !name.startsWith("checkdepends"_L1)) {
+            continue;
+        }
+        for (const auto& entry : entries) {
+            (keys ? analysis.keys : analysis.depends) << (keys ? entry.value.toUpper() : QString(entry.value).remove(version));
+        }
+    }
+    analysis.depends.sort();
+    analysis.depends.removeDuplicates();
+    analysis.keys.sort();
 
     // install scriptlets first, in the order of the PKGBUILD
     QStringList installs;
@@ -681,6 +858,17 @@ QString maskBuildPaths(const QString& code) {
     // stops in front of a command substitution, which is code and not part of the path
     static const QRegularExpression buildPath(u"[\"']?\\$\\{?(pkgdir|srcdir|startdir|_?builddir)\\}?(?:[^\\s;|&)$`]|\\$(?!\\())*"_s);
     return QString(code).replace(buildPath, u" PKGPATH "_s);
+}
+
+/// Fills in the variables of a line that runs one as its command, as in "$_tool add name", or
+/// that hands one to a package manager.
+std::optional<QString> withVariables(const QString& code, const Parsed& parsed) {
+    static const QRegularExpression command(QStringLiteral(CMD R"(["']?\$\{?[A-Za-z_])"));
+    if (!code.contains(u'$') || (!command.match(code).hasMatch() && !packageFetch(code).any)) {
+        return std::nullopt;
+    }
+    auto text = expand(code, parsed);
+    return text != code ? std::optional(std::move(text)) : std::nullopt;
 }
 
 /// Whether a line consists of variable assignments only, with no command behind them.
@@ -786,6 +974,7 @@ Analysis scanPkgbuild(const QString& text, const QString& srcinfo) {
             inFunction = depth > 0 || !code.contains(u'}');
         }
 
+        auto plain = reportHidden(code, raw, line, report);
         if (parsed.dataLine.value(line) || plainArray.match(code).hasMatch()) {
             continue;
         }
@@ -808,7 +997,12 @@ Analysis scanPkgbuild(const QString& text, const QString& srcinfo) {
             // redirecting HOME or a tool's home into the build directory is the careful thing to do
             masked.replace(homeVariable, u"PKGPATH"_s);
         }
-        applyRules(masked, raw, line, InPkgbuild, report);
+        const auto maskedPlain = plain ? maskBuildPaths(*plain) : masked;
+        plain = withVariables(maskedPlain, parsed);
+        if (!plain && maskedPlain != masked) {
+            plain = maskedPlain;
+        }
+        applyRules(masked, plain, raw, line, InPkgbuild, false, report);
         if (writesOutsidePackage(masked)) {
             report(kind("system-write"), Severity::Warning, line, tr("Writes outside the package directory"),
                 tr("A build may only create files below $pkgdir and $srcdir. This line changes the running system directly."), raw);
@@ -822,8 +1016,12 @@ Analysis scanPkgbuild(const QString& text, const QString& srcinfo) {
 QList<Finding> scanScript(const QString& text, const QString& file) {
     QList<Finding> findings;
     Report report(findings, file);
+    const auto parsed = parse(text);
+    const bool root   = runsAsRoot(file);
     for (const auto& [line, raw, code] : logicalLines(text)) {
-        applyRules(code, raw, line, InScript, report);
+        const auto unhidden = reportHidden(code, raw, line, report);
+        auto plain          = withVariables(unhidden.value_or(code), parsed);
+        applyRules(code, plain ? plain : unhidden, raw, line, InScript, root, report);
     }
     sort(findings);
     return findings;
@@ -977,6 +1175,147 @@ LocalFiles collectFiles(const QDir& dir, Analysis& analysis, qsizetype maxFiles,
     return out;
 }
 
+Recipe readRecipe(const QDir& dir, const QString& pkgbuild, const QString& srcinfo) {
+    constexpr int MAX_ENTRIES = 2000;
+    Recipe recipe{.pkgbuild = pkgbuild, .analysis = scanPkgbuild(pkgbuild, srcinfo), .files = {}, .unreadable = {}};
+    auto& findings = recipe.analysis.findings;
+    auto local     = collectFiles(dir, recipe.analysis);
+    recipe.files      = std::move(local.files);
+    recipe.unreadable = std::move(local.unreadable);
+    for (const auto& file : std::as_const(recipe.files)) {
+        findings += scanScript(file.text, file.name);
+    }
+    for (const auto& name : std::as_const(recipe.unreadable)) {
+        findings << Finding{u"unreadable-file"_s, Severity::Warning, {}, 0,
+            QCoreApplication::translate("AurClient", "“%1” could not be checked").arg(name),
+            QCoreApplication::translate("AurClient", "This file is part of the package and may run on your machine, but it could not be loaded for review."), {}};
+    }
+    // whether the recipe lists them or not: a build can use everything that is next to it
+    int entries = 0;
+    int programs = 0;
+    for (const auto& entry : QDirListing(dir.path(), QDirListing::IteratorFlag::Recursive | QDirListing::IteratorFlag::IncludeHidden | QDirListing::IteratorFlag::FilesOnly)) {
+        const auto name = dir.relativeFilePath(entry.filePath());
+        if (name.startsWith(".git/"_L1) || entry.isSymLink()) {
+            continue;
+        }
+        if (++entries > MAX_ENTRIES || programs == MAX_PER_RULE) {
+            break;
+        }
+        if (QFile file(entry.filePath()); file.open(QIODevice::ReadOnly) && file.read(4) == "\x7f" "ELF") {
+            ++programs;
+            findings << Finding{u"bundled-program"_s, Severity::Warning, {}, 0, tr("“%1” is a finished program").arg(name),
+                tr("It comes with the recipe instead of the project's own download, and nobody can read what it does."), name};
+        }
+    }
+    sort(findings);
+    return recipe;
+}
+
+bool runsAsRoot(QStringView file) {
+    return file.endsWith(".install"_L1) || file == ".INSTALL"_L1 || file.endsWith(".hook"_L1);
+}
+
+void markFresh(QList<Finding>& findings, const QList<Finding>& before) {
+    for (auto& finding : findings) {
+        finding.fresh = !std::ranges::any_of(before, [&finding](const Finding& old) { return old.id == finding.id && old.excerpt == finding.excerpt; });
+    }
+    sort(findings);
+}
+
+QList<Finding> compareRecipes(const Recipe& before, Recipe& after) {
+    // a package manager that a recipe suddenly needs is there to download something
+    static const QSet<QString> managers{u"npm"_s, u"bun"_s, u"bun-bin"_s, u"pnpm"_s, u"yarn"_s, u"python-pip"_s, u"python-pipx"_s, u"uv"_s, u"rubygems"_s, u"deno"_s};
+    QList<Finding> findings;
+    const auto add = [&findings](const QString& id, Severity severity, const QString& title, const QString& detail, const QString& file = {}) {
+        findings << Finding{.id = id, .severity = severity, .file = file, .line = 0, .title = title, .detail = detail, .excerpt = {}, .fresh = true};
+    };
+    const auto added = [](const QStringList& now, const QStringList& then) {
+        QStringList out;
+        std::ranges::copy_if(now, std::back_inserter(out), [&then](const QString& one) { return !then.contains(one); });
+        return out;
+    };
+
+    for (const auto& file : std::as_const(after.files)) {
+        if (runsAsRoot(file.name) && !std::ranges::contains(before.files, file.name, &ScriptFile::name)) {
+            // the same script under another name is not new
+            if (std::ranges::contains(before.files, file.text, &ScriptFile::text)) {
+                continue;
+            }
+            add(u"new-root-script"_s, Severity::Warning, tr("The update adds a script that runs as administrator"),
+                tr("“%1” was not part of the version you have. Read it: hijacked packages often bring their malware in this way.").arg(file.name), file.name);
+        }
+    }
+    if (const auto origins = added(after.analysis.origins, before.analysis.origins); !origins.isEmpty()) {
+        add(u"new-origin"_s, Severity::Warning, tr("The update downloads from a new place"),
+            tr("%1 was not used by the version you have. Make sure that it belongs to the project.").arg(origins.join(u", "_s)));
+    }
+    if (!before.analysis.keys.isEmpty() && before.analysis.keys != after.analysis.keys) {
+        add(u"changed-keys"_s, Severity::Warning,
+            after.analysis.keys.isEmpty() ? tr("The update no longer checks who signed the download") : tr("The update accepts downloads signed by somebody else"),
+            tr("The list of trusted signing keys changed. The project should have announced that."));
+    }
+    auto needs = added(after.analysis.depends, before.analysis.depends);
+    needs.removeIf([](const QString& name) { return !managers.contains(name); });
+    if (!needs.isEmpty()) {
+        add(u"new-package-manager"_s, Severity::Warning, tr("The update now needs a package manager for other software"),
+            tr("It needs %1, which the version you have did not. It can download and run code that is not in the recipe.").arg(needs.join(u", "_s)));
+    }
+    markFresh(after.analysis.findings, before.analysis.findings);
+    return findings;
+}
+
+QList<Finding> scanCommitters(QStringView before, QStringView since) {
+    QSet<QString> names;
+    QSet<QString> addresses;
+    const auto each = [](QStringView log, const auto& use) {
+        for (const auto line : log.tokenize(u'\n')) {
+            if (const auto tab = line.lastIndexOf(u'\t'); tab >= 0) {
+                use(line.first(tab).trimmed().toString(), line.sliced(tab + 1).trimmed().toString().toLower());
+            }
+        }
+    };
+    each(before, [&](const QString& name, const QString& address) {
+        names << name.toLower();
+        addresses << address;
+    });
+    QList<Finding> findings;
+    if (names.isEmpty()) {
+        return findings;  // nothing to compare with
+    }
+    QSet<QString> reported;
+    each(since, [&](const QString& name, const QString& address) {
+        if (addresses.contains(address) || reported.contains(address) || findings.size() == MAX_PER_RULE) {
+            return;
+        }
+        reported << address;
+        const bool known = names.contains(name.toLower());
+        findings << Finding{.id = known ? u"changed-address"_s : u"new-committer"_s, .severity = known ? Severity::Warning : Severity::Info, .file = {}, .line = 0,
+            .title  = known ? tr("“%1” now signs changes with another email address").arg(name) : tr("“%1” changed this package for the first time").arg(name),
+            .detail = known ? tr("The name is the same as before the update, the address is not. Anybody can write any name there, and attackers have used that of the old maintainer.")
+                            : tr("Nobody of that name or address worked on the version you have."),
+            .excerpt = {}, .fresh = true};
+    });
+    return findings;
+}
+
+QList<Finding> scanHandover(const QString& before, const QString& now, bool risky) {
+    if (now.isEmpty() || before == now) {
+        return {};
+    }
+    const auto who = before.isEmpty() ? tr("Nobody maintained it when you installed it, now %1 does.").arg(now)
+                                      : tr("It was maintained by %1 when you installed it, now by %2.").arg(before, now);
+    return {Finding{.id = u"new-maintainer"_s, .severity = risky ? Severity::Danger : Severity::Warning, .file = {}, .line = 0,
+        .title  = risky ? tr("Somebody new took over this package and changed what it runs or downloads") : tr("Somebody new took over this package"),
+        .detail = who + u' ' + (risky ? tr("Together with the other new points here, this is what hijacked packages look like.")
+                                      : tr("That is usually harmless, but it is also how packages are hijacked.")),
+        .excerpt = {}, .fresh = true}};
+}
+
+QStringList maintainerRecord(const QStringList& record, const QString& version, const QString& maintainer, bool upgradable) {
+    const bool known = record.size() == 2;
+    return upgradable || (known && record.at(1) == version) ? record : QStringList{maintainer, version};
+}
+
 bool validPkgbase(QStringView name) {
     return plainName(name, pi::utils::kPkgbase);
 }
@@ -1110,10 +1449,10 @@ SourceState followSource(const QStringList& record, const QString& version, qint
 }
 
 void sort(QList<Finding>& findings) {
-    // metadata first, then the PKGBUILD, then the other files
+    // what an update brings first, then metadata, then the PKGBUILD, then the other files
     std::ranges::stable_sort(findings, std::less{}, [](const Finding& f) {
         const int rank = f.file.isEmpty() ? 0 : f.file == PKGBUILD ? 1 : 2;
-        return std::tuple<int, int, const QString&, int>(-std::to_underlying(f.severity), rank, f.file, f.line);
+        return std::tuple<int, bool, int, const QString&, int>(-std::to_underlying(f.severity), !f.fresh, rank, f.file, f.line);
     });
 }
 
@@ -1131,6 +1470,7 @@ QJsonObject toJson(const Finding& finding) {
         {u"title"_s, finding.title},
         {u"detail"_s, finding.detail},
         {u"excerpt"_s, finding.excerpt},
+        {u"new"_s, finding.fresh},
     };
 }
 

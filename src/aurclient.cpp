@@ -50,6 +50,8 @@ constexpr int MAX_VERSIONS = 1000;
 constexpr auto REVIEWED_KEY = "aur/reviewed/%1"_L1;
 /// What pkgscan::followSource() remembers about the source of a build, per package name.
 constexpr auto SOURCE_KEY = "aur/source/%1"_L1;
+/// See pkgscan::maintainerRecord(), per package name.
+constexpr auto MAINTAINER_KEY = "aur/maintainer/%1"_L1;
 /// How long the commit of a source is taken as current; every reload checks for updates.
 constexpr qint64 REMOTE_SECONDS = 10 * 60;
 /// Sources asked at the same time.
@@ -326,10 +328,10 @@ void AurClient::loadDetails(const QString& name, const QString& pkgbase, bool up
     m_details = {};
     m_pkgbuild.clear();
     m_revision.clear();
-    m_files.clear();
     m_findings.clear();
-    m_analysis = {};
-    m_unreadable.clear();
+    m_recipe = {};
+    m_previous.reset();
+    m_committers.clear();
     m_lookAlike.clear();
     setChanges({}, {});
     emit detailsChanged();
@@ -419,6 +421,12 @@ void AurClient::loadDetails(const QString& name, const QString& pkgbase, bool up
         });
 }
 
+void AurClient::forgetPrevious() {
+    m_previous.reset();
+    m_committers.clear();
+    pkgscan::markFresh(m_recipe.analysis.findings, m_recipe.analysis.findings);
+}
+
 void AurClient::setChanges(git::Diff changes, const QString& note) {
     m_changes        = std::move(changes);
     m_changesNote    = note;
@@ -426,8 +434,18 @@ void AurClient::setChanges(git::Diff changes, const QString& note) {
 }
 
 QString AurClient::changesBase(const QString& name, bool upgradable) const {
+    if (!upgradable) {
+        return {};
+    }
     // for an update, the history holds the version that is installed: the changes start there
-    return upgradable && !buildsNewestSource(m_pkgbaseOf.value(name)) ? installedAurVersion(name) : QString();
+    const auto version = installedAurVersion(name);
+    const auto pkgbase = m_pkgbaseOf.value(name);
+    if (!buildsNewestSource(pkgbase)) {
+        return version;
+    }
+    // no recipe names the version such a build ends up with, but it is known which one was built here
+    const auto reviewed = QSettings().value(REVIEWED_KEY.arg(pkgbase)).toStringList();
+    return reviewed.size() == 2 && reviewed.at(1) == version ? version : QString();
 }
 
 void AurClient::loadChanges(const QString& directory, const QString& pkgbase, const QString& installed, int generation) {
@@ -450,8 +468,9 @@ void AurClient::loadChanges(const QString& directory, const QString& pkgbase, co
         --m_pending;
         emit loadingDetailsChanged();
     };
-    findCommit(directory, pkgbase, installed, [this, directory, done](const std::expected<QString, QString>& commit) {
+    findCommit(directory, pkgbase, installed, [this, directory, generation, done](const std::expected<QString, QString>& commit) {
         if (commit) {
+            readPrevious(directory, *commit, generation);
             diffSince(directory, *commit, done);
         } else {
             done(std::unexpected(commit.error()));
@@ -528,6 +547,42 @@ void AurClient::diffSince(const QString& directory, const QString& commit, std::
         });
 }
 
+void AurClient::readPrevious(const QString& directory, const QString& commit, int generation) {
+    m_pending += 2;
+    emit loadingDetailsChanged();
+    const auto finishOne = [this] {
+        --m_pending;
+        emit loadingDetailsChanged();
+    };
+    // next to the checkout that is built, which stays as it is; hooks do not run
+    const auto folder = u"%1/before%2"_s.arg(QFileInfo(directory).path()).arg(++m_cloneCount);
+    git({u"-C"_s, directory, u"worktree"_s, u"add"_s, u"--quiet"_s, u"--detach"_s, folder, commit}, [this, folder, generation, finishOne](bool ok) {
+        const auto pkgbuild = ok ? pkgscan::readText(folder + u"/PKGBUILD"_s) : std::nullopt;
+        if (pkgbuild && generation == m_detailsGeneration) {
+            m_previous = pkgscan::readRecipe(QDir(folder), *pkgbuild, pkgscan::readText(folder + u"/.SRCINFO"_s).value_or(QString()));
+            rescan();
+        }
+        QDir(folder).removeRecursively();
+        finishOne();
+    });
+    const auto people = [this, directory](const QString& range, std::function<void(GitOutput)> done) {
+        gitRead({u"-C"_s, directory, u"log"_s, u"--no-mailmap"_s, u"--format=%an%x09%ae%n%cn%x09%ce"_s, range, u"--"_s}, MAX_GIT_OUTPUT, std::move(done));
+    };
+    people(commit, [this, people, commit, generation, finishOne](const GitOutput& before) {
+        if (!before) {
+            finishOne();
+            return;
+        }
+        people(commit + u"..HEAD"_s, [this, before = *before, generation, finishOne](const GitOutput& since) {
+            if (since && generation == m_detailsGeneration) {
+                m_committers = pkgscan::scanCommitters(QString::fromUtf8(before), QString::fromUtf8(*since));
+                rescan();
+            }
+            finishOne();
+        });
+    });
+}
+
 void AurClient::readCheckout(const QString& directory) {
     auto pkgbuild = pkgscan::readText(directory + u"/PKGBUILD"_s);
     if (!pkgbuild) {
@@ -538,10 +593,7 @@ void AurClient::readCheckout(const QString& directory) {
     }
     m_pkgbuild = *std::move(pkgbuild);
     // makepkg runs the PKGBUILD, but the AUR web page shows the sources from .SRCINFO
-    m_analysis = pkgscan::scanPkgbuild(m_pkgbuild, pkgscan::readText(directory + u"/.SRCINFO"_s).value_or(QString()));
-    auto local   = pkgscan::collectFiles(QDir(directory), m_analysis);
-    m_unreadable = std::move(local.unreadable);
-    m_files      = std::move(local.files);
+    m_recipe = pkgscan::readRecipe(QDir(directory), m_pkgbuild, pkgscan::readText(directory + u"/.SRCINFO"_s).value_or(QString()));
     emit pkgbuildChanged();
     emit filesChanged();
     rescan();
@@ -718,14 +770,11 @@ QString AurClient::buildWorkingDirectory() const {
 }
 
 void AurClient::rescan() {
-    auto findings = m_analysis.findings;
-    for (const auto& file : std::as_const(m_files)) {
-        findings += pkgscan::scanScript(file.text, file.name);
-    }
-    for (const auto& name : std::as_const(m_unreadable)) {
-        findings << pkgscan::Finding{u"unreadable-file"_s, pkgscan::Severity::Warning, {}, 0,
-            tr("“%1” could not be checked").arg(name),
-            tr("This file is part of the package and may run on your machine, but it could not be loaded for review."), {}};
+    const auto changes = m_previous ? pkgscan::compareRecipes(*m_previous, m_recipe) : QList<pkgscan::Finding>();
+    auto findings      = m_recipe.analysis.findings + changes + m_committers;
+    if (const auto record = QSettings().value(MAINTAINER_KEY.arg(m_details.name)).toStringList(); record.size() == 2 && m_details.installed && m_details.firstSubmitted > 0) {
+        const bool risky = std::ranges::any_of(findings, [](const pkgscan::Finding& finding) { return finding.fresh && finding.severity != pkgscan::Severity::Info; });
+        findings += pkgscan::scanHandover(record.at(0), m_details.maintainer, risky);
     }
     // the search result lacks the submission details, wait for the full record
     if (m_details.firstSubmitted > 0) {
@@ -952,6 +1001,15 @@ void AurClient::setInstalled(QList<AurPackage> installed) {
     std::ranges::sort(installed, [](const AurPackage& a, const AurPackage& b) {
         return a.offered() != b.offered() ? a.offered() : a.name < b.name;
     });
+    QSettings settings;
+    for (const auto& package : std::as_const(installed)) {
+        const auto key    = MAINTAINER_KEY.arg(package.name);
+        const auto before = settings.value(key).toStringList();
+        const auto record = pkgscan::maintainerRecord(before, package.installedVersion, package.maintainer, package.upgradable);
+        if (record != before) {
+            settings.setValue(key, record);
+        }
+    }
     // every reload ends in a check: the same answer must not rebuild the page's list
     if (installed != m_installed) {
         m_installed = std::move(installed);
@@ -995,8 +1053,12 @@ void AurClient::refreshInstalled() {
     for (const auto& [name, commit] : m_accepted.asKeyValueRange()) {
         const auto pkgbase  = m_pkgbaseOf.value(name);
         const auto checkout = m_checkouts.value(pkgbase);
-        const auto entry    = QStringList{commit, checkout.version};
-        if (checkout.commit == commit && !checkout.version.isEmpty() && alpmdb::vercmp(installedAurVersion(name), checkout.version) == 0
+        const auto version  = installedAurVersion(name);
+        // the version of a build of the newest source code is only known now that it is done
+        const auto* local  = m_packages->find(name);
+        const bool newest  = buildsNewestSource(pkgbase) && local != nullptr && local->installDate > checkout.cloned.toSecsSinceEpoch();
+        const auto entry   = QStringList{commit, newest ? version : checkout.version};
+        if (checkout.commit == commit && !entry.at(1).isEmpty() && (newest || alpmdb::vercmp(version, checkout.version) == 0)
             && QSettings().value(REVIEWED_KEY.arg(pkgbase)).toStringList() != entry) {
             QSettings().setValue(REVIEWED_KEY.arg(pkgbase), entry);
         }
@@ -1007,6 +1069,8 @@ void AurClient::refreshInstalled() {
         // the changes count from the installed version, which is another one now
         if (m_details.installedVersion != before) {
             setChanges({}, {});
+            forgetPrevious();
+            rescan();
             const auto pkgbase = m_pkgbaseOf.value(m_details.name);
             if (const auto checkout = m_checkouts.constFind(pkgbase); checkout != m_checkouts.cend() && checkout->history) {
                 loadChanges(checkout->directory, pkgbase, changesBase(m_details.name, m_details.upgradable), m_detailsGeneration);

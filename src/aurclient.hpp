@@ -17,6 +17,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 
 class PackageList;
 
@@ -161,16 +162,16 @@ class AurClient : public QObject {
     QStringList problems() const { return m_problems; }
     bool resolving() const { return m_resolving; }
     bool loadingDetails() const { return m_pending > 0; }
-    QList<pkgscan::ScriptFile> files() const { return m_files; }
+    QList<pkgscan::ScriptFile> files() const { return m_recipe.files; }
     QList<pkgscan::Finding> findings() const { return m_findings; }
-    int fileCount() const { return static_cast<int>(m_files.size()); }
+    int fileCount() const { return static_cast<int>(m_recipe.files.size()); }
     /// Installed packages that are not from the AUR although no repository has them.
     void setElsewhere(const QSet<QString>& names) { m_elsewhere = names; }
     int findingCount() const { return static_cast<int>(m_findings.size()); }
     bool dangerous() const {
         return std::ranges::any_of(m_findings, [](const pkgscan::Finding& f) { return f.severity == pkgscan::Severity::Danger; });
     }
-    QStringList sourceHosts() const { return m_analysis.hosts; }
+    QStringList sourceHosts() const { return m_recipe.analysis.hosts; }
     QList<AurPackage> installed() const { return m_installed; }
     QList<AurPackage> updates() const;
     int updateCount() const { return static_cast<int>(std::ranges::count_if(m_installed, &AurPackage::offered)); }
@@ -255,6 +256,9 @@ class AurClient : public QObject {
     void searchCommit(const QString& directory, const QString& version, std::function<void(std::expected<QString, QString>)> done);
     /// The changes of the checkout since `commit`, or why they cannot be shown.
     void diffSince(const QString& directory, const QString& commit, std::function<void(std::expected<git::Diff, QString>)> done);
+    /// Reads the recipe at `commit` and who worked on it since, for rescan() to compare.
+    void readPrevious(const QString& directory, const QString& commit, int generation);
+    void forgetPrevious();
     void setChanges(git::Diff changes, const QString& note);
     struct SourceCheck;
     /// Looks for new commits in the source of the installed packages that build the newest
@@ -307,12 +311,12 @@ class AurClient : public QObject {
     QHash<QString, QStringList> m_unresolved;   ///< package -> dependencies nobody provides
     bool m_resolving     = false;
     int m_planGeneration = 0;
-    QList<pkgscan::ScriptFile> m_files;
     git::Diff m_changes;
     QString m_changesNote;
     QList<pkgscan::Finding> m_findings;
-    pkgscan::Analysis m_analysis;
-    QStringList m_unreadable;
+    pkgscan::Recipe m_recipe;                   ///< the one that is shown
+    std::optional<pkgscan::Recipe> m_previous;  ///< for an update: the one of the installed version
+    QList<pkgscan::Finding> m_committers;       ///< for an update: who is new in its history
     QString m_lookAlike;
     QStringList m_repoNames;  ///< packages in the repositories, for the look-alike check
     QString m_error;
