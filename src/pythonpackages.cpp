@@ -829,6 +829,47 @@ QString versionAt(const QString& path) {
     return version.match(QFileInfo(QFileInfo(path).canonicalFilePath()).fileName()).captured(1);
 }
 
+QSet<QString> commandFiles(const QStringList& prefixes) {
+    QSet<QString> files;
+    for (const auto& prefix : prefixes) {
+        const auto bin = QFileInfo(prefix + "/bin"_L1).canonicalFilePath();
+        if (bin.isEmpty()) {
+            continue;
+        }
+        for (const auto& [version, folder] : siteFolders(prefix)) {
+            for (const auto& record : recordsIn(folder)) {
+                QFile file(record + "/RECORD"_L1);
+                const bool wheel = file.open(QIODevice::ReadOnly);
+                if (!wheel) {
+                    file.setFileName(record + "/installed-files.txt"_L1);
+                    if (!file.open(QIODevice::ReadOnly)) {
+                        continue;
+                    }
+                }
+                const auto start = (wheel ? folder : record) + u'/';
+                while (!file.atEnd() && file.pos() < MAX_RECORD) {
+                    const auto line = QString::fromUtf8(file.readLine(MAX_LINE)).trimmed();
+                    const auto [name, size] = wheel ? fileAndSize(line) : std::pair{line, QString()};
+                    // a bin folder is never below the folder of the packages
+                    if (!name.startsWith(u'/') && !name.startsWith(".."_L1)) {
+                        continue;
+                    }
+                    const QFileInfo info(QDir::cleanPath(name.startsWith(u'/') ? name : start + name));
+                    bool known       = false;
+                    const auto bytes = size.toLongLong(&known);
+                    if (info.isSymLink() || !info.isFile() || (known && bytes != info.size())) {
+                        continue;
+                    }
+                    if (const auto path = info.canonicalFilePath(); QFileInfo(path).path() == bin) {
+                        files << path;
+                    }
+                }
+            }
+        }
+    }
+    return files;
+}
+
 Places places() {
     const auto home  = QDir::homePath();
     const auto data  = qEnvironmentVariable("XDG_DATA_HOME", home + "/.local/share"_L1);

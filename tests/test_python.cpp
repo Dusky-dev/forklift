@@ -114,6 +114,24 @@ class TestPython : public QObject {
     Q_OBJECT
 
  private slots:
+    void commandFiles() {
+        Computer computer;
+        computer.add(u"home"_s, {.name = "tool", .commands = {"tool", "replaced"}});
+        // a script or a program that the package ships itself, listed with its size
+        computer.add(u"home"_s, {.name = "shipped", .files = {"../../../bin/uv"}});
+        QVERIFY(write(computer.path("home/bin/uv"), QByteArray(100, 'x')));
+        computer.add(u"home"_s, {.name = "old", .commands = {"linked", "gone"}}, u"3.12"_s);  // for a Python that is gone
+        QVERIFY(write(computer.path("home/bin/tool"), QByteArray(20, 'x')));  // as its record says
+        QVERIFY(write(computer.path("home/bin/own"), "#!/bin/sh\n"));
+        QVERIFY(write(computer.path("home/bin/replaced"), "something else, of another size"));
+        QVERIFY(QFile::remove(computer.path("home/bin/linked")));
+        QVERIFY(QFile::link(computer.path("home/bin/own"), computer.path("home/bin/linked")));
+        QVERIFY(QFile::remove(computer.path("home/bin/gone")));
+
+        const auto bin = QFileInfo(computer.path("home/bin")).canonicalFilePath();
+        QCOMPARE(python::commandFiles({computer.path("home"), computer.path("missing")}), (QSet<QString>{bin + u"/tool"_s, bin + u"/uv"_s}));
+    }
+
     void versions_data() {
         QTest::addColumn<QString>("version");
         QTest::addColumn<QString>("specifier");

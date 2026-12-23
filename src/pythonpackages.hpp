@@ -135,4 +135,10 @@ QString versionAt(const QString& path);
 /// the packages. Not for the GUI thread.
 QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf, const Code& code = {});
 
+/// The files that the Python packages below `prefixes` put into those `bin` folders, such as
+/// ~/.local/bin for the packages in ~/.local, whatever they are: pip's own scripts, the scripts
+/// and the programs a package ships. Their canonical paths. A file that another program has
+/// since written over is not one of them. Only reads files.
+QSet<QString> commandFiles(const QStringList& prefixes);
+
 }  // namespace python

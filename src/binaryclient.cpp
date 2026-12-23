@@ -3,6 +3,7 @@
 #include "appimagedesktop.hpp"
 #include "pi/alpm.hpp"
 #include "projectrecord.hpp"
+#include "pythonpackages.hpp"
 #include "strays.hpp"
 #include "wrapper.hpp"
 
@@ -130,8 +131,11 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
             setError(made.error());
         }
     });
-    connect(&m_scanning, &QFutureWatcher<QList<binaries::Found>>::finished, this, [this] {
-        m_system = m_scanning.result();
+    connect(&m_scanning, &QFutureWatcher<System>::finished, this, [this] {
+        auto found = m_scanning.result();
+        m_system   = std::move(found.strays);
+        m_python   = std::move(found.python);
+        m_scanned  = true;
         list();
         if (std::exchange(m_scanAgain, false)) {
             scanSystem();
@@ -203,7 +207,11 @@ void BinaryClient::scanSystem() {
         m_scanAgain = true;
         return;
     }
-    m_scanning.setFuture(QtConcurrent::run(binaries::scanStrays, binaries::systemFolders(), binaries::OwnedOf(ownedOf)));
+    m_scanning.setFuture(QtConcurrent::run([] {
+        const auto places = python::places();
+        return System{.strays = binaries::scanStrays(binaries::systemFolders(), ownedOf),
+            .python           = python::commandFiles({places.user, u"/usr/local"_s, places.system})};
+    }));
 }
 
 void BinaryClient::refresh() {
@@ -245,8 +253,10 @@ void BinaryClient::list() {
     }
     std::ranges::sort(tracked, [](const BinaryItem& a, const BinaryItem& b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
     QList<BinaryItem> untracked;
-    for (const auto& found : binaries::scan(binaries::folders()) + m_system) {
-        if (!known.contains(found.path)) {
+    for (const auto& found : m_scanned ? binaries::scan(binaries::folders()) + m_system : QList<binaries::Found>{}) {
+        // what a Python package installed is on the Python page, not a program on its own
+        const bool python = found.target.isEmpty() && m_python.contains(QFileInfo(found.path).canonicalFilePath());
+        if (!python && !known.contains(found.path)) {
             untracked << BinaryItem{
                 .path     = found.path,
                 .name     = baseName(found.path),
