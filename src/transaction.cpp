@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "transaction.hpp"
+#include "sandbox.hpp"
 #include "helper/shared.hpp"
 #include "pi/alpm.hpp"
 #include "qt_utils.hpp"
@@ -20,7 +21,7 @@ namespace {
 
 constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade, Transaction::RateMirrors,
     Transaction::RefreshFiles, Transaction::MarkExplicit, Transaction::MarkDependency, Transaction::InstallFile,
-    Transaction::Apply};
+    Transaction::Apply, Transaction::InstallNeeded};
 /// Nothing is installed or removed, so there is no plan to work out.
 constexpr std::array MARK_KINDS{Transaction::MarkExplicit, Transaction::MarkDependency};
 constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup};
@@ -28,7 +29,8 @@ constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::Fla
 /// What the helper is asked to do. No default: a new kind has to be named here.
 QString helperVerb(Transaction::Kind kind) {
     switch (kind) {
-    case Transaction::Install: return u"install"_s;
+    case Transaction::Install:
+    case Transaction::InstallNeeded: return u"install"_s;
     case Transaction::Remove: return u"remove"_s;
     case Transaction::Upgrade: return u"upgrade"_s;
     case Transaction::RateMirrors: return u"rate-mirrors"_s;
@@ -38,6 +40,7 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::InstallFile: return u"install-file"_s;
     case Transaction::Apply:  // two of the above
     case Transaction::AurInstall:
+    case Transaction::BuildSource:
     case Transaction::FlatpakInstall:
     case Transaction::FlatpakRemove:
     case Transaction::FlatpakUpdate:
@@ -87,6 +90,8 @@ QString Transaction::title() const {
                          : tr("Install %1").arg(target);
     case InstallFile:
     case FlatpakInstall: return tr("Install %1").arg(target);
+    case InstallNeeded: return tr("Install what the build needs");
+    case BuildSource: return tr("Build %1").arg(target);
     case Remove:
         return count > 1 ? tr("Remove %n package(s)", "", count)
                          : tr("Remove %1").arg(target);
@@ -130,6 +135,11 @@ QString Transaction::summary() const {
             ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
             : tr("paru will download the sources, build the package as your user and then ask for permission to install it. This can take a while.");
     case Remove: return tr("%n package(s) will be removed:", "", planCount());
+    case InstallNeeded:
+        return tr("%n package(s) will be installed from the repositories (%1 to download) and marked as dependencies, so that you can remove them as orphans when nothing needs them:", "", planCount())
+            .arg(qt_utils::format_size(m_downloadSize));
+    case BuildSource:
+        return tr("The source code will be downloaded and built in a sandbox without access to your home folder or your programs. It does have network access. Nothing is installed yet: you see the finished package first. This can take a while.");
     case InstallFile:
         return planCount() > 1
             ? tr("%1 will be installed from the file you reviewed, and %n package(s) it needs from the repositories (%2 to download):", "", planCount() - 1)
@@ -163,6 +173,7 @@ QString Transaction::confirmLabel() const {
     case RefreshFiles: return tr("Download");
     case MarkExplicit:
     case MarkDependency: return tr("Mark");
+    case BuildSource: return tr("Build");
     default: return tr("Install");
     }
 }
@@ -276,6 +287,16 @@ void Transaction::prepareFile(const QString& name, const QString& path, const QB
     begin(InstallFile, {name});
 }
 
+void Transaction::prepareBuild(const QString& name, const QStringList& arguments) {
+    if (m_state != Idle) {
+        return;
+    }
+    m_program          = u"/usr/bin/bwrap"_s;
+    m_args             = arguments;
+    m_workingDirectory = u"/"_s;
+    begin(BuildSource, {name});
+}
+
 void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup) {
     if (m_state != Idle || !std::ranges::contains(FLATPAK_KINDS, kind) || arguments.isEmpty()) {
         return;
@@ -382,7 +403,7 @@ void Transaction::replan() {
         if (generation != m_generation) {
             return;
         }
-        if (result && plansInstall()) {
+        if (result && plansInstall() && m_kind != InstallNeeded) {
             auto choices = m_companions;
             for (const auto& opt : result->optionals) {
                 const auto name = qt_utils::to_qstring(opt.name);
@@ -435,13 +456,14 @@ void Transaction::replan() {
             for (const auto& pkg : result->add) {
                 const auto name = qt_utils::to_qstring(pkg.name);
                 m_plan.append({name, qt_utils::to_qstring(pkg.version), pkg.requested, false, pkg.installed});
-                if (!pkg.installed && addons.contains(name)) {
+                if (!pkg.installed && (addons.contains(name) || (m_kind == InstallNeeded && pkg.requested))) {
                     dependencies << name;
                 }
             }
             if (!dependencies.isEmpty()) {
                 m_followUps.append({QStringList{helperPath(), u"mark-dependencies"_s} + dependencies,
-                    tr("Packages were installed, but the optional add-ons could not be marked as dependencies.")});
+                    m_kind == InstallNeeded ? tr("The packages were installed, but could not be marked as dependencies. Start the build again to go on.")
+                                            : tr("Packages were installed, but the optional add-ons could not be marked as dependencies.")});
             }
             std::ranges::stable_sort(m_plan, std::greater{}, &PlanEntry::requested);
             m_downloadSize = result->download_size;
@@ -489,7 +511,11 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
     process->setStandardInputFile(QProcess::nullDevice());
     process->setWorkingDirectory(workingDirectory);
     // a group of its own, so one SIGINT reaches everything it started (makepkg, ...)
-    process->setChildProcessModifier([] { ::setpgid(0, 0); });
+    if (m_kind == BuildSource) {
+        sandbox::apply(*process, [] { ::setpgid(0, 0); });
+    } else {
+        process->setChildProcessModifier([] { ::setpgid(0, 0); });
+    }
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
         if (process == m_process && m_state == Running) {
             appendLog(m_decoder(process->readAllStandardOutput()));
@@ -523,7 +549,8 @@ void Transaction::confirm() {
         return;
     }
     setState(Running);
-    appendLog(u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
+    // the script at the end of the arguments has several lines
+    appendLog(m_kind == BuildSource ? u"$ makepkg\n"_s : u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
     launch(m_program, m_args, m_workingDirectory);
 }
 

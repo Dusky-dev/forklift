@@ -101,6 +101,15 @@ int vercmp(const QString& a, const QString& b);
 /// in the repositories satisfies. Opens its own handle, so it may run on any thread.
 QStringList unsatisfied(const QStringList& depends);
 
+/// What has to be there before something that needs `depends` can be built.
+struct Needs {
+    QStringList install;  ///< packages of the repositories that are not installed
+    QStringList missing;  ///< dependencies that nothing satisfies
+};
+
+/// Opens its own handle, so it may run on any thread.
+std::expected<Needs, QString> needs(const QStringList& depends);
+
 /// What the details page shows beyond the package list, see pi::alpm::Relations.
 struct Relations {
     QStringList provides;

@@ -90,6 +90,18 @@ auto unsatisfied(const QStringList& depends) -> QStringList {
     return handle ? qt_utils::to_qstring_list(handle->unsatisfied(qt_utils::to_std_strings(depends))) : depends;
 }
 
+auto needs(const QStringList& depends) -> std::expected<Needs, QString> {
+    const auto handle = pi::alpm::Handle::open();
+    if (!handle) {
+        return std::unexpected(openError(handle.error()));
+    }
+    const auto wanted = qt_utils::to_std_strings(depends);
+    return Needs{
+        .install = qt_utils::to_qstring_list(handle->providers(wanted)),
+        .missing = qt_utils::to_qstring_list(handle->unsatisfied(wanted)),
+    };
+}
+
 auto relations(const QString& name) -> Relations {
     const auto handle = pi::alpm::Handle::open();
     if (!handle) {

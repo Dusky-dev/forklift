@@ -345,6 +345,23 @@ void Handle::for_each_provision(std::function_ref<void(std::string_view)> visit)
     });
 }
 
+auto Handle::providers(std::span<const std::string> depends) const -> std::vector<std::string> {
+    auto* handle    = m_raw.get();
+    auto* installed = alpm_db_get_pkgcache(alpm_get_localdb(handle));
+    std::vector<std::string> names;
+    for (const auto& depend : depends) {
+        if (alpm_find_satisfier(installed, depend.c_str())) {
+            continue;
+        }
+        if (auto* pkg = alpm_find_dbs_satisfier(handle, alpm_get_syncdbs(handle), depend.c_str())) {
+            if (std::string name{alpm_pkg_get_name(pkg)}; !std::ranges::contains(names, name)) {
+                names.push_back(std::move(name));
+            }
+        }
+    }
+    return names;
+}
+
 auto Handle::unsatisfied(std::span<const std::string> depends) const -> std::vector<std::string> {
     auto* handle    = m_raw.get();
     auto* local     = alpm_get_localdb(handle);

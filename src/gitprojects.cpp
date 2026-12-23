@@ -43,6 +43,7 @@ std::optional<Record> parse(const QByteArray& text) {
             .release     = entry["release"_L1].toString(),
             .asset       = entry["asset"_L1].toInteger(),
             .variant     = entry["variant"_L1].toString(),
+            .recipe      = entry["recipe"_L1].toString(),
         };
         if (!package.name.isEmpty() && !package.version.isEmpty() && appimage::sourceFromValue(package.source)
             && !std::ranges::contains(record.packages, package.name, &Package::name)) {
@@ -59,8 +60,12 @@ QByteArray serialize(const Record& record) {
     }
     QJsonArray packages;
     for (const auto& package : record.packages) {
-        packages << QJsonObject{{u"name"_s, package.name}, {u"version"_s, package.version}, {u"source"_s, package.source},
+        QJsonObject entry{{u"name"_s, package.name}, {u"version"_s, package.version}, {u"source"_s, package.source},
             {u"preReleases"_s, package.preReleases}, {u"release"_s, package.release}, {u"asset"_s, package.asset}, {u"variant"_s, package.variant}};
+        if (!package.recipe.isEmpty()) {
+            entry.insert(u"recipe"_s, package.recipe);
+        }
+        packages << entry;
     }
     return QJsonDocument(QJsonObject{{u"projects"_s, projects}, {u"packages"_s, packages}}).toJson();
 }

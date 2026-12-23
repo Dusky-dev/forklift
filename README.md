@@ -85,7 +85,15 @@ its settings folder are still called `cachyos-pi`.
   the page shows who built it, its install script with the marks of the check and
   what changed in it, and the files that act on their own, such as services, hooks
   or programs that run as root. A package that has the name of one in the
-  repositories, or provides or replaces one, is refused. The page lists everything
+  repositories, or provides or replaces one, is refused.
+  "Build from source" downloads the project at its newest release and builds the
+  PKGBUILD it carries, after you read it. The build runs in a sandbox (bubblewrap and
+  Landlock, Linux 6.12 or newer): it sees neither your home folder nor your programs,
+  only the system to read and a folder of its own to write to. It does have network
+  access, which reaches servers on this computer too. What it needs is installed from
+  the repositories and marked as a dependency; a recipe that needs packages from the
+  AUR or makes several packages is refused. The finished package is reviewed like a
+  downloaded one, and an update shows what changed in the recipe. The page lists everything
   that came from a project, AppImages included, and the Updates page points to it
   when there is something new. Projects and packages are recorded in
   `~/.local/share/cachyos-pi/git-projects.json`.
@@ -169,7 +177,7 @@ Qt 6.10 or newer and a C++26 compiler (GCC 15+, Clang 20+) are required.
 
 Runtime: `qt6-declarative`, `appstream-qt`, `archlinux-appstream-data`, `polkit`, `elfutils` (if built with libdw),
 `kimageformats` (the Arch icon cache is JPEG XL). Optional: `paru` and `git` (AUR review and builds),
-`flatpak` (Flatpak apps), `fuse2` (most AppImages need it to start), `pacman-contrib` (`checkupdates`, to see updates without refreshing the system
+`flatpak` (Flatpak apps), `base-devel`, `bubblewrap` and `git` (building projects from source, installed when needed), `fuse2` (most AppImages need it to start), `pacman-contrib` (`checkupdates`, to see updates without refreshing the system
 databases), `cachyos-rate-mirrors` (ranking the mirrors from the settings).
 
 ## Building
@@ -283,6 +291,9 @@ the package database, so they are only done in the app.
 | `src/releasechecker.*` | asks those sites about the newest releases and keeps the answers |
 | `src/gitclient.*`, `src/gitprojects.*` | projects that are followed, and Arch packages from them: download, review, record |
 | `src/assetdownload.*` | downloads a file of a release and checks its size and checksum |
+| `src/sourceclient.*`, `src/recipe.*` | building a project from its PKGBUILD: download, review, what it needs |
+| `src/sandbox.*` | what a build may see, and how it is shut off from the rest |
+| `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/pkgscan.*` | static PKGBUILD and script check |
 | `src/scan/` | the `cachyos-pi-scan` command line tool |
 | `tests/` | unit tests for the check, the AppImage menu entries and `pkglist.yaml` |

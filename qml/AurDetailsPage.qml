@@ -387,38 +387,13 @@ ScrollPage {
             width: review.width
             spacing: 10
 
-            CheckBox {
+            ReviewCheckBox {
                 id: reviewBox
                 visible: !root.info.inRepos
                 enabled: root.ready
                 text: root.changesOnly ? qsTr("I have read the changes and trust them")
                     : Backend.aur.fileCount > 0 ? qsTr("I have read the PKGBUILD and the files above, and trust them")
                     : qsTr("I have read the PKGBUILD and trust it")
-
-                contentItem: PlainText {
-                    leftPadding: reviewBox.indicator.width + 10
-                    text: reviewBox.text
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                indicator: Rectangle {
-                    implicitWidth: 20
-                    implicitHeight: 20
-                    y: (reviewBox.height - height) / 2
-                    radius: 5
-                    color: reviewBox.checked ? Look.accent : Look.surface
-                    border.width: reviewBox.checked ? 0 : (reviewBox.visualFocus ? 2 : 1)
-                    border.color: reviewBox.visualFocus ? Look.accent : Look.textMuted
-
-                    Glyph {
-                        anchors.centerIn: parent
-                        visible: reviewBox.checked
-                        size: 16
-                        strokeWidth: 2.6
-                        color: Look.accentInk
-                        path: "M5 12.5l4.5 4.5L19 7"
-                    }
-                }
             }
 
             Notice {

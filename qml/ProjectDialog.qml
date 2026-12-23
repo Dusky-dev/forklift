@@ -12,7 +12,7 @@ Sheet {
     // Arch packages, and following a project without installing anything, are offered too
     property bool everything: false
     // which file of the release is taken: the AppImages first, then the packages; the number
-    // after the last one is for none of them
+    // after the last one is for none of them, and the one after that for the source code
     property int picked: 0
 
     readonly property int appImageCount: client.offer.files.length
@@ -20,6 +20,7 @@ Sheet {
     readonly property int fileCount: appImageCount + packageCount
     readonly property bool followable: everything && client.offer.release.length > 0
     readonly property bool following: followable && picked === fileCount
+    readonly property bool building: followable && picked === fileCount + 1
     readonly property bool packaged: packageCount > 0 && picked >= appImageCount && picked < fileCount
 
     component Choice: AbstractButton {
@@ -83,7 +84,7 @@ Sheet {
         Muted {
             width: projectBody.width
             text: root.everything
-                ? qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage or an Arch package of its newest release, or only be told about new releases.")
+                ? qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage or an Arch package of its newest release, build it from source if it has a recipe for that, or only be told about new releases.")
                 : qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com that publishes AppImage files. The file of its newest release is downloaded, and newer releases are offered on this page as updates.")
             font.pixelSize: Look.fontBody
             lineHeight: 1.25
@@ -195,6 +196,15 @@ Sheet {
             Choice {
                 visible: root.followable
                 width: projectBody.width
+                text: qsTr("Build from source")
+                detail: qsTr("Needs a PKGBUILD in the project")
+                chosen: root.building
+                onClicked: root.picked = root.fileCount + 1
+            }
+
+            Choice {
+                visible: root.followable
+                width: projectBody.width
                 text: qsTr("Only tell me about new releases")
                 detail: qsTr("Nothing is installed")
                 chosen: root.following
@@ -204,7 +214,8 @@ Sheet {
             Muted {
                 visible: !root.following
                 width: projectBody.width
-                text: root.packaged ? qsTr("The package is downloaded and shown to you before anything is installed. It does not come from the repositories, so only go on with projects you trust.")
+                text: root.building ? qsTr("The source code is downloaded and its recipe shown to you before anything runs. The build runs in a sandbox without access to your home folder.")
+                    : root.packaged ? qsTr("The package is downloaded and shown to you before anything is installed. It does not come from the repositories, so only go on with projects you trust.")
                     : qsTr("The file is saved in %1 and added to your menu. To read its name and icon the file itself is run right away, so only add projects you trust: nobody has checked this program and it is not sandboxed.").arg(root.client.directory)
                 font.pixelSize: Look.fontBody
                 lineHeight: 1.25
@@ -214,7 +225,7 @@ Sheet {
             Notice {
                 width: projectBody.width
                 tone: Notice.Warning
-                text: root.packaged || (root.client.offer.files[root.picked]?.verifiable ?? true) ? ""
+                text: root.building || root.packaged || (root.client.offer.files[root.picked]?.verifiable ?? true) ? ""
                     : qsTr("No checksum is listed for this file, so a damaged or exchanged download would not be noticed.")
             }
         }
@@ -230,12 +241,14 @@ Sheet {
             }
 
             PillButton {
-                enabled: root.following || (root.packaged ? Backend.git.subject.length === 0 : root.appImageCount > 0 && !root.client.busy)
-                text: root.following ? qsTr("Follow") : root.packaged ? qsTr("Download and review") : qsTr("Download and add")
+                enabled: root.following || (root.building ? Backend.source.subject.length === 0 && !Backend.source.checking : root.packaged ? Backend.git.subject.length === 0 : root.appImageCount > 0 && !root.client.busy)
+                text: root.following ? qsTr("Follow") : root.building ? qsTr("Download and review") : root.packaged ? qsTr("Download and review") : qsTr("Download and add")
                 onClicked: {
                     const offer = root.client.offer;
                     if (root.following)
                         Backend.git.follow(offer.source, offer.preReleases, offer.release);
+                    else if (root.building)
+                        Backend.fetchSource();
                     else if (root.packaged)
                         Backend.fetchOffered(root.picked - root.appImageCount);
                     else
