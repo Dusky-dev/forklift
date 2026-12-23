@@ -9,18 +9,25 @@
 
 #include <memory>  // for unique_ptr
 
-/// The background and window buttons of a title bar as the system has them: painted by the
-/// decoration chosen in Plasma, or else just the colours. Only the buttons take the mouse; the
-/// rest is for the bar below.
+/// The window buttons of a title bar as the system has them, painted by the decoration chosen
+/// in Plasma. With `follow` the decoration paints the background too, in the colours of the
+/// system; without it the buttons take the theme's colours and lie on the bar below. Only the
+/// buttons take the mouse; the rest is for that bar.
 class SystemTitleBar : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
-    /// Loads the decoration and the colours; without it this item is empty.
+    /// Loads the decoration; without it this item is empty.
+    Q_PROPERTY(bool wanted READ wanted WRITE setWanted NOTIFY wantedChanged FINAL)
+    /// The colours and the background of the system, not those below.
     Q_PROPERTY(bool follow READ follow WRITE setFollow NOTIFY followChanged FINAL)
+    Q_PROPERTY(QColor themeBar MEMBER m_themeBar NOTIFY themeChanged FINAL)
+    Q_PROPERTY(QColor themeText MEMBER m_themeText NOTIFY themeChanged FINAL)
+    Q_PROPERTY(QColor themeInactiveText MEMBER m_themeInactiveText NOTIFY themeChanged FINAL)
+    Q_PROPERTY(QColor themeWarning MEMBER m_themeWarning NOTIFY themeChanged FINAL)
     Q_PROPERTY(bool active MEMBER m_active NOTIFY windowStateChanged FINAL)
     Q_PROPERTY(bool maximized MEMBER m_maximized NOTIFY windowStateChanged FINAL)
 
-    /// A decoration paints this. If not, the bar needs a background and buttons of its own.
+    /// A decoration paints the buttons. If not, the bar needs buttons of its own.
     Q_PROPERTY(bool decorated READ decorated NOTIFY decorationChanged FINAL)
     /// The order of the buttons in KWin's letters: I minimises, A maximises, X closes.
     Q_PROPERTY(QString leftOrder READ leftOrder NOTIFY decorationChanged FINAL)
@@ -36,6 +43,8 @@ class SystemTitleBar : public QQuickPaintedItem {
  public:
     explicit SystemTitleBar(QQuickItem* parent = nullptr);
 
+    [[nodiscard]] bool wanted() const { return m_wanted; }
+    void setWanted(bool wanted);
     [[nodiscard]] bool follow() const { return m_follow; }
     void setFollow(bool follow);
     [[nodiscard]] bool decorated() const { return m_host != nullptr; }
@@ -48,14 +57,16 @@ class SystemTitleBar : public QQuickPaintedItem {
     [[nodiscard]] QColor textColor() const;
     [[nodiscard]] QColor warningColor() const { return m_colors.warning; }
 
-    /// Reads the colours again after the system's have changed.
+    /// Reads the colours again after they have changed.
     Q_INVOKABLE void reloadColors();
 
     [[nodiscard]] bool contains(const QPointF& point) const override;
     void paint(QPainter* painter) override;
 
  signals:
+    void wantedChanged();
     void followChanged();
+    void themeChanged();
     void decorationChanged();
     void spaceChanged();
     void windowStateChanged();
@@ -89,6 +100,10 @@ class SystemTitleBar : public QQuickPaintedItem {
     DecorationConfig m_config;
     DecorationColors m_colors;
     std::unique_ptr<DecorationHost> m_host;
+    QColor m_themeBar;
+    QColor m_themeText;
+    QColor m_themeInactiveText;
+    QColor m_themeWarning;
     // painted in the main thread, where the decoration lives, and shown by the render thread
     QImage m_image;
     /// what the decoration painted behind the title
@@ -96,6 +111,7 @@ class SystemTitleBar : public QQuickPaintedItem {
     // the radius of Breeze, for a bar without a decoration
     static constexpr qreal defaultRadius = 5;
     qreal m_cornerRadius                 = defaultRadius;
+    bool m_wanted                        = true;
     bool m_follow                        = false;
     bool m_active                        = true;
     bool m_maximized                     = false;

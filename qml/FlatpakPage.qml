@@ -91,14 +91,9 @@ Item {
                 : modelData.version
             trailingColor: newVersion.length > 0 ? Look.warning : Look.textMuted
             queueable: modelData.installed || modelData.available
-            immediate: true
+            queued: Backend.pendingCount > 0 && Backend.isFlatpakPending(modelData.id, modelData.key)
             forRemoval: modelData.installed
-            onToggleQueued: {
-                if (modelData.installed)
-                    Backend.removeFlatpak(modelData.key);
-                else
-                    Backend.installFlatpak(modelData.id);
-            }
+            onToggleQueued: Backend.toggleFlatpakPending(modelData.id, modelData.key)
             onClicked: root.openApp(modelData.id, root.searching ? "" : modelData.key)
         }
     }

@@ -268,4 +268,21 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
         CHECK(tx.lastLine().endsWith(u' ' + verb + u" legacy"_s));
         tx.dismiss();
     }
+
+    // Queued Flatpak changes are one run each; the first that fails ends it, a cleanup may fail.
+    script("flatpak", "echo \"$@\"\ncase \"$*\" in *broken*|*--unused*) exit 1;; esac");
+    tx.prepareFlatpakChanges({u"One"_s}, {u"Two"_s}, {{u"install"_s, u"one"_s}, {u"uninstall"_s, u"two"_s}}, {{u"uninstall"_s, u"--unused"_s}});
+    REQUIRE(tx.state() == Transaction::Confirm);
+    CHECK(tx.isFlatpak());
+    CHECK(tx.summary().contains(u"Install: One."_s));
+    CHECK(tx.summary().contains(u"Remove: Two."_s));
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.success());
+    tx.dismiss();
+    tx.prepareFlatpakChanges({u"Broken"_s, u"Later"_s}, {}, {{u"install"_s, u"one"_s}, {u"install"_s, u"broken"_s}, {u"install"_s, u"later"_s}}, {});
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK_FALSE(tx.success());
+    CHECK(tx.failureReason().startsWith(u"Some of the Flatpak changes"_s));
 }

@@ -374,6 +374,17 @@ class Host : public DecorationHost {
         painter.restore();
     }
 
+    void paintButtons(QPainter& painter) override {
+        painter.save();
+        painter.translate(-decoration->borderLeft(), 0);
+        for (DecorationButton* button : buttons()) {
+            painter.save();
+            button->paint(&painter, button->geometry());
+            painter.restore();
+        }
+        painter.restore();
+    }
+
     QRectF leftButtons() const override { return group(buttonTypes(config.buttonsLeft)); }
     QRectF rightButtons() const override { return group(buttonTypes(config.buttonsRight)); }
 

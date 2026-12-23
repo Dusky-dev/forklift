@@ -35,13 +35,14 @@ settings of its own, so both can be installed.
 - **Tags** are categories of your own for installed repository and AUR packages. They
   are kept in `~/.config/Forklift/forklift/tags.json`, which can be backed up or
   copied to another computer, and stay when a package is removed.
-- **Pending changes**: the install or remove icon of an app adds it to a list, which the
-  Pending page shows. "Apply" shows everything that will change and then does it: first
-  the installations, then the removals (each asks for its own permission), and last the AUR
-  packages, after the usual review. Flatpak apps are installed and removed one by one.
+- **The queue**: Install and Remove add an app to a queue instead of acting at once.
+  A bar at the bottom shows what is in it, and "View" lists it. "Apply" shows what will
+  change and then does it: first the repository packages (installations and removals
+  each ask for their own permission), then the Flatpak apps, and last the AUR packages,
+  each after its review. AppImages and programs from Git projects are not queued.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
-  Ctrl+A everything listed. The selection can be tagged or added to the removals. Elsewhere
-  the same clicks add packages to the installations.
+  Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere
+  the same clicks queue packages for installation.
 - **Sorting** by name, repository, size or date, and by votes or popularity in the AUR.
 - **Launch** starts an installed app from its page.
 - **Updates** are all ticked at first. Untick a package to leave it as it is this time;
@@ -110,10 +111,11 @@ settings of its own, so both can be installed.
   To see the desktop through the window, turn on **Transparent background**
   under **Settings → Appearance** and restart the app. Adjust the opacity
   from 30% to 100%. Your compositor controls whether the background blurs.
-  The window has its own title bar in the colours of the theme; **System title bar**
+  The window has its own title bar in the colours of the theme, on Plasma with the
+  buttons of your window decoration; **System title bar**
   in the same place brings back the one of your desktop after a restart.
   **Follow system appearance** keeps the bar but takes the colours of the desktop, and on
-  Plasma the background and buttons of your window decoration.
+  Plasma the background of your window decoration too.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `forklift-helper`, a tiny pkexec helper that only accepts
   `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit`, `install-file`, `rate-mirrors` (which runs
