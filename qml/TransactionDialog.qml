@@ -231,6 +231,10 @@ Dialog {
                 }
             }
 
+            SecondCopyNotice {
+                width: confirm.width
+            }
+
             Flickable {
                 visible: root.hasPlanError
                 width: confirm.width
@@ -379,6 +383,11 @@ Dialog {
                 color: root.tx.success ? Look.accent : Look.danger
                 font.pixelSize: Look.fontTitle
                 font.weight: Font.DemiBold
+            }
+
+            SecondCopyNotice {
+                visible: root.phase === Transaction.Finished && root.tx.success && Backend.secondCopies.length > 0
+                width: progressArea.width
             }
 
             Muted {

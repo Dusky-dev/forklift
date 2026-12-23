@@ -161,6 +161,8 @@ class Transaction : public QObject {
     void prepareFile(const QString& name, const QString& path, const QByteArray& sha256, const QStringList& strays = {});
     /// Deletes the file `path`, which the helper only does when no package owns it.
     void prepareFileRemoval(const QString& path);
+    /// The packages that were asked for, not what comes along with them.
+    QStringList requested() const { return m_targets + m_removals; }
     /// The files without a package that the operation replaces or deletes.
     QStringList strays() const { return m_strays; }
     /// Runs bubblewrap with `arguments`, which build the package `name` as the user; see sandbox.
