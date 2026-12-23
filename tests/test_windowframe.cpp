@@ -187,22 +187,32 @@ class TestWindowFrame : public QObject {
         const auto* bar = window->findChild<SystemTitleBar*>(u"systemTitleBar"_s);
         QVERIFY(bar);
         QVERIFY(!bar->follow());
-        QVERIFY(!bar->decorated());
-        QVERIFY(find(window->contentItem(), u"closeButton"_s)->isVisible());
+        QCOMPARE(bar->barColor(), bar->parentItem()->property("color").value<QColor>());
+        // the app's own buttons only where there are none of the decoration
+        QCOMPARE(find(window->contentItem(), u"closeButton"_s)->isVisible(), !bar->decorated());
     }
 
-    // Breeze itself, in the module that is part of the app.
+    // Breeze itself, in the module that is part of the app. Its buttons are used with the colours of
+    // the system and with those of the theme.
+    void decoration_data() {
+        QTest::addColumn<bool>("follow");
+        QTest::newRow("system colours") << true;
+        QTest::newRow("theme colours") << false;
+    }
+
     void decoration() {
+        QFETCH(bool, follow);
         qputenv("XDG_CURRENT_DESKTOP", "KDE");
         const auto restore = qScopeGuard([] { qputenv("XDG_CURRENT_DESKTOP", "test"); });
-        QSettings().setValue(u"appearance/titleBarFollowsSystem"_s, true);
+        QSettings().setValue(u"appearance/titleBarFollowsSystem"_s, follow);
         const auto unset = qScopeGuard([] { QSettings().remove(u"appearance/titleBarFollowsSystem"_s); });
         QQmlEngine engine;
         const auto window = show(engine);
         QVERIFY(window);
         auto* buttons = window->findChild<SystemTitleBar*>(u"systemTitleBar"_s);
         QVERIFY(buttons);
-        QCOMPARE(buttons->barColor(), QGuiApplication::palette().color(QPalette::Active, QPalette::Window));
+        const auto themeColor = buttons->parentItem()->property("color").value<QColor>();
+        QCOMPARE(buttons->barColor(), follow ? QGuiApplication::palette().color(QPalette::Active, QPalette::Window) : themeColor);
         if (!buttons->decorated()) {
             QSKIP("Breeze or the module for it is not installed");
         }
@@ -211,6 +221,10 @@ class TestWindowFrame : public QObject {
         QVERIFY(space > 50 && space < 200);
         QVERIFY(!buttons->contains({300, 16}));
         QVERIFY(buttons->contains({599, 0}));
+        if (!follow) {
+            // the decoration paints no background of its own over that of the theme
+            QTRY_COMPARE(window->grabWindow().pixelColor(300, 8), themeColor);
+        }
         QVERIFY(QMetaObject::invokeMethod(window->property("dialog").value<QObject*>(), "open"));
         QTRY_VERIFY(window->property("dialog").value<QObject*>()->property("opened").toBool());
 

@@ -22,6 +22,7 @@ class TestGitProjects : public QObject {
                 .asset = 0, .variant = {}, .recipe = u"arch/PKGBUILD"_s}},
             .binaries = {{.path = u"/home/u/.local/bin/tool"_s, .program = u"tool"_s, .source = u"github:owner/tool"_s, .preReleases = true, .release = u"v3"_s,
                 .asset = 7, .variant = u"tool-linux"_s, .stamp = u"1:2"_s}},
+            .clones = {{.path = u"/home/u/Projects/tool"_s, .url = u"https://github.com/owner/tool.git"_s, .made = true}},
         };
         QCOMPARE(gitprojects::parse(gitprojects::serialize(record)), record);
         QCOMPARE(gitprojects::parse(gitprojects::serialize({})), Record());

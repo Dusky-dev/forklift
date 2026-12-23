@@ -12,6 +12,7 @@ Dialog {
     readonly property bool reviewing: phase === Transaction.Confirm || tx.replanning
     readonly property bool replacing: tx.replacements.length > 0
     readonly property bool removes: tx.kind === Transaction.Remove || tx.kind === Transaction.FlatpakRemove
+        || (tx.kind === Transaction.FlatpakApply && !Backend.pendingFlatpak.some(app => !app.removal))
     /// pacman accepts an update notice by itself, so an upgrade waits until it can be read here
     readonly property bool upgrade: tx.kind === Transaction.Upgrade
     readonly property bool awaitsNotice: upgrade && Backend.updateNotice.checking

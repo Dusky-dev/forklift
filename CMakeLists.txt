@@ -137,6 +137,7 @@ add_library(pi-appimage STATIC src/appimagedesktop.hpp src/appimagedesktop.cpp
     src/appimageimport.hpp src/appimageimport.cpp
     src/launcher.hpp src/launcher.cpp
     src/binaries.hpp src/binaries.cpp
+    src/clones.hpp src/clones.cpp
     src/gitprojects.hpp src/gitprojects.cpp)
 target_include_directories(pi-appimage PUBLIC src)
 target_link_libraries(pi-appimage PUBLIC Qt6::Core PRIVATE PkgConfig::LIBARCHIVE project_options project_warnings)
@@ -158,6 +159,7 @@ qt_add_executable(${PROJECT_NAME}
     src/gitclient.hpp src/gitclient.cpp
     src/projectrecord.hpp src/projectrecord.cpp
     src/binaryclient.hpp src/binaryclient.cpp
+    src/cloneclient.hpp src/cloneclient.cpp
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
     src/sandbox.hpp src/sandbox.cpp
@@ -223,6 +225,10 @@ set(PI_QML_FILES
     qml/ProgramRow.qml
     qml/ProgramDialog.qml
     qml/ProgramRemoveDialog.qml
+    qml/CloneRow.qml
+    qml/CloneStatus.qml
+    qml/CloneDialog.qml
+    qml/CloneRemoveDialog.qml
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/Toggle.qml
@@ -466,6 +472,13 @@ if(BUILD_TESTING)
     qt_add_executable(test-binaries tests/test_binaries.cpp)
     target_link_libraries(test-binaries PRIVATE pi-appimage project_options Qt6::Test PkgConfig::LIBARCHIVE)
     add_test(NAME binaries COMMAND test-binaries)
+
+    qt_add_executable(test-clones tests/test_clones.cpp
+        src/cloneclient.hpp src/cloneclient.cpp
+        src/projectrecord.hpp src/projectrecord.cpp)
+    target_include_directories(test-clones PRIVATE src)
+    target_link_libraries(test-clones PRIVATE pi-appimage pi::pi project_options project_warnings Qt6::Test Qt6::Qml)
+    add_test(NAME clones COMMAND test-clones)
 
     qt_add_executable(test-themecatalog tests/test_themecatalog.cpp)
     add_theme_catalog(test-themecatalog)

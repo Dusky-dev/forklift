@@ -40,16 +40,22 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         }
         // a Flatpak operation leaves the pacman databases alone
         if (m_transaction.isFlatpak()) {
+            if (success && m_transaction.kind() == Transaction::FlatpakApply) {
+                m_pending.flatpak.clear();
+                emit pendingChanged();
+            }
             m_flatpak.refresh();
         } else if (m_transaction.kind() != Transaction::RateMirrors) {
             // ranking the mirrors changes no package
             reload();
         }
     });
+    connect(&m_flatpak, &FlatpakClient::changed, this, &Backend::prunePendingFlatpak);
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
     connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
     connect(&m_binaries, &BinaryClient::changed, this, &Backend::gitUpdateCountChanged);
+    connect(&m_clones, &CloneClient::changed, this, &Backend::gitUpdateCountChanged);
     connect(&m_git, &GitClient::projectsChanged, this, [this] {
         // an AUR package that has the name of one from a project is another package
         QSet<QString> elsewhere;
@@ -131,6 +137,10 @@ void Backend::setFlatpakEnabled(bool enabled) {
         m_flatpak.refresh();
     } else {
         m_flatpak.clear();
+        if (!m_pending.flatpak.isEmpty()) {
+            m_pending.flatpak.clear();
+            emit pendingChanged();
+        }
     }
 }
 
@@ -235,6 +245,8 @@ void Backend::refreshProjects() {
         m_git.checkUpdates(false);
         m_binaries.refresh();
         m_binaries.checkUpdates(false);
+        m_clones.refresh();
+        m_clones.checkUpdates(false);
     }
 }
 
@@ -244,16 +256,59 @@ QUrl Backend::takeStartupFile() {
     return file;
 }
 
-void Backend::installFlatpak(const QString& id) {
-    if (m_flatpakEnabled) {
-        m_transaction.prepareFlatpak(Transaction::FlatpakInstall, {m_flatpak.title(id)}, m_flatpak.installArguments(id));
-    }
+bool Backend::isFlatpakPending(const QString& id, const QString& copy) const {
+    return std::ranges::any_of(m_pending.flatpak, [&](const PendingFlatpak& app) { return app.is(id, copy); });
 }
 
-void Backend::removeFlatpak(const QString& key) {
-    if (m_flatpakEnabled) {
-        m_transaction.prepareFlatpak(Transaction::FlatpakRemove, {m_flatpak.installedTitle(key)}, m_flatpak.removeArguments(key),
-            m_flatpak.cleanupArguments(key));
+void Backend::toggleFlatpakPending(const QString& id, const QString& copy) {
+    if (m_pending.flatpak.removeIf([&](const PendingFlatpak& app) { return app.is(id, copy); }) == 0) {
+        const auto arguments = copy.isEmpty() ? m_flatpak.installArguments(id) : m_flatpak.removeArguments(copy);
+        if (!m_flatpakEnabled || arguments.isEmpty()) {
+            return;
+        }
+        m_pending.flatpak.append({id, copy, copy.isEmpty() ? m_flatpak.title(id) : m_flatpak.installedTitle(copy)});
+    }
+    emit pendingChanged();
+}
+
+void Backend::applyPendingFlatpak() {
+    if (!m_flatpakEnabled) {
+        return;
+    }
+    QStringList install;
+    QStringList remove;
+    QList<QStringList> runs;
+    QList<QStringList> cleanups;
+    for (const auto& app : std::as_const(m_pending.flatpak)) {
+        const auto arguments = app.removal() ? m_flatpak.removeArguments(app.key) : m_flatpak.installArguments(app.id);
+        if (arguments.isEmpty()) {
+            continue;
+        }
+        (app.removal() ? remove : install) << app.title;
+        runs << arguments;
+        if (app.removal()) {
+            if (const auto cleanup = m_flatpak.cleanupArguments(app.key); !cleanups.contains(cleanup)) {
+                cleanups << cleanup;
+            }
+        }
+    }
+    m_transaction.prepareFlatpakChanges(install, remove, runs, cleanups);
+}
+
+void Backend::prunePendingFlatpak() {
+    // while it is read, or without the command, nothing is known about what changed
+    if (m_flatpak.loading() || !m_flatpak.available()) {
+        return;
+    }
+    const auto gone = m_pending.flatpak.removeIf([this](const PendingFlatpak& app) {
+        if (app.removal()) {
+            return m_flatpak.removeArguments(app.key).isEmpty();
+        }
+        // a catalogue that could not be loaded says nothing
+        return m_flatpak.app(app.id, {}).installed || (m_flatpak.appCount() > 0 && m_flatpak.installArguments(app.id).isEmpty());
+    });
+    if (gone > 0) {
+        emit pendingChanged();
     }
 }
 

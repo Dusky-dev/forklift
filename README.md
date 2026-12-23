@@ -35,13 +35,14 @@ its settings folder are still called `cachyos-pi`.
 - **Tags** are categories of your own for installed repository and AUR packages. They
   are kept in `~/.config/CachyOS/cachyos-pi/tags.json`, which can be backed up or
   copied to another computer, and stay when a package is removed.
-- **Pending changes**: the install or remove icon of an app adds it to a list, which the
-  Pending page shows. "Apply" shows everything that will change and then does it: first
-  the installations, then the removals (each asks for its own permission), and last the AUR
-  packages, after the usual review. Flatpak apps are installed and removed one by one.
+- **The queue**: Install and Remove add an app to a queue instead of acting at once.
+  A bar at the bottom shows what is in it, and "View" lists it. "Apply" shows what will
+  change and then does it: first the repository packages (installations and removals
+  each ask for their own permission), then the Flatpak apps, and last the AUR packages,
+  each after its review. AppImages and programs from Git projects are not queued.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
-  Ctrl+A everything listed. The selection can be tagged or added to the removals. Elsewhere
-  the same clicks add packages to the installations.
+  Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere
+  the same clicks queue packages for installation.
 - **Sorting** by name, repository, size or date, and by votes or popularity in the AUR.
 - **Launch** starts an installed app from its page.
 - **Updates** are all ticked at first. Untick a package to leave it as it is this time;
@@ -99,9 +100,18 @@ its settings folder are still called `cachyos-pi`.
   not the libraries or data next to them. Other programs in `~/.local/bin` and `~/bin`
   are listed as untracked; link one to its project to get updates for it. Links and short
   scripts that only start another program, such as the commands pip installs, are left out
-  of that list. The page lists everything
+  of that list.
+  "Clone…" copies the source code of a project into a folder you pick, with `git clone`,
+  and "Add a folder I have…" lists a clone you made yourself. This works with any https or
+  ssh address, not only the three sites. New commits of the branch you are on are looked
+  for every six hours, and "Update" moves the branch forward to them. It never merges,
+  rebases or overwrites: with commits of your own, or a changed, new or ignored file in
+  the way, the folder stays as it is and the page says why. Git uses your configuration
+  and logins there, but runs no hooks and never asks for a password. Nothing in the
+  folder is built or run. "Remove" only takes a clone off the list, unless you choose to
+  move a folder Forklift made to the trash too. The page lists everything
   that came from a project, AppImages included, and the Updates page points to it
-  when there is something new. Projects, packages and programs are recorded in
+  when there is something new. Projects, packages, programs and clones are recorded in
   `~/.local/share/cachyos-pi/git-projects.json`.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
@@ -112,10 +122,11 @@ its settings folder are still called `cachyos-pi`.
   To see the desktop through the window, turn on **Transparent background**
   under **Settings → Appearance** and restart the app. Adjust the opacity
   from 30% to 100%. Your compositor controls whether the background blurs.
-  The window has its own title bar in the colours of the theme; **System title bar**
+  The window has its own title bar in the colours of the theme, on Plasma with the
+  buttons of your window decoration; **System title bar**
   in the same place brings back the one of your desktop after a restart.
   **Follow system appearance** keeps the bar but takes the colours of the desktop, and on
-  Plasma the background and buttons of your window decoration.
+  Plasma the background of your window decoration too.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `cachyos-pi-helper`, a tiny pkexec helper that only accepts
   `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit`, `install-file`, `rate-mirrors` (which runs
@@ -300,6 +311,7 @@ the package database, so they are only done in the app.
 | `src/sourceclient.*`, `src/recipe.*` | building a project from its PKGBUILD: download, review, what it needs |
 | `src/sandbox.*` | what a build may see, and how it is shut off from the rest |
 | `src/binaryclient.*`, `src/binaries.*` | plain programs from projects, and the bin folders of the user |
+| `src/cloneclient.*`, `src/clones.*` | clones of projects in folders of the user: clone, check, update |
 | `src/projectrecord.*` | the file that projects, packages and programs are recorded in |
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/pkgscan.*` | static PKGBUILD and script check |
