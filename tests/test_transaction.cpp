@@ -19,7 +19,9 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
         REQUIRE(pi::file_utils::write_file(path.native(), "#!/bin/sh\n" + code + "\n"));
         std::filesystem::permissions(path, std::filesystem::perms::owner_all);
     };
-    script("pacman-conf", std::format("echo '[options]\nRootDir = {}\nDBPath = {}\n[core]'", db.config.root_dir, db.config.db_path));
+    // planning reads this first: it waits there for as long as `held` exists
+    const auto held = root / "held";
+    script("pacman-conf", std::format("while [ -e '{}' ]; do /usr/bin/sleep 0.01; done\necho '[options]\nRootDir = {}\nDBPath = {}\n[core]'", held.native(), db.config.root_dir, db.config.db_path));
     script("pkexec", "echo \"$@\"");
     std::filesystem::create_symlink("/usr/bin/tar", root / "tar");
     REQUIRE(qputenv("PATH", root.c_str()));
@@ -41,6 +43,15 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
 
     Transaction tx;
     QSignalSpy changed(&tx, &Transaction::stateChanged);
+    // A plan that is ready soon enough is delivered before prepare() returns, so its signal may already be over.
+    const auto planned = [&] {
+        while (tx.state() == Transaction::Planning) {
+            if (!changed.wait()) {
+                return false;
+            }
+        }
+        return true;
+    };
     REQUIRE(qputenv("CACHYOS_PI_HELPER", (root / "missing").c_str()));
     tx.prepare(Transaction::Install, {u"app"_s}, extra);
     REQUIRE_FALSE(tx.planError().isEmpty());
@@ -51,7 +62,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.prepare(Transaction::Install, {u"missing"_s});
     tx.cancel();
     tx.prepare(Transaction::Install, {u"app"_s, u"app"_s}, extra);
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     REQUIRE(tx.state() == Transaction::Confirm);
     REQUIRE(tx.planError().isEmpty());
     CHECK(tx.planCount() == 2);
@@ -63,22 +74,24 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK(tx.optionals().at(2).description == u"Extra support"_s);
     tx.toggleOptional(u"other"_s);
     CHECK(tx.state() == Transaction::Confirm);
+    REQUIRE(pi::file_utils::write_file(held.native(), ""));
     tx.toggleOptional(u"bonus"_s);
     CHECK(tx.replanning());
     CHECK(tx.planCount() == 2);
-    REQUIRE(changed.wait());
+    std::filesystem::remove(held);
+    REQUIRE(planned());
     CHECK(tx.planCount() == 3);
     tx.toggleOptional(u"extra"_s);
-    while (tx.state() == Transaction::Planning) {
-        REQUIRE(changed.wait());
-    }
+    REQUIRE(planned());
     CHECK(tx.planCount() == 1);
     CHECK(tx.selectedOptionals().isEmpty());
     CHECK_FALSE(std::ranges::contains(tx.optionals(), u"bonus"_s, &Addon::name));
+    REQUIRE(pi::file_utils::write_file(held.native(), ""));
     tx.toggleOptional(u"addon"_s);
     tx.confirm();
     CHECK(tx.state() == Transaction::Planning);
-    REQUIRE(changed.wait());
+    std::filesystem::remove(held);
+    REQUIRE(planned());
     REQUIRE(tx.state() == Transaction::Confirm);
     CHECK(tx.replacements() == QStringList{u"legacy"_s});
     CHECK(tx.planCount() == 3);
@@ -95,7 +108,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
 
     // An explicitly requested package keeps its install reason even when offered by another target.
     tx.prepare(Transaction::Install, {u"extra"_s, u"bonus"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     tx.confirm();
     REQUIRE(done.wait());
     CHECK(tx.success());
@@ -104,11 +117,11 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
 
     // Upgrading an existing optional package must not demote it.
     tx.prepare(Transaction::Install, {u"player"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     tx.toggleOptional(u"codec"_s);
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     tx.toggleOptional(u"bonus"_s);
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     tx.confirm();
     REQUIRE(done.wait());
     CHECK(tx.success());
@@ -119,9 +132,9 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     for (const auto& verb : {u"install"_s, u"mark-dependencies"_s}) {
         script("pkexec", "echo \"$@\"\nif [ \"$2\" = " + verb.toStdString() + " ]; then exit 126; fi");
         tx.prepare(Transaction::Install, {u"extra"_s});
-        REQUIRE(changed.wait());
+        REQUIRE(planned());
         tx.toggleOptional(u"bonus"_s);
-        REQUIRE(changed.wait());
+        REQUIRE(planned());
         tx.confirm();
         REQUIRE(done.wait());
         CHECK_FALSE(tx.success());
@@ -136,20 +149,20 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     }
     script("pkexec", "echo \"$@\"");
     tx.prepare(Transaction::Install, {u"app"_s}, {{u"broken"_s, {}, true}});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     CHECK_FALSE(tx.planError().isEmpty());
     tx.toggleOptional(u"broken"_s);
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     CHECK(tx.planError().isEmpty());
     CHECK(std::ranges::contains(tx.optionals(), u"addon"_s, &Addon::name));
     tx.cancel();
     tx.prepare(Transaction::Remove, {u"old"_s, u"legacy"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     CHECK(tx.planError().startsWith(u"old cannot be removed"_s));
     CHECK(tx.planError().contains(u"Needed by: consumer"_s));
     tx.cancel();
     tx.prepare(Transaction::Upgrade, {});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     CHECK(tx.optionals().isEmpty());
     CHECK(tx.replacements() == QStringList{u"legacy"_s});
     tx.confirm();
@@ -159,7 +172,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
 
     // What a build needs is installed as a dependency, the packages asked for included.
     tx.prepare(Transaction::InstallNeeded, {u"bonus"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     REQUIRE(tx.planError().isEmpty());
     tx.confirm();
     REQUIRE(done.wait());
@@ -175,7 +188,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.prepare(Transaction::InstallFile, {u"filed"_s});
     CHECK(tx.state() == Transaction::Idle);
     tx.prepareFile(u"filed"_s, QString::fromStdString(file), "\x01\xab"_ba);
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     REQUIRE(tx.planError().isEmpty());
     CHECK(tx.planCount() == 2);
     tx.confirm();
@@ -189,14 +202,14 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.prepareChanges({u"extra"_s}, {});
     CHECK(tx.state() == Transaction::Idle);
     tx.prepareChanges({u"extra"_s}, {u"consumer"_s, u"legacy"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     REQUIRE(tx.planError().isEmpty());
     CHECK(tx.summary().startsWith(u"Packages to install: 1 ("_s));
     CHECK(tx.summary().endsWith(u"Packages to remove: 2."_s));
     CHECK(tx.planCount() == 3);
     CHECK(tx.replacements().isEmpty());
     tx.toggleOptional(u"bonus"_s);
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     tx.confirm();
     REQUIRE(done.wait());
     CHECK(tx.success());
@@ -207,7 +220,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
 
     // What the new package replaces is gone before the removal run.
     tx.prepareChanges({u"addon"_s}, {u"consumer"_s, u"legacy"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     CHECK(tx.replacements() == QStringList{u"legacy"_s});
     tx.confirm();
     REQUIRE(done.wait());
@@ -218,7 +231,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     // A removal that fails after the installation says what was done.
     script("pkexec", "echo \"$@\"\nif [ \"$2\" = remove ]; then exit 126; fi");
     tx.prepareChanges({u"extra"_s}, {u"consumer"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     tx.confirm();
     REQUIRE(done.wait());
     CHECK_FALSE(tx.success());
@@ -226,13 +239,13 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.dismiss();
     script("pkexec", "echo \"$@\"");
     tx.prepareChanges({u"extra"_s}, {u"old"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     CHECK(tx.planError().contains(u"Needed by: consumer"_s));
     tx.cancel();
 
     // An update that is left out is not in the plan, and its package is named to the helper.
     tx.prepare(Transaction::Upgrade, {u"codec"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     CHECK(tx.planError().isEmpty());
     CHECK_FALSE(std::ranges::contains(tx.plan(), u"codec"_s, &PlanEntry::name));
     CHECK(tx.summary().endsWith(u"except for: codec."_s));
