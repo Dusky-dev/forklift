@@ -99,7 +99,7 @@ ThemeEntry systemTheme(const pi::theme::Theme& classic) {
     hero.button        = onAccent.rgba();
     hero.buttonHover   = hero.sub;
     hero.ink           = hero.stops.front();
-    hero.image         = "builtin:cachyos-pi";
+    hero.image         = "builtin:forklift";
     return {u"system"_s, artwork(hero, {}), std::move(theme)};
 }
 
@@ -114,7 +114,7 @@ ThemeEntry ThemeCatalog::find(const QString& id) const {
 }
 
 void ThemeCatalog::reload(const QString& selected) {
-    const QDir staged(QCoreApplication::applicationDirPath() + u"/cachyos-pi-data/themes"_s);
+    const QDir staged(QCoreApplication::applicationDirPath() + u"/forklift-data/themes"_s);
     load(staged.exists() ? staged : QDir(QString::fromUtf8(PI_THEME_DIR)), QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)), selected);
 }
 

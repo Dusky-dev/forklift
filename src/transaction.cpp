@@ -60,12 +60,12 @@ QStringView latest(QStringView line) {
 }  // namespace
 
 QString Transaction::helperPath() {
-    if (auto path = qEnvironmentVariable("CACHYOS_PI_HELPER"); !path.isEmpty()) {
+    if (auto path = qEnvironmentVariable("FORKLIFT_HELPER"); !path.isEmpty()) {
         return path;
     }
     // an uninstalled build runs its own helper, behind polkit's generic prompt
     const auto installed = u"" PI_HELPER_PATH ""_s;
-    return QFileInfo::exists(installed) ? installed : QCoreApplication::applicationDirPath() + u"/cachyos-pi-helper"_s;
+    return QFileInfo::exists(installed) ? installed : QCoreApplication::applicationDirPath() + u"/forklift-helper"_s;
 }
 
 Transaction::Transaction(QObject* parent) : QObject(parent) {}

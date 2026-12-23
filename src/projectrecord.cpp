@@ -19,7 +19,7 @@ struct Text {
 };
 
 QString recordFolder() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/cachyos-pi"_s;
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/forklift"_s;
 }
 
 QString recordPath() {

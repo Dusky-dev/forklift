@@ -78,7 +78,7 @@ class TestHelper : public QObject {
         QCOMPARE(exitCode, 0);
         QCOMPARE(output, u"fake cachyos-rate-mirrors  sigpipe=ignored setsid=yes\n"_s);
         // the helper says what it starts; the GUI tells a refused authentication by its absence
-        QCOMPARE(m_errors, u"cachyos-pi-helper: running cachyos-rate-mirrors\n"_s);
+        QCOMPARE(m_errors, u"forklift-helper: running cachyos-rate-mirrors\n"_s);
     }
 
     void replacements() {
@@ -177,7 +177,7 @@ class TestHelper : public QObject {
         if (leader) {
             process.setChildProcessModifier([] { ::setpgid(0, 0); });
         }
-        env.insert(u"CACHYOS_PI_HELPER_BINDIR"_s, m_dir.path());
+        env.insert(u"FORKLIFT_HELPER_BINDIR"_s, m_dir.path());
         process.setProcessEnvironment(env);
         process.start(u"" HELPER ""_s, args);
         if (!process.waitForFinished() || process.exitStatus() != QProcess::NormalExit) {

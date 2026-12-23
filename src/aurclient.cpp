@@ -137,7 +137,7 @@ QString dependName(QString depend) {
 
 QNetworkRequest request(const QUrl& url) {
     QNetworkRequest req(url);
-    req.setHeader(QNetworkRequest::UserAgentHeader, u"cachyos-pi/" PI_VERSION ""_s);
+    req.setHeader(QNetworkRequest::UserAgentHeader, u"forklift/" PI_VERSION ""_s);
     req.setTransferTimeout(20000);
     return req;
 }

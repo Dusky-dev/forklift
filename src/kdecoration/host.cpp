@@ -143,7 +143,7 @@ class Window : public QObject, public DecoratedWindowPrivateV4 {
     void requestToggleKeepAbove() override { }
     void requestToggleKeepBelow() override { }
     void requestShowWindowMenu(const QRect&) override { }
-    QString windowClass() const override { return QStringLiteral("cachyos-pi"); }
+    QString windowClass() const override { return QStringLiteral("forklift"); }
     bool hasApplicationMenu() const override { return false; }
     bool isApplicationMenuActive() const override { return false; }
     void showApplicationMenu(int) override { }

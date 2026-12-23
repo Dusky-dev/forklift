@@ -34,7 +34,7 @@ class TestThemeCatalog : public QObject {
         const auto vendor    = QFile::encodeName(dir.filePath(u"classic.json"_s));
         const auto user      = QFile::encodeName(dir.filePath(u"mine/theme.json"_s));
         const auto inherited = R"({"name":"Mine","extends":"classic"})";
-        QVERIFY(pi::file_utils::write_file(vendor, classic.replace("builtin:cachyos-pi", filename.toUtf8())));
+        QVERIFY(pi::file_utils::write_file(vendor, classic.replace("builtin:forklift", filename.toUtf8())));
         QVERIFY(pi::file_utils::write_file(user, inherited));
 
         catalog.load(dir, dir);

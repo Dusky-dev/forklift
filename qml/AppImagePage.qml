@@ -23,7 +23,7 @@ Item {
         addDialog.open();
     }
 
-    // Started as "cachyos-pi some.AppImage": the file is offered once AppImage support is on.
+    // Started as "forklift some.AppImage": the file is offered once AppImage support is on.
     function offerStartupFile(): void {
         if (!ready || !Backend.hasStartupFile)
             return;

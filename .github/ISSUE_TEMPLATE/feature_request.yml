@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest a feature, improvement or change to the CachyOS picks in Package Installer
+description: Suggest a feature, improvement or change to the CachyOS picks in Forklift
 title: "[FEATURE] "
 labels: ["enhancement"]
 body:
@@ -31,7 +31,7 @@ body:
     id: summary
     attributes:
       label: Proposed change
-      description: What should Package Installer do differently? For a change to the CachyOS picks, include the exact package name and category.
+      description: What should Forklift do differently? For a change to the CachyOS picks, include the exact package name and category.
     validations:
       required: true
 

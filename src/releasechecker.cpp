@@ -34,7 +34,7 @@ ReleaseChecker::ReleaseChecker(const QString& folder, const QString& lastCheckKe
 
 QNetworkReply* ReleaseChecker::ask(const Question& question, QNetworkRequest::CacheLoadControl load) {
     QNetworkRequest request(appimage::releaseUrl(question.source, question.preReleases));
-    request.setHeader(QNetworkRequest::UserAgentHeader, u"cachyos-pi/" PI_VERSION ""_s);
+    request.setHeader(QNetworkRequest::UserAgentHeader, u"forklift/" PI_VERSION ""_s);
     request.setTransferTimeout(20000);
     if (question.source.forge == appimage::Forge::GitHub) {
         request.setRawHeader("Accept", "application/vnd.github+json");

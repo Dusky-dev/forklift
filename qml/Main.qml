@@ -213,7 +213,7 @@ ApplicationWindow {
     minimumHeight: 520 + windowFrame.titleBarHeight
     visible: true
     flags: Look.ownTitleBar ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
-    title: qsTr("CachyOS Package Installer")
+    title: "Forklift"
     color: Look.windowClear
 
     // room for the title bar, which is not in here because dialogs would cover it
@@ -304,7 +304,7 @@ ApplicationWindow {
                 Image {
                     width: 34
                     height: 34
-                    source: "icons/cachyos-pi.png"
+                    source: "icons/forklift.png"
                     sourceSize: Qt.size(68, 68)
                 }
 
@@ -312,7 +312,7 @@ ApplicationWindow {
                     anchors.verticalCenter: brand.verticalCenter
 
                     PlainText {
-                        text: qsTr("CachyOS")
+                        text: "Forklift"
                         font.pixelSize: Look.fontTitle
                         font.weight: Font.Bold
                     }

@@ -12,8 +12,8 @@ own=no
 [ "$session" = "$$" ] && own=yes
 echo "fake ${0##*/} $* sigpipe=$pipe setsid=$own"
 while [ "$#" -gt 0 ]; do
-    if [ "$1" = "--hookdir" ] && [ -f "$2"/00-cachyos-pi-??????.hook ]; then
-        cat "$2"/00-cachyos-pi-??????.hook
+    if [ "$1" = "--hookdir" ] && [ -f "$2"/00-forklift-??????.hook ]; then
+        cat "$2"/00-forklift-??????.hook
     fi
     case "$1" in
         */package.pkg.tar) echo "content: $(cat "$1") mode: $(stat -c %a "$1") folder: $(stat -c %a "${1%/*}")" ;;

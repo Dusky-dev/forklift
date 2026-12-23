@@ -36,7 +36,7 @@ bool AssetDownload::start(const appimage::Asset& asset, appimage::Forge forge, c
     m_hash.reset();
 
     QNetworkRequest request(asset.url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, u"cachyos-pi/" PI_VERSION ""_s);
+    request.setHeader(QNetworkRequest::UserAgentHeader, u"forklift/" PI_VERSION ""_s);
     request.setTransferTimeout(20000);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     m_reply = m_network.get(request);
