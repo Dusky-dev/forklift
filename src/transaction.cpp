@@ -316,6 +316,12 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
         m_args = QStringList{u"--makepkg"_s, QStringLiteral(PI_SCAN_PATH)} + m_args;
     }
     begin(AurInstall, names);
+    if (m_planError.isEmpty()) {
+        if (const auto obstacle = filescan::startObstacle(QString::fromLatin1(filescan::MAKEPKG)); !obstacle.isEmpty()) {
+            m_planError = tr("Packages from the AUR cannot be built. %1").arg(obstacle);
+            emit planChanged();
+        }
+    }
 }
 
 void Transaction::installAnyway() {

@@ -41,6 +41,24 @@ class TestFilescan : public QObject {
         QCOMPARE(filescan::imageOffset("#!/bin/sh"), 0);
     }
 
+    void scriptsThatCannotStart() {
+        QTemporaryDir folder;
+        const auto script = [&folder](const char* name, const char* text, bool executable = true) {
+            QFile file(folder.filePath(QString::fromLatin1(name)));
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write(text);
+                file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | (executable ? QFile::ExeOwner : QFile::Permission()));
+            }
+            return file.fileName();
+        };
+        QCOMPARE(filescan::startObstacle(script("fine", "#! /bin/sh -e\n")), QString());
+        QCOMPARE(filescan::startObstacle(script("binary", "\x7f" "ELF")), QString());
+        QVERIFY(filescan::startObstacle(folder.filePath(u"gone"_s)).contains(u"is missing"_s));
+        QVERIFY(filescan::startObstacle(script("plain", "#!/bin/sh\n", false)).contains(u"may not be executed"_s));
+        const auto broken = filescan::startObstacle(script("broken", "#!/gone/bash\n"));
+        QVERIFY2(broken.contains(u"/gone/bash does not exist"_s) && !broken.contains(u"link"_s), qPrintable(broken));
+    }
+
     // The app is scanned by its own rules when it updates itself, and by those of the version
     // that is installed. So what a rule looks for must not be in any file that is installed.
     void installedFilesAreNoFindings() {

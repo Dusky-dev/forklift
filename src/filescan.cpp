@@ -346,9 +346,33 @@ qint64 imageOffset(const QByteArray& header) {
     return start < LARGEST ? static_cast<qint64>(start + quint64{size} * count) : 0;
 }
 
+QString startObstacle(const QString& path) {
+    QFile file(path);
+    if (!file.exists()) {
+        return tr("%1 is missing. Reinstall the package it belongs to.").arg(path);
+    }
+    if (!QFileInfo(path).isExecutable()) {
+        return tr("%1 may not be executed.").arg(path);
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    static const QRegularExpression shebang(u"^#![ \\t]*([^\\s]+)"_s);
+    const auto interpreter = shebang.match(QString::fromLocal8Bit(file.readLine(4096))).captured(1);
+    if (interpreter.isEmpty() || QFileInfo(interpreter).isExecutable()) {
+        return {};
+    }
+    const QFileInfo named(interpreter);
+    // these folders are links to /usr/bin, until an installer from elsewhere puts a real one there
+    if (const auto folder = named.path(); QStringList{u"/usr/sbin"_s, u"/sbin"_s, u"/bin"_s}.contains(folder) && QFileInfo(u"/usr/bin/"_s + named.fileName()).isExecutable()) {
+        return tr("%1 cannot start because %2 does not exist. %3 should be a link to /usr/bin on this system, but it is not.").arg(path, interpreter, folder);
+    }
+    return tr("%1 cannot start because %2 does not exist.").arg(path, interpreter);
+}
+
 int runMakepkg(const QStringList& arguments) {
     const auto started = QDateTime::currentDateTime();
-    const auto program = u"/usr/bin/makepkg"_s;
+    const auto program = QString::fromLatin1(MAKEPKG);
     qunsetenv(MAKEPKG_VARIABLE);
     QTextStream out(stdout);
     QProcess makepkg;
@@ -356,6 +380,9 @@ int runMakepkg(const QStringList& arguments) {
     makepkg.setInputChannelMode(QProcess::ForwardedInputChannel);
     makepkg.start(program, arguments);
     if (!makepkg.waitForFinished(-1) || makepkg.exitStatus() != QProcess::NormalExit) {
+        // paru shows what is written here, and does not know a reason itself
+        const auto obstacle = startObstacle(program);
+        QTextStream(stderr) << (obstacle.isEmpty() ? tr("%1 did not finish: %2").arg(program, makepkg.errorString()) : obstacle) << Qt::endl;
         return 1;
     }
     // only this step of paru makes packages, the others fetch and unpack the sources

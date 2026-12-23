@@ -51,6 +51,12 @@ constexpr auto FOUND_MARK = "forklift-scan: FOUND ";
 /// Set for forklift-scan when it stands in for makepkg.
 constexpr auto MAKEPKG_VARIABLE = "PI_SCAN_MAKEPKG";
 
+constexpr auto MAKEPKG = "/usr/bin/makepkg";
+
+/// Why the script `path` cannot be started; empty when it can. The system only says "No such
+/// file", also when the script is there and the shell that it names is not.
+[[nodiscard]] QString startObstacle(const QString& path);
+
 /// Runs makepkg with `arguments` and scans the packages it made. Its exit code, or 1 when
 /// something was found, so that paru does not install them.
 int runMakepkg(const QStringList& arguments);
