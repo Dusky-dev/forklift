@@ -536,6 +536,20 @@ ApplicationWindow {
         }
     }
     Component {
+        id: gitRecipePage
+        GitRecipePage {
+            onBack: root.back()
+        }
+    }
+
+    Connections {
+        target: Backend.source
+
+        function onReviewReady(): void {
+            root.openPage(gitRecipePage, {});
+        }
+    }
+    Component {
         id: settingsPage
         SettingsPage {}
     }

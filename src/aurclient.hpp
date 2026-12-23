@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "cachefolder.hpp"
 #include "gitoutput.hpp"
 #include "pkgscan.hpp"
 #include "process.hpp"
@@ -8,7 +9,6 @@
 #include <QDateTime>
 #include <QHash>
 #include <QSet>
-#include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
@@ -208,7 +208,7 @@ class AurClient : public QObject {
     void checkUpdates();
     void clearUpdates();
     /// Keeps the build directories while a build may still use them. The next start removes them.
-    void keepCheckouts() { m_keepCheckouts = true; }
+    void keepCheckouts() { m_cache.keep(); }
 
  signals:
     void resultsChanged();
@@ -293,9 +293,7 @@ class AurClient : public QObject {
     AurPackage m_details;
     QString m_pkgbuild;
     QString m_revision;
-    QString m_cacheRoot;                     ///< checkouts of this window only
-    std::unique_ptr<QLockFile> m_cacheLock;  ///< held while the window lives
-    bool m_keepCheckouts = false;
+    CacheFolder m_cache{QStringLiteral("aur")};  ///< the checkouts: they live as long as the window they were reviewed in
     int m_cloneCount = 0;
     QHash<QString, Checkout> m_checkouts;  ///< by package base, the most recent clone
     QHash<QString, QString> m_pkgbaseOf;   ///< package name -> package base

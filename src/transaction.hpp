@@ -96,7 +96,10 @@ class Transaction : public QObject {
         MarkDependency,
         InstallFile,
         /// Installs and removes in one go.
-        Apply };
+        Apply,
+
+        InstallNeeded,
+        BuildSource };
     Q_ENUM(Kind)
 
     explicit Transaction(QObject* parent = nullptr);
@@ -123,7 +126,7 @@ class Transaction : public QObject {
     /// A flatpak operation; it runs as the user and Flatpak asks for permission itself.
     bool isFlatpak() const;
     /// Only work done as the user can be stopped; pacman is never interrupted.
-    bool cancellable() const { return m_state == Running && (m_kind == AurInstall || isFlatpak()); }
+    bool cancellable() const { return m_state == Running && (m_kind == AurInstall || m_kind == BuildSource || isFlatpak()); }
 
     /// Starts a new operation and computes what it would do. Ignored while one is active.
     void prepare(Kind kind, const QStringList& targets, const QList<Addon>& companions = {});
@@ -136,6 +139,8 @@ class Transaction : public QObject {
     /// Installs the package `name` from the file `path`, which has to have the checksum
     /// `sha256`, with the dependencies the repositories have.
     void prepareFile(const QString& name, const QString& path, const QByteArray& sha256);
+    /// Runs bubblewrap with `arguments`, which build the package `name` as the user; see sandbox.
+    void prepareBuild(const QString& name, const QStringList& arguments);
     /// Runs `flatpak` with `arguments`; `names` is what the dialog calls the operation.
     /// `cleanup` is a second run that follows a successful first one and may fail.
     void prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup = {});
@@ -160,7 +165,7 @@ class Transaction : public QObject {
     static QString helperPath();
     void setState(State state);
     void begin(Kind kind, const QStringList& targets, const QStringList& removals = {});
-    bool plansInstall() const { return m_kind == Install || m_kind == Apply; }
+    bool plansInstall() const { return m_kind == Install || m_kind == InstallNeeded || m_kind == Apply; }
     void replan();
     void launch(const QString& program, const QStringList& args, const QString& workingDirectory);
     void interrupt();

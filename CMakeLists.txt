@@ -118,7 +118,8 @@ add_subdirectory(libpi)
 ##
 ## PKGBUILD scanner: text analysis only, shared by the GUI, the CLI and the tests.
 ##
-add_library(pi-scan STATIC src/files.hpp src/pkgscan.hpp src/pkgscan.cpp src/gitoutput.hpp src/gitoutput.cpp)
+add_library(pi-scan STATIC src/files.hpp src/pkgscan.hpp src/pkgscan.cpp src/gitoutput.hpp src/gitoutput.cpp
+    src/recipe.hpp src/recipe.cpp)
 target_include_directories(pi-scan PUBLIC src)
 target_link_libraries(pi-scan PUBLIC Qt6::Core PRIVATE pi::pi project_options project_warnings)
 # the GUI registers Finding, ScriptFile and DiffRun for QML
@@ -154,6 +155,10 @@ qt_add_executable(${PROJECT_NAME}
     src/flatpakclient.hpp src/flatpakclient.cpp
     src/appimageclient.hpp src/appimageclient.cpp
     src/gitclient.hpp src/gitclient.cpp
+    src/gitrun.hpp src/gitrun.cpp
+    src/sourceclient.hpp src/sourceclient.cpp
+    src/sandbox.hpp src/sandbox.cpp
+    src/cachefolder.hpp src/cachefolder.cpp
     src/assetdownload.hpp src/assetdownload.cpp
     src/releasechecker.hpp src/releasechecker.cpp
     src/iconprovider.hpp src/iconprovider.cpp
@@ -211,6 +216,8 @@ set(PI_QML_FILES
     qml/ProjectDialog.qml
     qml/GitPage.qml
     qml/GitPackagePage.qml
+    qml/GitRecipePage.qml
+    qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/Toggle.qml
     qml/InfoItem.qml
@@ -376,6 +383,13 @@ if(BUILD_TESTING)
     target_link_libraries(test-gitoutput PRIVATE pi-scan project_options Qt6::Test)
     add_test(NAME gitoutput COMMAND test-gitoutput)
 
+    qt_add_executable(test-recipe tests/test_recipe.cpp
+        src/sandbox.hpp src/sandbox.cpp
+        src/cachefolder.hpp src/cachefolder.cpp
+        src/gitrun.hpp src/gitrun.cpp)
+    target_link_libraries(test-recipe PRIVATE pi-scan pi::pi project_options project_warnings Qt6::Test)
+    add_test(NAME recipe COMMAND test-recipe)
+
     qt_add_executable(test-pkglist tests/test_pkglist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/packagelist.hpp src/packagelist.cpp
@@ -424,7 +438,7 @@ if(BUILD_TESTING)
     add_test(NAME helper COMMAND test-helper)
 
     qt_add_executable(test-transaction tests/test_transaction.cpp src/transaction.cpp src/transaction.hpp
-        $<TARGET_OBJECTS:pi_doctest_main>)
+        src/sandbox.hpp src/sandbox.cpp $<TARGET_OBJECTS:pi_doctest_main>)
     target_compile_definitions(test-transaction PRIVATE PI_HELPER_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
     target_include_directories(test-transaction PRIVATE src libpi/tests)
     target_link_libraries(test-transaction PRIVATE pi::pi project_options project_warnings doctest::doctest Qt6::Test Qt6::Qml Qt6::Gui Qt6::Concurrent)

@@ -214,6 +214,10 @@ class Handle final {
     /// Dependencies unresolved by installed packages, configured repositories or AssumeInstalled.
     [[nodiscard]] auto unsatisfied(std::span<const std::string> depends) const -> std::vector<std::string>;
 
+    /// The repository packages to install so that `depends` are satisfied, for those that no
+    /// installed package satisfies. What the repositories do not have is left out.
+    [[nodiscard]] auto providers(std::span<const std::string> depends) const -> std::vector<std::string>;
+
     /// The repository that provides `name` to an installation, empty when none has it.
     [[nodiscard]] auto sync_repo(const std::string& name) const -> std::string;
 

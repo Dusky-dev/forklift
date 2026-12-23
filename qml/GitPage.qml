@@ -9,10 +9,12 @@ Item {
     id: root
 
     readonly property GitClient client: Backend.git
+    readonly property SourceClient source: Backend.source
     readonly property AppImageClient appImages: Backend.appImages
     readonly property bool ready: Backend.gitEnabled
     readonly property list<appImageItem> apps: appImages.apps.filter(app => app.source.length > 0)
     readonly property bool empty: apps.length === 0 && client.packages.length === 0 && client.projects.length === 0
+    readonly property bool fetchingAny: client.subject.length > 0 || source.subject.length > 0
     readonly property bool checking: client.checking || appImages.checking
 
     signal openSettings
@@ -20,6 +22,7 @@ Item {
 
     Component.onCompleted: {
         client.clearError();
+        source.clearError();
         appImages.clearMessage();
     }
 
@@ -51,7 +54,7 @@ Item {
                 }
             },
             PillButton {
-                enabled: !root.appImages.busy && root.client.subject.length === 0
+                enabled: !root.appImages.busy && !root.fetchingAny
                 text: qsTr("Add project…")
                 onClicked: projectDialog.open()
             }
@@ -70,7 +73,7 @@ Item {
 
         Row {
             id: fetching
-            visible: root.client.subject.length > 0
+            visible: root.fetchingAny
             width: pageHeader.width
             spacing: 10
 
@@ -83,7 +86,8 @@ Item {
             Muted {
                 anchors.verticalCenter: parent.verticalCenter
                 width: fetching.width - 32 - (stop.visible ? stop.width + 10 : 0)
-                text: !root.client.downloading ? qsTr("Reading %1…").arg(root.client.subject)
+                text: root.source.subject.length > 0 ? qsTr("Downloading the source code of %1…").arg(root.source.subject)
+                    : !root.client.downloading ? qsTr("Reading %1…").arg(root.client.subject)
                     : root.client.progress < 0 ? qsTr("Downloading %1…").arg(root.client.subject)
                     : qsTr("Downloading %1… %2 %").arg(root.client.subject).arg(root.client.progress)
                 font.pixelSize: Look.fontBody
@@ -92,11 +96,14 @@ Item {
 
             PillButton {
                 id: stop
-                visible: root.client.downloading
+                visible: root.client.downloading || root.source.subject.length > 0
                 size: "small"
                 tone: "soft"
                 text: qsTr("Stop")
-                onClicked: root.client.cancelFetch()
+                onClicked: {
+                    root.client.cancelFetch();
+                    root.source.stop();
+                }
             }
         }
 
@@ -105,6 +112,14 @@ Item {
             visible: text.length > 0 && text !== root.appImages.error
             width: pageHeader.width
             text: root.client.error
+            color: Look.danger
+            wrapMode: Text.WordWrap
+        }
+
+        PlainText {
+            visible: text.length > 0
+            width: pageHeader.width
+            text: root.source.error
             color: Look.danger
             wrapMode: Text.WordWrap
         }
@@ -182,7 +197,7 @@ Item {
                             SourceBadge {
                                 id: packageBadge
                                 anchors.verticalCenter: parent.verticalCenter
-                                source: "package"
+                                source: packageRow.modelData.fromSource ? "source" : "package"
                             }
                         }
 
@@ -204,7 +219,7 @@ Item {
 
                         PillButton {
                             visible: packageRow.hasUpdate
-                            enabled: root.client.subject.length === 0
+                            enabled: !root.fetchingAny
                             size: "small"
                             text: qsTr("Review update")
                             Accessible.name: qsTr("Review the update of %1").arg(packageRow.modelData.name)
@@ -316,7 +331,7 @@ Item {
     }
 
     EmptyState {
-        visible: root.ready && root.empty && !root.appImages.busy && root.client.subject.length === 0
+        visible: root.ready && root.empty && !root.appImages.busy && !root.fetchingAny
         anchors.centerIn: root
         plain: true
         title: qsTr("No projects added yet")

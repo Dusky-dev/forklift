@@ -2,6 +2,7 @@
 #include "gitclient.hpp"
 
 #include "appimagedesktop.hpp"
+#include "gitrun.hpp"
 #include "alpmdb.hpp"
 #include "files.hpp"
 #include "process.hpp"
@@ -68,28 +69,6 @@ QString describe(const alpmdb::PackageFile::Exposure& exposure) {
     return exposure.path;
 }
 
-/// How the install script `now` differs from `before`. Empty as well when git is missing.
-git::Diff scriptChanges(const QString& before, const QString& now) {
-    const QTemporaryDir folder;
-    const QDir root(folder.path());
-    for (const auto& [side, text] : {std::pair{u"a"_s, before}, std::pair{u"b"_s, now}}) {
-        QFile file(root.filePath(side + u"/.INSTALL"_s));
-        if (!root.mkpath(side) || !file.open(QIODevice::WriteOnly) || file.write(text.toUtf8()) < 0) {
-            return {};
-        }
-    }
-    QProcess process;
-    process.setWorkingDirectory(root.path());
-    process.setProcessEnvironment(plainEnvironment());
-    process.start(u"git"_s, {u"-c"_s, u"core.attributesFile=/dev/null"_s, u"diff"_s, u"--no-index"_s, u"--no-color"_s, u"--no-ext-diff"_s,
-                                u"--no-textconv"_s, u"--no-prefix"_s, u"--"_s, u"a/.INSTALL"_s, u"b/.INSTALL"_s});
-    // 1: they differ
-    if (!process.waitForFinished(10000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 1) {
-        return {};
-    }
-    return git::readableDiff(QString::fromUtf8(process.readAllStandardOutput()));
-}
-
 /// Reads a downloaded package. What is wrong with a file that is none is in `problem`, and
 /// there is no name then. `ours` says that the installed one came from the same project.
 PackageReview readPackage(const QString& path, const Installed& package, const QString& fileName, bool verified, const QString& ours) {
@@ -112,6 +91,7 @@ PackageReview readPackage(const QString& path, const Installed& package, const Q
     review.file    = fileName;
     review.page    = source ? source->page() : QString();
     review.release = package.release;
+    review.fromSource = !package.recipe.isEmpty();
     review.script  = found->script;
     if (!found->claims.isEmpty()) {
         review.problem = GitClient::tr("This package takes the place of %1 from the repositories, so it is not installed. Such a package could stand in for a part of the system without anyone noticing.")
@@ -136,7 +116,7 @@ PackageReview readPackage(const QString& path, const Installed& package, const Q
         pkgscan::sort(review.findings);
     }
     if (!found->installedVersion.isEmpty() && found->script != found->installedScript) {
-        auto changes      = scriptChanges(found->installedScript, found->script);
+        auto changes      = git::textChanges({{u".INSTALL"_s, found->installedScript}}, {{u".INSTALL"_s, found->script}});
         review.changes    = changes.text;
         review.changeRuns = changes.runs;
     }
@@ -303,13 +283,15 @@ void GitClient::refresh() {
             continue;
         }
         const auto* newest = m_checker.release({.source = *source, .preReleases = package.preReleases});
-        const bool newer   = newest != nullptr && appimage::newerPackage(*newest, tracking(package)) != nullptr;
+        const bool newer   = newest != nullptr
+            && (package.recipe.isEmpty() ? appimage::newerPackage(*newest, tracking(package)) != nullptr : gitprojects::isNews(package.release, newest->tag));
         installed << GitPackage{
             .name    = package.name,
             .version = package.version,
             .summary = local->summary,
             .page    = source->page(),
             .update  = newer ? newest->tag : QString(),
+            .fromSource = !package.recipe.isEmpty(),
         };
     }
     std::ranges::sort(installed, {}, &GitPackage::name);
@@ -352,6 +334,7 @@ void GitClient::fetch(const appimage::Source& source, const appimage::Asset& ass
         .release     = tag,
         .asset       = asset.id,
         .variant     = appimage::variant(asset.name),
+        .recipe      = {},
     };
     m_verified = !asset.sha256.isEmpty();
     setSubject(asset.name);
@@ -363,6 +346,23 @@ void GitClient::onDownloaded(const QString& path, const QByteArray& sha256, cons
         setError(error);
         return;
     }
+    read(path, sha256);
+}
+
+void GitClient::reviewBuilt(const QString& path, const QByteArray& sha256, const Installed& package) {
+    if (!m_subject.isEmpty()) {
+        QFile::remove(path);
+        return;
+    }
+    endReview();
+    clearError();
+    m_pending  = package;
+    m_verified = true;  // it was made here
+    setSubject(QFileInfo(path).fileName());
+    read(path, sha256);
+}
+
+void GitClient::read(const QString& path, const QByteArray& sha256) {
     m_path   = path;
     m_sha256 = sha256;
     emit fetchChanged();  // not downloading any more
@@ -370,7 +370,7 @@ void GitClient::onDownloaded(const QString& path, const QByteArray& sha256, cons
     QString ours;
     const auto record = readRecord().value_or(Record());
     for (const auto& package : record.packages) {
-        if (package.variant == m_pending.variant && gitprojects::sameProject(package.source, m_pending.source)
+        if (package.variant == m_pending.variant && package.recipe == m_pending.recipe && gitprojects::sameProject(package.source, m_pending.source)
             && std::ranges::contains(m_installed, package.name, &GitPackage::name)) {
             ours = package.name;
         }
@@ -386,6 +386,10 @@ void GitClient::fetchUpdate(const QString& name) {
         return;
     }
     const auto* release = m_checker.release({.source = *source, .preReleases = found->preReleases});
+    if (release != nullptr && !found->recipe.isEmpty()) {
+        emit updateFromSource(*found, *source, *release);
+        return;
+    }
     const auto* asset   = release != nullptr ? appimage::newerPackage(*release, tracking(*found)) : nullptr;
     if (asset == nullptr) {
         refresh();  // what the list showed is out of date
@@ -410,13 +414,15 @@ void GitClient::endReview() {
     }
 }
 
-void GitClient::installed() {
+QString GitClient::installed() {
     if (m_review.name.isEmpty()) {
-        return;
+        return {};
     }
+    const auto built = m_pending.recipe.isEmpty() ? QString() : m_pending.name;
     change([this](Record& record) {
         record.packages.removeIf([this](const Installed& package) { return package.name == m_pending.name; });
         record.packages << m_pending;
     });
     endReview();
+    return built;
 }
