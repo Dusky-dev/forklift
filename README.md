@@ -100,7 +100,12 @@ settings of its own, so both can be installed.
   not the libraries or data next to them. Other programs in `~/.local/bin` and `~/bin`
   are listed as untracked; link one to its project to get updates for it. Links and short
   scripts that only start another program, such as the commands pip installs, are left out
-  of that list.
+  of that list. A program can be installed for everyone instead: Forklift then makes a small
+  Arch package around it, called `<program>-forklift` and without an install script, and
+  pacman puts it into `/usr/bin` after the same review as any other package. What no package
+  owns in `/usr/bin` and `/usr/local/bin` is listed as untracked too, links included. Such a
+  file can be replaced by a package from its project, or removed: the page then says which
+  services, pacman hooks, menu entries and links name it, and whether it always runs as root.
   "Clone…" copies the source code of a project into a folder you pick, with `git clone`,
   and "Add a folder I have…" lists a clone you made yourself. This works with any https or
   ssh address, not only the three sites. New commits of the branch you are on are looked
@@ -149,6 +154,9 @@ settings of its own, so both can be installed.
   is held to the package names in the preview, and the password is asked for every time.
   After installing new optional dependencies, the app requests separate authorization
   to mark them with `pacman -D --asdeps` so they can be cleaned up as orphans.
+  `replace-file` and `remove-file` reach files right in `/usr/bin` and `/usr/local/bin` only,
+  and the helper asks pacman itself whether one of its packages owns the file. If one does,
+  or pacman gives no complete answer, the file stays.
   For an upgrade or replacement, the helper reads the configured hook directories
   with pacman-conf and adds a temporary rule for that transaction. While holding
   the database lock, pacman stops if it would remove an unapproved package.
@@ -326,6 +334,8 @@ the package database, so they are only done in the app.
 | `src/cloneclient.*`, `src/clones.*` | clones of projects in folders of the user: clone, check, update |
 | `src/pythonclient.*`, `src/pythonpackages.*` | the Python page: reads the records of installed packages and works out what needs what |
 | `src/pythonrules.*` | Python's rules for names, versions and dependencies (PEP 503, 440, 508) |
+| `src/wrapper.*` | makes an Arch package around plain programs |
+| `src/strays.*` | what uses a program that no package owns |
 | `src/projectrecord.*` | the file that projects, packages and programs are recorded in |
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/pkgscan.*` | static PKGBUILD and script check |

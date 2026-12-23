@@ -150,6 +150,14 @@ struct PackageFile {
     QString installedScript;
     QList<Exposure> exposures;
     QStringList claims;
+    QStringList programs;  ///< absolute paths of the files right in /usr/bin
+    /// A file and a package that has it: one of `programs`, or one of that name in /usr/local/bin.
+    struct Owner {
+        QString path;
+        QString package;
+    };
+    QList<Owner> taken;    ///< by an installed package, also by an older version of this one
+    QList<Owner> offered;  ///< by a package of the repositories
 };
 
 /// Unpacks the file, so not for the GUI thread. The error is a sentence for the user.

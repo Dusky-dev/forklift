@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "binaries.hpp"
+#include "strays.hpp"
+#include "wrapper.hpp"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -9,6 +12,7 @@
 
 #include <archive.h>
 #include <archive_entry.h>
+#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 
@@ -297,6 +301,78 @@ class TestBinaries : public QObject {
         QCOMPARE(binaries::stamp(file), before);
         QVERIFY(write(file, "three"));
         QVERIFY(binaries::stamp(file) != before);
+    }
+
+    void packageNames() {
+        QCOMPARE(wrapper::packageName(u"Tool"_s), u"tool-forklift"_s);
+        QCOMPARE(wrapper::packageVersion(u"tool"_s, u"v1.2.3"_s), u"1.2.3-1"_s);
+        QCOMPARE(wrapper::packageVersion(u"tool"_s, u"tool-v1.2-rc.1"_s), u"1.2_rc.1-1"_s);
+        QCOMPARE(wrapper::packageVersion(u"tool"_s, u"release/2:3 x"_s), u"release_2_3_x-1"_s);
+        QCOMPARE(wrapper::packageVersion(u"tool"_s, u"nightly"_s), u"nightly-1"_s);
+        QCOMPARE(wrapper::packageVersion(u"tool"_s, QString()), u"0-1"_s);
+    }
+
+    void packagesPrograms() {
+        const QTemporaryDir folder;
+        const auto tool = folder.filePath(u"program0"_s);
+        QVERIFY(write(tool, elf()));
+        // a mark for running as root is not taken over
+        QVERIFY(::chmod(QFile::encodeName(tool).constData(), 04755) == 0);
+        const auto path = folder.filePath(u"tool.pkg.tar.zst"_s);
+        const auto sum  = wrapper::write({.name = u"tool-forklift"_s, .version = u"1-1"_s, .description = u"one\ndepend = evil"_s,
+                                             .url = u"https://example.org"_s, .programs = {{.name = u"tool"_s, .file = tool}}}, path);
+        QVERIFY(sum.has_value());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256), *sum);
+
+        auto* reader = archive_read_new();
+        archive_read_support_filter_all(reader);
+        archive_read_support_format_all(reader);
+        QCOMPARE(archive_read_open_filename(reader, QFile::encodeName(path).constData(), 65536), ARCHIVE_OK);
+        QStringList names;
+        archive_entry* entry = nullptr;
+        while (archive_read_next_header(reader, &entry) == ARCHIVE_OK) {
+            names << QString::fromUtf8(archive_entry_pathname(entry));
+            QCOMPARE(archive_entry_uid(entry), 0);
+            QByteArray data(archive_entry_size(entry), '\0');
+            QCOMPARE(archive_read_data(reader, data.data(), static_cast<std::size_t>(data.size())), data.size());
+            if (names.last() == ".PKGINFO"_L1) {
+                QVERIFY(data.contains("\npkgdesc = one depend = evil\n"));
+            } else if (names.last() == "usr/bin/tool"_L1) {
+                QCOMPARE(data, elf());
+                QCOMPARE(archive_entry_perm(entry), 0755U);
+            }
+        }
+        archive_read_free(reader);
+        QCOMPARE(names, QStringList({u".PKGINFO"_s, u".MTREE"_s, u"usr/"_s, u"usr/bin/"_s, u"usr/bin/tool"_s}));
+
+        QVERIFY(!wrapper::write({.name = u"a"_s, .version = u"1-1"_s, .description = {}, .url = {}, .programs = {{.name = u"a"_s, .file = u"/nowhere"_s}}},
+            folder.filePath(u"none.pkg.tar.zst"_s)));
+        QVERIFY(!QFile::exists(folder.filePath(u"none.pkg.tar.zst"_s)));
+    }
+
+    void strayFacts() {
+        const QTemporaryDir folder;
+        const auto at = [&folder](const char* name) { return folder.filePath(QLatin1StringView(name)); };
+        QVERIFY(QDir().mkpath(at("bin")) && QDir().mkpath(at("hooks/deeper")));
+        const auto tool = at("bin/tool");
+        const auto name = tool.toUtf8();
+        QVERIFY(write(tool, "x"));
+        QVERIFY(write(at("hooks/a.hook"), "[Action]\nExec = " + name + " --all\n"));
+        QVERIFY(write(at("hooks/b.hook"), "Exec = " + name + "-other\nExec = /opt" + name + "\nExec = " + name + ".bak\n"));
+        QVERIFY(write(at("hooks/c.hook"), "# Starts " + name + "."));
+        QVERIFY(write(at("hooks/deeper/d.service"), "ExecStart=" + name));
+        QVERIFY(QFile::link(tool, at("bin/alias")));
+
+        auto facts = strays::inspect(tool, {{at("hooks")}}, {at("bin")});
+        std::ranges::sort(facts.usedBy);
+        QCOMPARE(facts.usedBy, QStringList({at("bin/alias"), at("hooks/a.hook"), at("hooks/c.hook")}));
+        QVERIFY(facts.target.isEmpty() && !facts.rootRights);
+        QVERIFY(strays::inspect(tool, {{at("hooks"), true}}, {}).usedBy.contains(at("hooks/deeper/d.service")));
+        const auto link = strays::inspect(at("bin/alias"), {{at("hooks")}}, {at("bin")});
+        QCOMPARE(link.target, tool);
+        QVERIFY(link.usedBy.isEmpty());
     }
 };
 

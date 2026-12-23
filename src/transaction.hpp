@@ -97,6 +97,8 @@ class Transaction : public QObject {
         MarkExplicit,
         MarkDependency,
         InstallFile,
+        /// Deletes a program of the system that no package owns.
+        RemoveFile,
         /// Installs and removes in one go.
         Apply,
 
@@ -145,8 +147,13 @@ class Transaction : public QObject {
     /// the packages are scanned for malware before paru installs them.
     void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory, bool scan = false);
     /// Installs the package `name` from the file `path`, which has to have the checksum
-    /// `sha256`, with the dependencies the repositories have.
-    void prepareFile(const QString& name, const QString& path, const QByteArray& sha256);
+    /// `sha256`, with the dependencies the repositories have. `strays` are files without a
+    /// package that it takes the place of.
+    void prepareFile(const QString& name, const QString& path, const QByteArray& sha256, const QStringList& strays = {});
+    /// Deletes the file `path`, which the helper only does when no package owns it.
+    void prepareFileRemoval(const QString& path);
+    /// The files without a package that the operation replaces or deletes.
+    QStringList strays() const { return m_strays; }
     /// Runs bubblewrap with `arguments`, which build the package `name` as the user; see sandbox.
     void prepareBuild(const QString& name, const QStringList& arguments);
     /// Runs `flatpak` with `arguments`; `names` is what the dialog calls the operation.
@@ -199,6 +206,7 @@ class Transaction : public QObject {
     quint64 m_generation = 0;
     QString m_program;
     QStringList m_args;
+    QStringList m_strays;       ///< of InstallFile and RemoveFile
     QStringList m_file;         ///< of InstallFile: the checksum and the path
     /// A run of `m_program` that follows a successful one.
     struct FollowUp {

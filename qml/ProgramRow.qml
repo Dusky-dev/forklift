@@ -14,7 +14,7 @@ Card {
     readonly property bool hasUpdate: modelData.update.length > 0
     // it is linked, but may be of any release
     readonly property bool unknown: tracked && modelData.release.length === 0
-    // in a folder of the system: writing or deleting the file would need root
+    // in a folder of the system: an update is a package that takes its place, and root deletes it
     readonly property bool system: modelData.system
 
     signal link
@@ -54,7 +54,6 @@ Card {
         Muted {
             width: texts.width
             text: row.unknown && row.hasUpdate ? qsTr("Version unknown, newest is %1 from %2").arg(row.modelData.update).arg(row.modelData.page)
-                : row.hasUpdate && row.system ? qsTr("Release %1 is available from %2 · updating %3 needs root").arg(row.modelData.update).arg(row.modelData.page).arg(row.modelData.location)
                 : row.hasUpdate ? qsTr("Release %1 is available from %2").arg(row.modelData.update).arg(row.modelData.page)
                 : [row.modelData.release, row.modelData.target.length > 0 ? qsTr("%1, a link to %2").arg(row.modelData.location).arg(row.modelData.target) : row.modelData.location,
                     row.modelData.size, row.modelData.page].filter(part => part.length > 0).join(" · ")
@@ -71,10 +70,10 @@ Card {
         spacing: 8
 
         PillButton {
-            visible: row.hasUpdate && !row.system
+            visible: row.hasUpdate
             enabled: !row.busy
             size: "small"
-            text: row.unknown ? qsTr("Install newest") : qsTr("Update")
+            text: row.system ? qsTr("Replace by package") : row.unknown ? qsTr("Install newest") : qsTr("Update")
             Accessible.name: qsTr("Update %1").arg(row.modelData.name)
             onClicked: row.client.update(row.modelData.path)
         }
@@ -109,7 +108,7 @@ Card {
         }
 
         PillButton {
-            visible: row.tracked && !row.system
+            visible: row.tracked || row.system
             enabled: !row.busy
             size: "small"
             tone: "danger"

@@ -116,6 +116,7 @@ auto Handle::inspect(const std::string& path) const -> Result<PackageFile> {
         .install_size   = alpm_pkg_get_isize(pkg),
         .build_date     = alpm_pkg_get_builddate(pkg),
         .file_count     = {},
+        .programs       = {},
         .install_script = *std::move(script),
         .exposures      = {},
         .claims         = {},
@@ -123,6 +124,10 @@ auto Handle::inspect(const std::string& path) const -> Result<PackageFile> {
     if (const auto* files = alpm_pkg_get_files(pkg)) {
         for (const auto& file : std::span{files->files, files->count}) {
             result.file_count += std::string_view{file.name}.ends_with('/') ? 0U : 1U;
+            constexpr std::string_view kBin{"usr/bin/"};
+            if (const std::string_view name{file.name}; name.starts_with(kBin) && name.size() > kBin.size() && !name.substr(kBin.size()).contains('/')) {
+                result.programs.emplace_back('/' + std::string{name});
+            }
             if (const auto kind = exposure(file)) {
                 result.exposures.emplace_back(*kind, '/' + std::string{file.name});
             }
@@ -141,6 +146,19 @@ auto Handle::inspect(const std::string& path) const -> Result<PackageFile> {
     }
     result.claims.assign(claims.begin(), claims.end());
     return result;
+}
+
+auto Handle::owners(std::span<const std::string> paths) const -> std::vector<Owner> {
+    std::vector<Owner> owners;
+    detail::for_each_item<alpm_pkg_t>(alpm_db_get_pkgcache(alpm_get_localdb(m_raw.get())), [&](alpm_pkg_t* pkg) {
+        auto* files = alpm_pkg_get_files(pkg);
+        for (const auto& path : paths) {
+            if (files != nullptr && alpm_filelist_contains(files, path.c_str() + 1) != nullptr) {
+                owners.emplace_back(path, alpm_pkg_get_name(pkg));
+            }
+        }
+    });
+    return owners;
 }
 
 auto Handle::installed(const std::string& name) const -> std::optional<PackageFile> {

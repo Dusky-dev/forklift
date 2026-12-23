@@ -11,6 +11,10 @@ ScrollPage {
     readonly property bool changed: info.changes.length > 0
 
     property bool leaving: false
+    // the files without a package that the user agreed to lose
+    property list<string> given
+    // pacman refuses to install over one in /usr/bin
+    readonly property bool blocked: info.strays.some(path => path.startsWith("/usr/bin/") && !given.includes(path))
 
     signal back
 
@@ -77,11 +81,11 @@ ScrollPage {
             value: root.update ? root.info.installedVersion + "  →  " + root.info.version : root.info.version
         }
         InfoItem {
-            label: root.info.fromSource ? qsTr("Built from") : qsTr("Downloaded from")
+            label: root.info.fromSource ? qsTr("Built from") : root.info.wrapped ? qsTr("Programs from") : qsTr("Downloaded from")
             value: qsTr("%1, release %2").arg(root.info.page).arg(root.info.release)
         }
         InfoItem {
-            visible: !root.info.fromSource
+            visible: !root.info.fromSource && !root.info.wrapped
             label: qsTr("Built by")
             value: root.info.packager
         }
@@ -116,7 +120,8 @@ ScrollPage {
 
         Paragraph {
             width: powers.width
-            text: root.info.fromSource ? qsTr("Installing a package writes to the system as root. It was built on this computer, but nobody at CachyOS or Arch has checked the source code.")
+            text: root.info.wrapped ? qsTr("Forklift made this package on this computer. All it does is put the programs into /usr/bin. Nobody at CachyOS or Arch has checked them, and they run with the rights of whoever starts them.")
+                : root.info.fromSource ? qsTr("Installing a package writes to the system as root. It was built on this computer, but nobody at CachyOS or Arch has checked the source code.")
                 : qsTr("Installing a package writes to the system as root. Nobody at CachyOS or Arch has checked this one, and who built it is only what the file says.")
         }
 
@@ -200,6 +205,34 @@ ScrollPage {
         }
     }
 
+    Column {
+        id: strays
+        visible: root.info.strays.length > 0 && root.info.problem.length === 0
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: qsTr("Files in the way")
+        }
+
+        Paragraph {
+            width: strays.width
+            text: qsTr("These are there already and belong to no package. One in /usr/bin has to be replaced to go on. One in /usr/local/bin would usually be started instead of the new program. They cannot be brought back.")
+        }
+
+        Repeater {
+            model: root.info.strays
+
+            ReviewCheckBox {
+                required property string modelData
+
+                text: modelData.startsWith("/usr/bin/") ? qsTr("Replace %1").arg(modelData) : qsTr("Delete %1").arg(modelData)
+                checked: root.given.includes(modelData)
+                onToggled: root.given = checked ? root.given.concat([modelData]) : root.given.filter(path => path !== modelData)
+            }
+        }
+    }
+
     Row {
         anchors.right: parent.right
         spacing: 10
@@ -212,9 +245,10 @@ ScrollPage {
 
         PillButton {
             visible: root.info.problem.length === 0
-            tone: Backend.git.scan.hits.length > 0 ? "danger" : "primary"
+            enabled: !root.blocked
+            tone: root.given.length > 0 || Backend.git.scan.hits.length > 0 ? "danger" : "primary"
             text: root.update ? qsTr("Install this update") : qsTr("Install")
-            onClicked: Backend.installReviewed()
+            onClicked: Backend.installReviewed(root.given)
         }
     }
 }

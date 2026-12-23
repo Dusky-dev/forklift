@@ -137,6 +137,8 @@ add_library(pi-appimage STATIC src/appimagedesktop.hpp src/appimagedesktop.cpp
     src/appimageimport.hpp src/appimageimport.cpp
     src/launcher.hpp src/launcher.cpp
     src/binaries.hpp src/binaries.cpp
+    src/strays.hpp src/strays.cpp
+    src/wrapper.hpp src/wrapper.cpp
     src/clones.hpp src/clones.cpp
     src/gitprojects.hpp src/gitprojects.cpp)
 target_include_directories(pi-appimage PUBLIC src)
@@ -254,6 +256,7 @@ set(PI_QML_FILES
     qml/Card.qml
     qml/Pill.qml
     qml/Chip.qml
+    qml/Choice.qml
     qml/Dialog.qml
     qml/Sheet.qml
     qml/OptionRow.qml

@@ -1,8 +1,13 @@
 #!/bin/sh
 if [ "${0##*/}" = pacman-conf ]; then
+    [ "$*" = DBPath ] && { echo "$FORKLIFT_HELPER_ROOT/db/"; exit 0; }
     [ "$*" = HookDir ] || exit 1
     printf '%s\n' "${0%/*}/my hooks" "${0%/*}/missing"
     exit 0
+fi
+if [ "$*" = -Qlq ]; then
+    cat "${0%/*}/owned"
+    exit
 fi
 ignored=$(awk '/^SigIgn:/ { print $2 }' "/proc/$$/status")
 session=$(awk '{ print $6 }' "/proc/$$/stat")

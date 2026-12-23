@@ -8,9 +8,12 @@ Sheet {
 
     readonly property BinaryClient client: Backend.binaries
     property list<string> picked
+    // in a package for the whole system instead of the folder of the user
+    property bool everyone: false
 
     function show(): void {
         picked = client.review.programs.filter(program => program.preferred).map(program => program.name);
+        everyone = false;
         open();
     }
 
@@ -23,7 +26,7 @@ Sheet {
 
         Heading {
             width: body.width
-            text: qsTr("Install to %1").arg(root.client.folder)
+            text: qsTr("Install programs")
         }
 
         Muted {
@@ -58,7 +61,7 @@ Sheet {
                     }
 
                     PlainText {
-                        visible: text.length > 0
+                        visible: text.length > 0 && !root.everyone
                         x: 30
                         width: choice.width - 30
                         text: choice.modelData.warning
@@ -66,6 +69,34 @@ Sheet {
                         wrapMode: Text.WordWrap
                     }
                 }
+            }
+        }
+
+        Column {
+            width: body.width
+            spacing: 8
+
+            Choice {
+                width: body.width
+                text: qsTr("Only for me")
+                detail: root.client.folder
+                chosen: !root.everyone
+                onClicked: root.everyone = false
+            }
+
+            Choice {
+                width: body.width
+                text: qsTr("For everyone, as a package")
+                detail: "/usr/bin"
+                chosen: root.everyone
+                onClicked: root.everyone = true
+            }
+
+            Muted {
+                visible: root.everyone
+                width: body.width
+                text: qsTr("Forklift makes a small package of them, which pacman installs, updates and removes like any other. You see it before it is installed.")
+                wrapMode: Text.WordWrap
             }
         }
 
@@ -100,9 +131,9 @@ Sheet {
             PillButton {
                 enabled: root.picked.length > 0
                 tone: root.client.scan.hits.length > 0 ? "danger" : "primary"
-                text: qsTr("Install")
+                text: root.everyone ? qsTr("Make package") : qsTr("Install")
                 onClicked: {
-                    root.client.install(root.picked);
+                    root.client.install(root.picked, root.everyone);
                     root.close();
                 }
             }
