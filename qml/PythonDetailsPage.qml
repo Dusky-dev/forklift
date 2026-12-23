@@ -14,12 +14,24 @@ ScrollPage {
 
     readonly property pythonPackage pkg: lookup(key, Backend.python.revision)
     readonly property bool known: pkg.name.length > 0
+    readonly property pythonRemoval removal: consider(key, Backend.python.revision)
+    readonly property bool canRemove: known && Backend.python.canRemove(pkg.key)
+    readonly property bool pending: isPending([key], Backend.pendingPython)
+    readonly property bool leftoversPending: isPending(removal.leftovers, Backend.pendingPython)
     readonly property var unmet: pkg.needs.filter(link => !link.fits && !link.optional)
     readonly property bool ownEnvironment: pkg.origin === "pipx" || pkg.origin === "uv"
 
     // `revision` only makes the binding look the package up again after a change.
     function lookup(key: string, revision: int): pythonPackage {
         return Backend.python.package(key)
+    }
+
+    function consider(key: string, revision: int): pythonRemoval {
+        return Backend.python.removal([key])
+    }
+
+    function isPending(keys: list<string>, pending: var): bool {
+        return keys.length > 0 && keys.every(key => pending.some(item => item.key === key))
     }
 
     component Links: Column {
@@ -110,6 +122,21 @@ ScrollPage {
         SourceBadge {
             source: root.pkg.origin
         }
+    }
+
+    PillButton {
+        visible: root.canRemove
+        implicitWidth: 180
+        tone: "danger"
+        text: root.pending ? qsTr("Will be removed") : qsTr("Remove")
+        // what nothing else needs stays only when it is asked to
+        onClicked: Backend.setPythonPending(root.pending ? [root.key, ...root.removal.leftovers] : [root.key], !root.pending)
+    }
+
+    Notice {
+        visible: text.length > 0
+        width: parent.width
+        text: root.known ? Backend.python.obstacle(root.pkg.key) : ""
     }
 
     Notice {
@@ -211,6 +238,51 @@ ScrollPage {
 
                     text: modelData
                 }
+            }
+        }
+    }
+
+    Column {
+        visible: root.canRemove
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: qsTr("If you remove it")
+        }
+
+        component Effect: PlainText {
+            visible: text.length > 0
+            width: Math.min(parent.width, Look.textMaxWidth)
+            wrapMode: Text.WordWrap
+        }
+
+        Effect {
+            readonly property list<string> names: root.removal.breaks.map(link => link.packaged ? qsTr("%1 (from pacman)").arg(link.name) : link.name).concat(root.removal.alsoBreaks)
+            color: names.length > 0 ? Look.danger : Look.text
+            text: root.pkg.status === "stranded" ? qsTr("Nothing changes, because it does not work anyway.")
+                : names.length > 0 ? qsTr("These stop working, or lose a part: %1").arg(names.join(", "))
+                : qsTr("No installed package stops working.")
+        }
+        Effect {
+            text: root.removal.commands.length > 0 ? qsTr("These commands disappear: %1").arg(root.removal.commands.join(", ")) : ""
+        }
+        Effect {
+            text: root.pkg.fallback.length > 0 ? qsTr("Version %1 in the system's folder is used from then on.").arg(root.pkg.fallback) : ""
+        }
+        Effect {
+            text: root.removal.leftoverNames.length > 0 ? qsTr("%n package(s) came along with it and nothing needs them afterwards (%1): %2", "", root.removal.leftoverNames.length)
+                .arg(Look.formatSize(root.removal.leftoverSize)).arg(root.removal.leftoverNames.join(", ")) : ""
+        }
+
+        PillButton {
+            visible: root.removal.leftovers.length > 0
+            size: "small"
+            tone: "soft"
+            text: !root.leftoversPending ? qsTr("Remove those too") : qsTr("Keep those")
+            onClicked: {
+                const all = !root.leftoversPending;
+                Backend.setPythonPending(all ? [root.key, ...root.removal.leftovers] : root.removal.leftovers, all);
             }
         }
     }

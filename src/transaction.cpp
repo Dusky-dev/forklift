@@ -48,7 +48,8 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::FlatpakRemove:
     case Transaction::FlatpakUpdate:
     case Transaction::FlatpakSetup:
-    case Transaction::FlatpakApply: break;
+    case Transaction::FlatpakApply:
+    case Transaction::PythonRemove: break;
     }
     return {};
 }
@@ -97,6 +98,7 @@ QString Transaction::title() const {
     case InstallNeeded: return tr("Install what the build needs");
     case BuildSource: return tr("Build %1").arg(target);
     case Remove:
+    case PythonRemove:
         return count > 1 ? tr("Remove %n package(s)", "", count)
                          : tr("Remove %1").arg(target);
     case RemoveFile:
@@ -151,6 +153,7 @@ QString Transaction::summary() const {
         return m_targets.size() > 1
             ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
             : tr("paru will download the sources, build the package as your user and then ask for permission to install it. This can take a while.");
+    case PythonRemove: return m_consequences;
     case Remove: return tr("%n package(s) will be removed:", "", planCount());
     case InstallNeeded:
         return tr("%n package(s) will be installed from the repositories (%1 to download) and marked as dependencies, so that you can remove them as orphans when nothing needs them:", "", planCount())
@@ -189,6 +192,7 @@ QString Transaction::confirmLabel() const {
     switch (m_kind) {
     case Remove:
     case RemoveFile:
+    case PythonRemove:
     case FlatpakRemove: return tr("Remove");
     case Upgrade:
     case FlatpakUpdate: return tr("Update");
@@ -379,6 +383,28 @@ void Transaction::prepareFlatpakChanges(const QStringList& install, const QStrin
     for (const auto& cleanup : cleanups) {
         m_followUps.append({cleanup, {}, true});
     }
+}
+
+void Transaction::preparePython(const QList<PlanEntry>& plan, const QList<python::Run>& runs, const QString& consequences, const QString& obstacle) {
+    if (m_state != Idle || plan.isEmpty() || runs.isEmpty()) {
+        return;
+    }
+    QStringList names;
+    for (const auto& entry : plan) {
+        names << entry.name;
+    }
+    m_program          = runs.first().program;
+    m_args             = runs.first().arguments;
+    m_environment      = runs.first().environment;
+    m_consequences     = consequences;
+    m_workingDirectory = u"/"_s;
+    begin(PythonRemove, names);
+    for (const auto& run : runs.sliced(1)) {
+        m_followUps.append({run.arguments, tr("Some of the packages were removed, but not all of them."), false, run.program, run.environment});
+    }
+    m_plan      = plan;
+    m_planError = obstacle;
+    emit planChanged();
 }
 
 void Transaction::begin(Kind kind, const QStringList& targets, const QStringList& removals) {
@@ -578,7 +604,7 @@ void Transaction::replan() {
     });
 }
 
-void Transaction::launch(const QString& program, const QStringList& args, const QString& workingDirectory) {
+void Transaction::launch(const QString& program, const QStringList& args, const QString& workingDirectory, const QStringList& variables) {
     auto* process = new QProcess(this);
     m_process     = process;
     process->setProcessChannelMode(QProcess::MergedChannels);
@@ -589,6 +615,13 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
         auto environment = QProcessEnvironment::systemEnvironment();
         environment.insert(QLatin1StringView(filescan::MAKEPKG_VARIABLE), u"1"_s);
         process->setProcessEnvironment(environment);
+    }
+    if (!variables.isEmpty()) {
+        auto all = QProcessEnvironment::systemEnvironment();
+        for (const auto& entry : variables) {
+            all.insert(entry.section(u'=', 0, 0), entry.section(u'=', 1));
+        }
+        process->setProcessEnvironment(all);
     }
     // a group of its own, so one SIGINT reaches everything it started (makepkg, ...)
     if (m_kind == BuildSource) {
@@ -631,7 +664,7 @@ void Transaction::confirm() {
     setState(Running);
     // the script at the end of the arguments has several lines
     appendLog(m_kind == BuildSource ? u"$ makepkg\n"_s : u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
-    launch(m_program, m_args, m_workingDirectory);
+    launch(m_program, m_args, m_workingDirectory, m_kind == PythonRemove ? m_environment : QStringList());
 }
 
 void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
@@ -643,8 +676,9 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
     }
     if (success && !m_followUps.isEmpty()) {
         m_following = m_followUps.takeFirst();
-        appendLog(u"$ %1 %2\n"_s.arg(m_program, m_following->args.join(u' ')));
-        launch(m_program, m_following->args, m_workingDirectory);
+        const auto program = m_following->program.isEmpty() ? m_program : m_following->program;
+        appendLog(u"$ %1 %2\n"_s.arg(program, m_following->args.join(u' ')));
+        launch(program, m_following->args, m_workingDirectory, m_following->environment);
         return;
     }
     if (!success && m_following) {

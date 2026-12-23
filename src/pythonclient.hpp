@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pythonpackages.hpp"
+#include "pythonremoval.hpp"
 
 #include <QFutureWatcher>
 #include <QList>
@@ -35,6 +36,15 @@ class PythonClient : public QObject {
     Q_INVOKABLE qint64 sizeOf(const QString& kind) const;
     /// `name` is empty if there is none.
     Q_INVOKABLE PythonPackage package(const QString& key) const;
+
+    /// What removing these does to the others.
+    Q_INVOKABLE PythonRemoval removal(const QStringList& keys) const { return python::removal(m_packages, keys); }
+    Q_INVOKABLE bool canRemove(const QString& key) const;
+    /// Why it can't be removed, unless that is because it takes root.
+    Q_INVOKABLE QString obstacle(const QString& key) const;
+
+    /// The same in words, for all that is about to be removed.
+    QString consequences(const QStringList& keys) const;
 
     /// Reads everything again in the background.
     Q_INVOKABLE void refresh();

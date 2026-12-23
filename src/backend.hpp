@@ -92,6 +92,8 @@ class Backend : public QObject {
     /// AUR packages to build; each one is reviewed before it is built.
     Q_PROPERTY(QList<AurPackage> pendingAur READ pendingAur NOTIFY pendingChanged FINAL)
     Q_PROPERTY(QList<PendingFlatpak> pendingFlatpak READ pendingFlatpak NOTIFY pendingChanged FINAL)
+    /// Python packages to remove.
+    Q_PROPERTY(QList<PendingPython> pendingPython READ pendingPython NOTIFY pendingChanged FINAL)
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY pendingChanged FINAL)
     /// Installed packages ticked to do something with all of them. Nothing happens to them yet.
     Q_PROPERTY(QStringList marked READ marked NOTIFY markedChanged FINAL)
@@ -168,6 +170,7 @@ class Backend : public QObject {
     QStringList pendingRemove() const { return m_pending.remove; }
     QList<AurPackage> pendingAur() const { return m_pending.aur; }
     QList<PendingFlatpak> pendingFlatpak() const { return m_pending.flatpak; }
+    QList<PendingPython> pendingPython() const { return m_pending.python; }
     int pendingCount() const { return m_pending.count(); }
     Q_INVOKABLE bool isPending(const QString& name) const;
     Q_INVOKABLE void togglePending(const QString& name);
@@ -180,6 +183,10 @@ class Backend : public QObject {
     Q_INVOKABLE void toggleFlatpakPending(const QString& id, const QString& copy);
     /// Prepares every pending Flatpak change as one operation.
     Q_INVOKABLE void applyPendingFlatpak();
+    /// Puts Python packages among those to remove, or takes them off again.
+    Q_INVOKABLE void setPythonPending(const QStringList& keys, bool pending);
+    /// Prepares removing all of them as one operation.
+    Q_INVOKABLE void applyPendingPython();
     Q_INVOKABLE void queueMany(const QStringList& names, bool installed);
     Q_INVOKABLE void clearPending();
     /// Prepares every pending change of the repositories as one operation. The AUR packages are
@@ -256,6 +263,8 @@ class Backend : public QObject {
  private:
     /// Takes off the Flatpak changes that have nothing left to do.
     void prunePendingFlatpak();
+    /// Takes off the Python packages that are gone.
+    void prunePendingPython();
     void onLoaded(std::expected<catalog::LoadResult, QString> result);
     /// Leads from one step of a source build to the next.
     void connectSource();

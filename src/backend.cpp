@@ -50,12 +50,15 @@ Backend::Backend(IconProvider* icons, QObject* parent)
                 emit pendingChanged();
             }
             m_flatpak.refresh();
+        } else if (m_transaction.kind() == Transaction::PythonRemove) {
+            m_python.refresh();
         } else if (m_transaction.kind() != Transaction::RateMirrors && m_transaction.kind() != Transaction::RemoveFile) {
             // ranking the mirrors, or deleting a file that is of none, changes no package
             reload();
         }
     });
     connect(&m_flatpak, &FlatpakClient::changed, this, &Backend::prunePendingFlatpak);
+    connect(&m_python, &PythonClient::changed, this, &Backend::prunePendingPython);
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
     connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
@@ -341,6 +344,55 @@ void Backend::prunePendingFlatpak() {
         return m_flatpak.app(app.id, {}).installed || (m_flatpak.appCount() > 0 && m_flatpak.installArguments(app.id).isEmpty());
     });
     if (gone > 0) {
+        emit pendingChanged();
+    }
+}
+
+void Backend::setPythonPending(const QStringList& keys, bool pending) {
+    const auto before = m_pending.python.size();
+    if (pending) {
+        for (const auto& key : keys) {
+            if (!std::ranges::contains(m_pending.python, key, &PendingPython::key) && m_python.canRemove(key)) {
+                const auto package = m_python.package(key);
+                m_pending.python.append({key, package.name, package.summary, package.origin});
+            }
+        }
+    } else {
+        m_pending.python.removeIf([&keys](const PendingPython& package) { return keys.contains(package.key); });
+    }
+    if (m_pending.python.size() != before) {
+        emit pendingChanged();
+    }
+}
+
+void Backend::applyPendingPython() {
+    QStringList keys;
+    QList<PythonPackage> packages;
+    QList<PlanEntry> plan;
+    for (const auto& entry : std::as_const(m_pending.python)) {
+        if (m_python.canRemove(entry.key)) {
+            const auto package = m_python.package(entry.key);
+            keys << entry.key;
+            packages << package;
+            plan.append({package.name, package.version, true, true, true});
+        }
+    }
+    auto runs = python::removalRuns(packages, python::versionAt(u"/usr/bin/python3"_s));
+    QString missing;
+    for (auto& run : runs) {
+        if (const auto program = python::programFor(run); !program.isEmpty()) {
+            run.program = program;
+        } else if (run.program == "uv"_L1 || run.program == "pipx"_L1) {
+            missing = tr("%1 is not installed, and only it can remove its own apps. Install the package %2 first.").arg(run.program, run.program == "pipx"_L1 ? u"python-pipx"_s : u"uv"_s);
+        } else {
+            missing = tr("pip is not installed for the current Python. Install the package python-pip first.");
+        }
+    }
+    m_transaction.preparePython(plan, runs, m_python.consequences(keys), missing);
+}
+
+void Backend::prunePendingPython() {
+    if (m_pending.python.removeIf([this](const PendingPython& entry) { return m_python.package(entry.key).name.isEmpty(); }) > 0) {
         emit pendingChanged();
     }
 }

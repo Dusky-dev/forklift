@@ -12,6 +12,7 @@ Item {
     signal openPackage(string name)
     signal openAur(item: aurPackage)
     signal openFlatpak(string appId, string copy)
+    signal openPython(string key)
     signal apply
 
     PageHeader {
@@ -47,6 +48,7 @@ Item {
         model: Backend.pendingInstall.map(name => ({"name": name, "kind": "install"}))
             .concat(Backend.pendingRemove.map(name => ({"name": name, "kind": "remove"})))
             .concat(Backend.pendingFlatpak.map(app => ({"name": app.title, "kind": "flatpak", "app": app})))
+            .concat(Backend.pendingPython.map(item => ({"name": item.name, "kind": "python", "item": item})))
             .concat(Backend.pendingAur.map(item => ({"name": item.name, "kind": "aur", "item": item})))
 
         delegate: PackageRow {
@@ -55,21 +57,24 @@ Item {
             required property var modelData
             readonly property bool fromAur: modelData.kind === "aur"
             readonly property bool fromFlatpak: modelData.kind === "flatpak"
-            readonly property packageInfo pkg: Backend.package(fromFlatpak ? "" : modelData.name)
+            readonly property bool fromPython: modelData.kind === "python"
+            readonly property packageInfo pkg: Backend.package(fromFlatpak || fromPython ? "" : modelData.name)
 
             width: list.rowWidth
-            pkgName: fromFlatpak ? "flatpak/" + modelData.app.id : modelData.name
+            pkgName: fromFlatpak ? "flatpak/" + modelData.app.id : fromPython ? "python/" + modelData.name : modelData.name
             title: pkg.title.length > 0 ? pkg.title : modelData.name
-            summary: fromAur ? modelData.item.description : fromFlatpak ? modelData.app.id : pkg.summary
-            source: fromAur ? "aur" : fromFlatpak ? "flatpak" : pkg.source
+            summary: fromAur ? modelData.item.description : fromPython ? modelData.item.summary : fromFlatpak ? modelData.app.id : pkg.summary
+            source: fromAur ? "aur" : fromFlatpak ? "flatpak" : fromPython ? modelData.item.origin : pkg.source
             queueable: true
             queued: true
-            forRemoval: modelData.kind === "remove" || (fromFlatpak && modelData.app.removal)
+            forRemoval: modelData.kind === "remove" || fromPython || (fromFlatpak && modelData.app.removal)
             onToggleQueued: {
                 if (fromAur)
                     Backend.toggleAurPending(modelData.item);
                 else if (fromFlatpak)
                     Backend.toggleFlatpakPending(modelData.app.id, modelData.app.key);
+                else if (fromPython)
+                    Backend.setPythonPending([modelData.item.key], false);
                 else
                     Backend.togglePending(modelData.name);
             }
@@ -78,6 +83,8 @@ Item {
                     root.openAur(modelData.item);
                 else if (fromFlatpak)
                     root.openFlatpak(modelData.app.id, modelData.app.key);
+                else if (fromPython)
+                    root.openPython(modelData.item.key);
                 else
                     root.openPackage(modelData.name);
             }

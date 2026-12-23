@@ -44,6 +44,7 @@ struct Distribution {
     bool system    = false;  ///< in a folder of the system
     bool packaged  = false;  ///< pacman installed it
     QStringList commands;
+    QStringList lost;  ///< those that are another program's now
     qint64 size = 0;
     QList<python::Requirement> requirements;
 };
@@ -168,7 +169,8 @@ void readRecord(Distribution& package, const QString& bin) {
         const auto bytes   = size.toLongLong(&known);
         package.size += known ? bytes : QFileInfo(path).size();
         if (outside && path.startsWith(bin) && path.indexOf(u'/', bin.size()) < 0 && QFileInfo(path).isFile()) {
-            package.commands << path.sliced(bin.size());
+            // pip writes files; pipx and uv put links to their environments there
+            (QFileInfo(path).isSymLink() ? package.lost : package.commands) << path.sliced(bin.size());
         }
     }
     package.commands.removeDuplicates();
@@ -251,12 +253,6 @@ QList<std::pair<QString, QString>> siteFolders(const QString& prefix) {
     return found;
 }
 
-/// "3.14" when the program at `path` is that Python; empty when it is not there.
-QString versionOfPython(const QString& path) {
-    static const QRegularExpression version(u"^python(\\d+\\.\\d+t?)$"_s);
-    return version.match(QFileInfo(QFileInfo(path).canonicalFilePath()).fileName()).captured(1);
-}
-
 /// "3.14.2" for the "3.14" below `prefix`, from its header files; without them, what was asked.
 QString fullVersionOf(const QString& prefix, const QString& version) {
     static const QRegularExpression line(uR"(#define\s+PY_VERSION\s+"([0-9.]+))"_s);
@@ -298,10 +294,10 @@ class Graph {
 
     const QList<Edge>& edges() const { return m_edges; }
 
-    /// pacman's copy of a package of the user.
-    const Distribution* hiddenBy(const Distribution& package) const {
+    /// The copy of a package of the user that is in the system's folder.
+    const Distribution* systemCopy(const Distribution& package) const {
         const auto system = m_byId.value(package.id).system;
-        return !package.system && system >= 0 && m_packages.at(system).packaged ? &m_packages.at(system) : nullptr;
+        return !package.system && system >= 0 ? &m_packages.at(system) : nullptr;
     }
 
     /// What needs `package` by way of another one.
@@ -447,6 +443,7 @@ PythonPackage shown(const Distribution& package, const QString& python) {
     item.location  = package.folder;
     item.python    = python;
     item.commands  = package.commands;
+    item.lost      = package.lost;
     item.size      = package.size;
     item.system    = package.system;
     item.origin    = package.system    ? u"sudo"_s
@@ -460,7 +457,7 @@ PythonPackage shown(const Distribution& package, const QString& python) {
 
 QString statusOf(const PythonPackage& item, const Distribution& package, bool reached) {
     if (package.requested) {
-        return item.commands.isEmpty() && item.neededBy.isEmpty() ? u"unclear"_s : u"wanted"_s;
+        return item.commands.isEmpty() && item.lost.isEmpty() && item.neededBy.isEmpty() ? u"unclear"_s : u"wanted"_s;
     }
     if (!reached) {
         return u"leftover"_s;
@@ -512,8 +509,9 @@ QList<PythonPackage> listSite(const Site& site) {
         }
         item.alsoAffected.removeDuplicates();
         item.alsoAffected.sort(Qt::CaseInsensitive);
-        if (const auto* copy = graph.hiddenBy(package); copy != nullptr && copy->version != package.version) {
-            item.hidden = copy->version;
+        if (const auto* copy = graph.systemCopy(package); copy != nullptr) {
+            item.fallback = copy->version;
+            item.hidden   = copy->packaged && copy->version != package.version ? copy->version : QString();
         }
         item.status = site.present ? statusOf(item, package, graph.isReached(i)) : u"stranded"_s;
         std::ranges::stable_sort(item.needs, {}, &PythonLink::optional);
@@ -529,10 +527,17 @@ struct Environments {
     bool system = false;
 };
 
-/// The package an environment is for, and the commands it gives the user, from the tool's own note.
-std::pair<QString, QStringList> noteOf(const QString& environment, bool pipx) {
+struct Note {
+    QString id;  ///< normalized name of the package an environment is for
+    QStringList commands;
+    QStringList lost;  ///< see PythonPackage
+};
+
+/// What the tool noted about an environment.
+Note noteOf(const QString& environment, bool pipx) {
     auto name = QFileInfo(environment).fileName();
     QStringList commands;
+    QStringList lost;
     if (pipx) {
         const auto note = QJsonDocument::fromJson(readSmall(environment + "/pipx_metadata.json"_L1)).object();
         const auto main = note.value("main_package"_L1).toObject();
@@ -558,14 +563,18 @@ std::pair<QString, QStringList> noteOf(const QString& environment, bool pipx) {
     } else {
         // entrypoints = [ { name = "http", install-path = "…" }, … ]
         const auto note = QString::fromUtf8(readSmall(environment + "/uv-receipt.toml"_L1));
-        static const QRegularExpression entry(uR"re(\{[^{}]*?\bname\s*=\s*"([^"]+)"[^{}]*?\binstall-path\s*=)re"_s);
+        static const QRegularExpression entry(uR"re(\{[^{}]*?\bname\s*=\s*"([^"]+)"[^{}]*?\binstall-path\s*=\s*"([^"]+)")re"_s);
         for (const auto& match : entry.globalMatch(note)) {
-            commands << match.captured(1);
+            // uv puts a link there, but anything else may have taken its place
+            const QFileInfo launcher(match.captured(2));
+            const auto target = launcher.canonicalFilePath();
+            const bool own    = !launcher.exists() || (launcher.isSymLink() && target.startsWith(QFileInfo(environment).canonicalFilePath() + u'/'));
+            (own ? commands : lost) << match.captured(1);
         }
     }
     commands.removeDuplicates();
     commands.sort();
-    return {python::normalized(name), commands};
+    return {.id = python::normalized(name), .commands = commands, .lost = lost};
 }
 
 QList<PythonPackage> listEnvironments(const Environments& environments) {
@@ -576,9 +585,9 @@ QList<PythonPackage> listEnvironments(const Environments& environments) {
         if (sites.isEmpty()) {
             continue;
         }
-        const auto [id, commands]    = noteOf(environment, environments.tool == "pipx"_L1);
+        const auto [id, commands, lost] = noteOf(environment, environments.tool == "pipx"_L1);
         // the environment has a link to the Python it was made with
-        const auto current           = versionOfPython(environment + "/bin/python"_L1);
+        const auto current           = python::versionAt(environment + "/bin/python"_L1);
         const auto working           = std::ranges::find(sites, current, &std::pair<QString, QString>::first);
         const auto& [python, folder] = working != sites.end() ? *working : sites.constLast();
         std::optional<Distribution> main;
@@ -601,7 +610,8 @@ QList<PythonPackage> listEnvironments(const Environments& environments) {
         item.origin   = environments.tool;
         item.system   = environments.system;
         item.size     = size;  // with everything it brought along
-        item.commands = commands.isEmpty() ? main->commands : commands;
+        item.commands = commands.isEmpty() && lost.isEmpty() ? main->commands : commands;
+        item.lost     = lost;
         item.status   = current == python ? u"wanted"_s : u"stranded"_s;
         items << item;
     }
@@ -611,6 +621,11 @@ QList<PythonPackage> listEnvironments(const Environments& environments) {
 }  // namespace
 
 namespace python {
+
+QString versionAt(const QString& path) {
+    static const QRegularExpression version(u"^python(\\d+\\.\\d+t?)$"_s);
+    return version.match(QFileInfo(QFileInfo(path).canonicalFilePath()).fileName()).captured(1);
+}
 
 Places places() {
     const auto home  = QDir::homePath();
@@ -634,7 +649,7 @@ QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf) {
         if (known != sites.end()) {
             return *known;
         }
-        sites << Site{.python = version, .fullVersion = fullVersionOf(places.system, version), .present = versionOfPython(places.system + "/bin/python"_L1 + version) == version, .packages = {}};
+        sites << Site{.python = version, .fullVersion = fullVersionOf(places.system, version), .present = python::versionAt(places.system + "/bin/python"_L1 + version) == version, .packages = {}};
         return sites.last();
     };
     for (const auto& [version, folder] : siteFolders(places.user)) {
