@@ -53,9 +53,8 @@ optdepends=(
   'kcoreaddons: draw the title bar like the one of Plasma'
   'vulkan-icd-loader: render with Vulkan instead of OpenGL'
 )
-# It has the same files as the original and takes its place. No provides or replaces:
-# Forklift refuses a release that claims to be a package of the repositories.
-conflicts=('cachyos-packageinstaller')
+# The original can be installed next to it. No provides or replaces: Forklift refuses a
+# release that claims to be a package of the repositories.
 # GCC 16 crashes on this code with link time optimisation
 options=('!debug' '!lto')
 source=("forklift::${FORKLIFT_SOURCE:-git+https://github.com/Dusky-dev/forklift.git#branch=develop}")

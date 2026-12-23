@@ -43,6 +43,8 @@ QString menuDirectory() {
     return QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation);
 }
 
+// The original uses these names too, on purpose. An AppImage and its menu entry belong to the
+// user, and both programs manage the same ones: they have to find each other's icons and lock.
 QString iconDirectory() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/cachyos-pi/appimage-icons"_s;
 }

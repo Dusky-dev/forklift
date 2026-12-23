@@ -409,7 +409,7 @@ void SourceClient::collect() {
 }
 
 QString SourceClient::keptRecipe(const QString& package) const {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/cachyos-pi/recipes/"_s + package;
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/forklift/recipes/"_s + package;
 }
 
 void SourceClient::installed(const QString& name) {

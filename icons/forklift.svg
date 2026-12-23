@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The app icon. After a change: rsvg-convert -w 256 -h 256 forklift.svg -o forklift.png -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb638"/>
+      <stop offset="1" stop-color="#ee7a12"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#tile)"/>
+  <!-- cab -->
+  <path d="M52 134V74a10 10 0 0 1 10-10h44a10 10 0 0 1 9 6l27 64" fill="none" stroke="#fff" stroke-width="13" stroke-linejoin="round"/>
+  <!-- body -->
+  <path d="M38 138a10 10 0 0 1 10-10h92a10 10 0 0 1 10 10v44H38z" fill="#fff"/>
+  <!-- mast and fork -->
+  <path d="M164 52v130h58" fill="none" stroke="#3b2411" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- package -->
+  <rect x="176" y="126" width="46" height="46" rx="6" fill="#fff"/>
+  <path d="M199 126v18" stroke="#ee7a12" stroke-width="9"/>
+  <!-- wheels -->
+  <g fill="#3b2411" stroke="#f38c1c" stroke-width="7">
+    <circle cx="66" cy="186" r="22"/>
+    <circle cx="126" cy="186" r="22"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="66" cy="186" r="7"/>
+    <circle cx="126" cy="186" r="7"/>
+  </g>
+</svg>

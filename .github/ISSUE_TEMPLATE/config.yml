@@ -1,11 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Package Installer documentation
-    url: https://github.com/CachyOS/packageinstaller#readme
+  - name: Forklift documentation
+    url: https://github.com/Dusky-dev/forklift#readme
     about: Read about supported package sources, optional dependencies and PKGBUILD checks.
-  - name: CachyOS Discord
-    url: https://discord.gg/cachyos-862292009423470592
-    about: Chat with the community for general questions and support.
-  - name: CachyOS Forum
-    url: https://discuss.cachyos.org
-    about: Ask general usage questions on the forum.

@@ -71,7 +71,7 @@ class TestClones : public QObject {
     }
 
     void init() {
-        QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/cachyos-pi"_s).removeRecursively();
+        QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/forklift"_s).removeRecursively();
         m_folder = std::make_unique<QTemporaryDir>();
         m_origin = at(u"origin"_s);
         QVERIFY(QDir().mkpath(m_origin));

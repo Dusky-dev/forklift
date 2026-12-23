@@ -44,8 +44,8 @@ struct Output {
 [[nodiscard]] qint64 imageOffset(const QByteArray& header);
 
 /// Starts the line about each thing found in packages that paru has built, for Transaction.
-constexpr auto FOUND_MARK = "cachyos-pi-scan: FOUND ";
-/// Set for cachyos-pi-scan when it stands in for makepkg.
+constexpr auto FOUND_MARK = "forklift-scan: FOUND ";
+/// Set for forklift-scan when it stands in for makepkg.
 constexpr auto MAKEPKG_VARIABLE = "PI_SCAN_MAKEPKG";
 
 /// Runs makepkg with `arguments` and scans the packages it made. Its exit code, or 1 when

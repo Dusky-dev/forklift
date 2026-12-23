@@ -5,8 +5,8 @@ the CachyOS and Arch repositories, build packages from the AUR, install
 Flatpak apps and add AppImage files to the menu.
 
 Forklift is a fork of [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller)
-that adds more of what a full package manager offers. The program, its commands and
-its settings folder are still called `cachyos-pi`.
+that adds more of what a full package manager offers. It has a name, commands and
+settings of its own, so both can be installed.
 
 ## What the fork adds
 
@@ -33,7 +33,7 @@ its settings folder are still called `cachyos-pi`.
   on the Files tab, the files it has. For a package that is not installed, the file
   lists can be downloaded from there.
 - **Tags** are categories of your own for installed repository and AUR packages. They
-  are kept in `~/.config/CachyOS/cachyos-pi/tags.json`, which can be backed up or
+  are kept in `~/.config/Forklift/forklift/tags.json`, which can be backed up or
   copied to another computer, and stay when a package is removed.
 - **The queue**: Install and Remove add an app to a queue instead of acting at once.
   A bar at the bottom shows what is in it, and "View" lists it. "Apply" shows what will
@@ -63,7 +63,7 @@ its settings folder are still called `cachyos-pi`.
   and their updates; remotes other than Flathub are used if they are set up, but
   are not managed here.
 - **AppImage** is opt-in too. There is no catalogue: a file you downloaded
-  (picked, dropped on the page, or given as `cachyos-pi file.AppImage`) is
+  (picked, dropped on the page, or given as `forklift file.AppImage`) is
   copied to `~/Applications` and gets a menu entry and an icon, all as your
   user. Reading the name and icon runs the file's own extractor, so the page
   asks first. The menu entries carry a mark and are the only record; adding a
@@ -112,7 +112,7 @@ its settings folder are still called `cachyos-pi`.
   move a folder Forklift made to the trash too. The page lists everything
   that came from a project, AppImages included, and the Updates page points to it
   when there is something new. Projects, packages, programs and clones are recorded in
-  `~/.local/share/cachyos-pi/git-projects.json`.
+  `~/.local/share/forklift/git-projects.json`.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
 - **Appearance**: the settings page switches between colour themes (four of our
@@ -128,7 +128,7 @@ its settings folder are still called `cachyos-pi`.
   **Follow system appearance** keeps the bar but takes the colours of the desktop, and on
   Plasma the background of your window decoration too.
 - **Privileges**: the GUI runs as the user. Package operations go through
-  `cachyos-pi-helper`, a tiny pkexec helper that only accepts
+  `forklift-helper`, a tiny pkexec helper that only accepts
   `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit`, `install-file`, `rate-mirrors` (which runs
   `cachyos-rate-mirrors`) and `refresh-files` (`pacman -Fy`), plus the three pacman calls paru makes to
   install what it built. paru is started with the helper in place of sudo, so one
@@ -162,8 +162,7 @@ Every change on `develop` is published on the
 [releases page](https://github.com/Dusky-dev/forklift/releases) as an Arch package and an
 AppImage, for Arch-based systems.
 
-**Arch package.** Forklift takes the place of the original, so the first install removes
-`cachyos-packageinstaller`; answer yes when pacman asks:
+**Arch package.** It installs next to the original (`cachyos-packageinstaller`), which can stay or go:
 
 ```sh
 sudo pacman -U forklift-*.pkg.tar.zst
@@ -176,8 +175,13 @@ package yourself.
 
 **AppImage.** Good for trying it out. It browses the repositories and handles Flatpak apps,
 AppImages and git projects, but cannot install or remove system packages unless the Forklift
-package (or the original) is installed, because the part that runs as root is not in it.
+package is installed, because the part that runs as root is not in it.
 "From a project…" on the AppImage page keeps it up to date.
+
+**Coming from the original, or from a Forklift that was still called `cachyos-pi`.** At its first
+start Forklift copies the settings, tags, themes and project records from `~/.config/CachyOS/` and
+`~/.local/share/cachyos-pi/`. From then on the two are separate, except for AppImages: both show and
+manage the ones in `~/Applications`.
 
 ## Dependencies
 
@@ -205,8 +209,8 @@ cmake --build build
 sudo cmake --install build
 ```
 
-An uninstalled build can be run as `build/cachyos-pi`; without the installed
-helper it runs `build/cachyos-pi-helper` through pkexec's generic prompt.
+An uninstalled build can be run as `build/forklift`; without the installed
+helper it runs `build/forklift-helper` through pkexec's generic prompt.
 
 Run the tests with `ctest --test-dir build`.
 
@@ -220,12 +224,12 @@ doesn't change the ID.
 
 ## Custom themes
 
-Give each theme a directory under `~/.config/CachyOS/cachyos-pi/`, beside
-the existing `~/.config/CachyOS/cachyos-pi.conf` settings file. If you set
+Give each theme a directory under `~/.config/Forklift/forklift/`, beside
+the existing `~/.config/Forklift/forklift.conf` settings file. If you set
 `XDG_CONFIG_HOME`, use that directory in place of `~/.config`.
 
 For example, save this as
-`~/.config/CachyOS/cachyos-pi/nord-violet/theme.json`.
+`~/.config/Forklift/forklift/nord-violet/theme.json`.
 
 ```json
 {
@@ -246,13 +250,13 @@ from Nord. The app reads theme JSON at startup and on manual reload.
   display name keeps the saved selection.
 - **Standalone themes** provide all colours and the banner without
   `extends`. Copy [classic.json](themes/classic.json) or another file from
-  `/usr/share/cachyos-pi/themes/` into your directory as `theme.json`.
+  `/usr/share/forklift/themes/` into your directory as `theme.json`.
   Change `name` and optionally add a `hint` or `author`. Use UTF-8 JSON up
   to 64 KiB. Unknown and duplicate keys are errors.
 - **Colours** use `#RRGGBB` or `#AARRGGBB`. The two palettes are `dark` and
   `light`. The dialog overlay (`scrim`) and home banner (`hero`) apply to
   both. When overriding `hero.stops`, supply all three gradient colours.
-- **Artwork** can be `builtin:cachyos-pi`, `builtin:cachyos-logo`, `none`,
+- **Artwork** can be `builtin:forklift`, `builtin:cachyos-pi`, `builtin:cachyos-logo`, `none`,
   or a filename such as `banner.png` next to `theme.json`. Omit `hero.image`
   to inherit it. Home loads the image asynchronously. After replacing an
   image at the same path, choose **Reload themes** in Settings and return
@@ -281,8 +285,8 @@ safe, which is why the review checkbox stays for every package.
 The same check is available on the command line:
 
 ```sh
-cachyos-pi-scan path/to/package        # directory with a PKGBUILD
-cachyos-pi-scan --json path/to/PKGBUILD
+forklift-scan path/to/package        # directory with a PKGBUILD
+forklift-scan --json path/to/PKGBUILD
 ```
 
 It exits with 0 (nothing or notes), 1 (something to check), 2 (dangerous
@@ -315,13 +319,13 @@ the package database, so they are only done in the app.
 | `src/projectrecord.*` | the file that projects, packages and programs are recorded in |
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/pkgscan.*` | static PKGBUILD and script check |
-| `src/scan/` | the `cachyos-pi-scan` command line tool |
+| `src/scan/` | the `forklift-scan` command line tool |
 | `tests/` | unit tests for the check, the AppImage menu entries and `pkglist.yaml` |
 | `src/transaction.*` | plan → confirm → run state machine |
 | `src/helper/` | the pkexec helper |
 | `qml/` | the user interface |
 | `pkglist.yaml` | the curated "CachyOS picks" on the start page |
-| `org.cachyos.cachyos-pi.metainfo.xml` | AppStream metadata for software centres |
+| `io.github.dusky_dev.forklift.metainfo.xml` | AppStream metadata for software centres |
 | `THIRD-PARTY.md` | credits and licences of bundled code and the community colour palettes |
 | `screenshots/` | the pictures in this file |
 

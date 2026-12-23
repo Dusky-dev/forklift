@@ -2,6 +2,7 @@
 #include "backend.hpp"
 #include "graphics.hpp"
 #include "iconprovider.hpp"
+#include "originaldata.hpp"
 
 #include <QApplication>
 #include <QFileInfo>
@@ -9,6 +10,7 @@
 #include <QLibraryInfo>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QStandardPaths>
 #include <QTranslator>
 
 #include <backward.hpp>
@@ -22,10 +24,10 @@ void initTranslations(QCoreApplication& app) {
     auto* english    = new QTranslator(&app);
     auto* translator = new QTranslator(&app);
     auto* qt_trans   = new QTranslator(&app);
-    if (english->load(u":/i18n/cachyos-pi_en.qm"_s)) {
+    if (english->load(u":/i18n/forklift_en.qm"_s)) {
         QCoreApplication::installTranslator(english);
     }
-    if (translator->load(QLocale(), u"cachyos-pi"_s, u"_"_s, u":/i18n"_s)) {
+    if (translator->load(QLocale(), u"forklift"_s, u"_"_s, u":/i18n"_s)) {
         QCoreApplication::installTranslator(translator);
     }
     if (qt_trans->load(QLocale(), u"qt"_s, u"_"_s, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
@@ -41,11 +43,15 @@ int main(int argc, char** argv) {
 
     // QApplication (not QGuiApplication): icon theme lookups go through the platform theme.
     QApplication app(argc, argv);
-    QCoreApplication::setOrganizationName(u"CachyOS"_s);
-    QCoreApplication::setApplicationName(u"cachyos-pi"_s);
+    QCoreApplication::setOrganizationName(u"Forklift"_s);
+    QCoreApplication::setApplicationName(u"forklift"_s);
     QCoreApplication::setApplicationVersion(QString::fromLatin1(PI_VERSION));
-    QGuiApplication::setDesktopFileName(u"cachyos-pi"_s);
-    QGuiApplication::setWindowIcon(QIcon::fromTheme(u"cachyos-pi"_s, QIcon(u":/qt/qml/CachyOS/PackageInstaller/icons/cachyos-pi.png"_s)));
+    QGuiApplication::setDesktopFileName(u"forklift"_s);
+    QGuiApplication::setWindowIcon(QIcon::fromTheme(u"forklift"_s, QIcon(u":/qt/qml/CachyOS/PackageInstaller/icons/forklift.png"_s)));
+
+    // before anything reads the settings
+    originaldata::copyOnce(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation).toStdString(),
+        QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation).toStdString());
 
     initTranslations(app);
 
@@ -55,7 +61,7 @@ int main(int argc, char** argv) {
 
     auto* icons = new IconProvider;  // owned by the engine below
     Backend backend(icons);
-    // "cachyos-pi some.AppImage" offers to add that file
+    // "forklift some.AppImage" offers to add that file
     if (const auto arguments = QCoreApplication::arguments(); arguments.size() > 1 && QFileInfo(arguments.at(1)).isFile()) {
         backend.setStartupFile(QUrl::fromLocalFile(QFileInfo(arguments.at(1)).absoluteFilePath()));
     }

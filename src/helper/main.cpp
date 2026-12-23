@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// cachyos-pi-helper: the only part of the package installer that runs as root.
+// forklift-helper: the only part of the package installer that runs as root.
 // It is started through pkexec and accepts a fixed set of verbs, which it maps
 // to pacman invocations. Package names are validated and never reach a shell.
 //
@@ -109,16 +109,16 @@ auto resolve_package_file(std::string_view given) noexcept -> std::optional<std:
 }
 
 auto usage() noexcept -> std::optional<Args> {
-    std::println(stderr, "usage: cachyos-pi-helper install <pkg>... | remove <pkg>... | upgrade [left out]... | rate-mirrors | refresh-files\n"
-                         "       cachyos-pi-helper mark-dependencies <pkg>... | mark-explicit <pkg>...\n"
-                         "       cachyos-pi-helper replace install|upgrade <removal>... -- <incoming>... -- [target...]\n"
-                         "       cachyos-pi-helper install-file <sha256> <file> <incoming>...\n"
-                         "       cachyos-pi-helper pacman --sync|--upgrade|--database [options] -- <target>...");
+    std::println(stderr, "usage: forklift-helper install <pkg>... | remove <pkg>... | upgrade [left out]... | rate-mirrors | refresh-files\n"
+                         "       forklift-helper mark-dependencies <pkg>... | mark-explicit <pkg>...\n"
+                         "       forklift-helper replace install|upgrade <removal>... -- <incoming>... -- [target...]\n"
+                         "       forklift-helper install-file <sha256> <file> <incoming>...\n"
+                         "       forklift-helper pacman --sync|--upgrade|--database [options] -- <target>...");
     return std::nullopt;
 }
 
 auto refuse(std::string_view what, std::string_view value) noexcept -> std::optional<Args> {
-    std::println(stderr, "cachyos-pi-helper: {} '{}'", what, value);
+    std::println(stderr, "forklift-helper: {} '{}'", what, value);
     return std::nullopt;
 }
 
@@ -294,7 +294,7 @@ auto command_for(Arguments arguments) noexcept -> std::optional<Command> {
 auto program_path(const char* program) noexcept -> std::string {
 #ifdef PI_HELPER_TESTING
     // The tests keep stand-ins in one directory.
-    if (const char* directory = std::getenv("CACHYOS_PI_HELPER_BINDIR"); directory != nullptr) {
+    if (const char* directory = std::getenv("FORKLIFT_HELPER_BINDIR"); directory != nullptr) {
         return (fs::path{directory} / fs::path{program}.filename()).native();
     }
 #endif
@@ -315,9 +315,9 @@ struct Guard {
 
     bool prepare(Command& command) {
 #ifdef PI_HELPER_TESTING
-        char path[] = "/tmp/cachyos-pi-XXXXXX";
+        char path[] = "/tmp/forklift-XXXXXX";
 #else
-        char path[] = "/run/cachyos-pi-XXXXXX";
+        char path[] = "/run/forklift-XXXXXX";
         if (clearenv() != 0 || setenv("PATH", "/usr/bin", 1) != 0) {
             return false;
         }
@@ -373,9 +373,9 @@ struct Staged {
     bool prepare(Command& command) {
         // not /run, which is in memory: packages can be large
 #ifdef PI_HELPER_TESTING
-        char path[] = "/tmp/cachyos-pi-XXXXXX";
+        char path[] = "/tmp/forklift-XXXXXX";
 #else
-        char path[] = "/var/tmp/cachyos-pi-XXXXXX";
+        char path[] = "/var/tmp/forklift-XXXXXX";
 #endif
         // the name was resolved before; a link that took its place since is not followed, and a
         // pipe does not block
@@ -440,11 +440,11 @@ auto c_strings(std::span<std::string> strings) noexcept -> std::vector<char*> {
 [[noreturn]] void exec_in_own_session(const char* program, char* const* argv, char* const* envp) noexcept {
     // out of reach of the caller's terminal and of a signal to its process group
     if (setsid() < 0) {
-        std::println(stderr, "cachyos-pi-helper: cannot start a session: {}", std::generic_category().message(errno));
+        std::println(stderr, "forklift-helper: cannot start a session: {}", std::generic_category().message(errno));
         _exit(kNotStarted);
     }
     execve(program, argv, envp);
-    std::println(stderr, "cachyos-pi-helper: cannot run {}: {}", program, std::generic_category().message(errno));
+    std::println(stderr, "forklift-helper: cannot run {}: {}", program, std::generic_category().message(errno));
     _exit(kNotStarted);
 }
 
@@ -484,7 +484,7 @@ auto run(Command& command) noexcept -> int {
     // the app starts as a process group leader, which cannot start a session
     const pid_t child = fork();
     if (child < 0) {
-        std::println(stderr, "cachyos-pi-helper: cannot fork: {}", std::generic_category().message(errno));
+        std::println(stderr, "forklift-helper: cannot fork: {}", std::generic_category().message(errno));
         return kNotStarted;
     }
     if (child == 0) {

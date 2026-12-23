@@ -145,7 +145,7 @@ QString signatures(QString& note, const std::function<bool()>& cancelled) {
         old(date);
         return system;
     }
-    const auto own = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/cachyos-pi/clamav"_s;
+    const auto own = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/Forklift/forklift/clamav"_s;
     if (!QDir().mkpath(own)) {
         return {};
     }
@@ -235,7 +235,7 @@ void makeReadable(const QString& folder) {
 
 QSettings settings() {
     // by name: the scanner on the command line is another program
-    return QSettings(u"CachyOS"_s, u"cachyos-pi"_s);
+    return QSettings(u"Forklift"_s, u"forklift"_s);
 }
 
 }  // namespace
@@ -253,7 +253,7 @@ void setEnabled(bool enabled) {
 }
 
 QString rulesFolder() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/cachyos-pi/scan-rules"_s;
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/Forklift/scan-rules"_s;
 }
 
 Report scan(const QString& path, const std::function<bool()>& cancelled) {
@@ -263,7 +263,7 @@ Report scan(const QString& path, const std::function<bool()>& cancelled) {
         return report;
     }
     // on disk: what is unpacked may not fit into /tmp
-    const auto cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/cachyos-pi"_s;
+    const auto cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/Forklift/forklift"_s;
     QDir().mkpath(cache);
     QTemporaryDir work(cache + u"/scan-XXXXXX"_s);
     if (!work.isValid()) {
