@@ -36,6 +36,7 @@ struct Finding {
     Q_PROPERTY(QString title MEMBER title FINAL)
     Q_PROPERTY(QString detail MEMBER detail FINAL)
     Q_PROPERTY(QString excerpt MEMBER excerpt FINAL)
+    Q_PROPERTY(bool fresh MEMBER fresh FINAL)
 
  public:
     QString id;
@@ -47,6 +48,8 @@ struct Finding {
     QString title;
     QString detail;
     QString excerpt;
+    /// It is there since the recipe that is installed, see compareRecipes().
+    bool fresh = false;
 
     QString severityText() const;
     bool operator==(const Finding&) const = default;
@@ -60,6 +63,12 @@ struct Analysis {
     QStringList localFiles;
     /// Other local sources. One that starts with "#!" is a script as well, which only its content can tell.
     QStringList otherLocalFiles;
+    /// Who the sources are downloaded from: "github.com/owner" on the known forges, else the host.
+    QStringList origins;
+    /// Names of the packages it needs, to build, to check and to run.
+    QStringList depends;
+    /// The keys that signed sources are checked against.
+    QStringList keys;
 };
 
 struct Metadata {
@@ -95,6 +104,8 @@ struct LocalFiles {
 [[nodiscard]] Analysis scanPkgbuild(const QString& pkgbuild, const QString& srcinfo = {});
 /// Scans an install scriptlet, shell script, pacman hook or systemd unit shipped with the package.
 [[nodiscard]] QList<Finding> scanScript(const QString& text, const QString& file);
+/// Whether pacman runs this file as administrator: an install scriptlet or a pacman hook.
+[[nodiscard]] bool runsAsRoot(QStringView file);
 [[nodiscard]] QList<Finding> scanMetadata(const Metadata& meta, const QDateTime& now);
 /// Returns the name from `known` that `name` could be mistaken for, or an empty string.
 [[nodiscard]] QString similarName(const QString& name, const QStringList& known);
@@ -105,6 +116,35 @@ struct LocalFiles {
     qint64 maxSize = MAX_FILE_SIZE);
 /// Text of a regular file of at most `maxSize` bytes. Links are refused, they could point anywhere.
 [[nodiscard]] std::optional<QString> readText(const QString& path, qint64 maxSize = MAX_FILE_SIZE);
+
+/// A PKGBUILD with everything next to it that matters for a review.
+struct Recipe {
+    QString pkgbuild;
+    Analysis analysis;  ///< with the findings of all of its files
+    QList<ScriptFile> files;
+    QStringList unreadable;
+};
+
+/// Scans the recipe `pkgbuild` in `dir` with its scripts, and looks for finished programs among
+/// its files. For `srcinfo` see scanPkgbuild().
+[[nodiscard]] Recipe readRecipe(const QDir& dir, const QString& pkgbuild, const QString& srcinfo = {});
+
+/// Marks those of `findings` as fresh that are not among `before`.
+void markFresh(QList<Finding>& findings, const QList<Finding>& before);
+/// What an update of a recipe changes that is worth a look: another place to download from, a
+/// new script that runs as administrator, other signing keys, a package manager it did not
+/// need before. Marks the findings of `after` that `before` did not have as fresh.
+[[nodiscard]] QList<Finding> compareRecipes(const Recipe& before, Recipe& after);
+/// People behind the commits since the installed version who are not in the history before.
+/// Both are lines of "name<tab>address", as git log prints them.
+[[nodiscard]] QList<Finding> scanCommitters(QStringView before, QStringView since);
+/// The maintainer is not who it was when the package was installed. `risky`: the update also
+/// brings something that is worth a look, which together is how packages are hijacked.
+[[nodiscard]] QList<Finding> scanHandover(const QString& before, const QString& now, bool risky);
+/// What to remember of who maintains an installed package: its maintainer and its version. An
+/// update that is still to come keeps the `record`, as its maintainer may be a new one.
+[[nodiscard]] QStringList maintainerRecord(const QStringList& record, const QString& version, const QString& maintainer, bool upgradable);
+
 /// Whether `name` is usable as an AUR package base, and so as a directory name and URL part.
 [[nodiscard]] bool validPkgbase(QStringView name);
 

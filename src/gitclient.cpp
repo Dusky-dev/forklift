@@ -94,6 +94,12 @@ PackageReview readPackage(const QString& path, const Installed& package, const Q
     }
     if (!found->script.isEmpty()) {
         review.findings = pkgscan::scanScript(found->script, u".INSTALL"_s);
+        if (!found->installedVersion.isEmpty()) {
+            pkgscan::markFresh(review.findings, pkgscan::scanScript(found->installedScript, u".INSTALL"_s));
+            if (found->installedScript.isEmpty()) {
+                review.warnings << GitClient::tr("The installed version has no install script. This one does, and it runs as administrator.");
+            }
+        }
         pkgscan::sort(review.findings);
     }
     if (!found->installedVersion.isEmpty() && found->script != found->installedScript) {

@@ -26,7 +26,7 @@ Column {
             height: findingBody.height + 24
             color: findingHover.hovered && located ? Look.surfaceHover : "transparent"
             Accessible.role: located ? Accessible.Button : Accessible.StaticText
-            Accessible.name: severityPill.text + ": " + modelData.title + ". " + modelData.detail
+            Accessible.name: severityPill.text + ": " + (modelData.fresh ? qsTr("New in this update") + ": " : "") + modelData.title + ". " + modelData.detail
             Accessible.onPressAction: findingList.reveal(modelData.file, modelData.line)
 
             Rectangle {
@@ -57,6 +57,13 @@ Column {
                 anchors.rightMargin: 16
                 y: 12
                 spacing: 4
+
+                Pill {
+                    visible: finding.modelData.fresh
+                    text: qsTr("New in this update")
+                    ink: finding.ink
+                    color: Look.severityColor(finding.severity, true)
+                }
 
                 PlainText {
                     width: findingBody.width
