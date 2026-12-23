@@ -827,8 +827,10 @@ AppImageClient::AppImageClient(QObject* parent)
 
     connect(&m_watcher, &QFutureWatcher<AppImageResult>::finished, this, [this] {
         const auto result = m_watcher.result();
+        const auto note   = m_scan.note();
+        m_scan.reset();
         setBusy(false);
-        setMessage(result.error, result.done);
+        setMessage(result.error, result.done.isEmpty() || note.isEmpty() ? result.done : result.done + u'\n' + note);
         m_icons.clear();  // an icon may have been replaced under the name it had
         refresh();
     });
@@ -889,7 +891,7 @@ void AppImageClient::add(const QUrl& file) {
     }
     clearMessage();
     setBusy(true, file.fileName());
-    m_watcher.setFuture(QtConcurrent::run(install, file.toLocalFile(), m_cancel, Fetched{.name = {}, .tracking = {}, .replaces = {}}));
+    scanAndAdd(file.toLocalFile(), std::make_unique<Pending>(Fetched{.name = {}, .tracking = {}, .replaces = {}}));
 }
 
 bool AppImageClient::takeImportPrompt() {
@@ -1085,14 +1087,50 @@ void AppImageClient::cancelDownload() {
 }
 
 void AppImageClient::onDownloaded(const QString& path, const QString& error) {
-    const auto pending = std::move(m_pending);
+    auto pending = std::move(m_pending);
     if (path.isEmpty()) {
         setBusy(false);
         setMessage(error, {});
         return;
     }
     emit busyChanged();  // not downloading any more
-    m_watcher.setFuture(QtConcurrent::run(install, path, m_cancel, pending->fetched));
+    scanAndAdd(path, std::move(pending));
+}
+
+void AppImageClient::scanAndAdd(const QString& path, std::unique_ptr<Pending> pending) {
+    m_path    = path;
+    m_pending = std::move(pending);
+    m_scan.start(path, [this] {
+        if (m_scan.hits().isEmpty()) {
+            addScanned();
+        } else {
+            m_undecided = true;
+            emit busyChanged();
+        }
+    });
+}
+
+void AppImageClient::addScanned() {
+    const auto pending = std::move(m_pending);
+    m_watcher.setFuture(QtConcurrent::run(install, std::exchange(m_path, {}), m_cancel, pending->fetched));
+}
+
+void AppImageClient::decide(bool add) {
+    if (!m_undecided) {
+        return;
+    }
+    m_undecided = false;
+    if (add) {
+        emit busyChanged();
+        addScanned();
+        return;
+    }
+    if (const auto pending = std::move(m_pending); !pending->fetched.name.isEmpty()) {
+        QFile::remove(m_path);  // a download; a file of the user's stays where it is
+    }
+    m_path.clear();
+    m_scan.reset();
+    setBusy(false);
 }
 
 void AppImageClient::checkUpdates(bool now) {

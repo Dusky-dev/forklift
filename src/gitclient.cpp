@@ -129,6 +129,7 @@ GitClient::GitClient(const PackageList* packages, QObject* parent)
         m_review          = review;
         emit reviewChanged();
         emit reviewReady();
+        m_scan.start(m_path);
     });
     connect(&m_checker, &ReleaseChecker::checkingChanged, this, &GitClient::checkingChanged);
     connect(&m_checker, &ReleaseChecker::finished, this, [this](bool now, const QString& error) {
@@ -376,6 +377,7 @@ void GitClient::cancelFetch() {
 }
 
 void GitClient::endReview() {
+    m_scan.reset();
     if (!m_path.isEmpty()) {
         QFile::remove(m_path);
         m_path.clear();

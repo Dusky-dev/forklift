@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "transaction.hpp"
+#include "filescan.hpp"
 #include "sandbox.hpp"
 #include "helper/shared.hpp"
 #include "pi/alpm.hpp"
@@ -273,7 +274,7 @@ void Transaction::prepareChanges(const QStringList& install, const QStringList& 
     begin(Apply, install, remove);
 }
 
-void Transaction::prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory) {
+void Transaction::prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory, bool scan) {
     if (m_state != Idle || names.isEmpty() || directories.isEmpty()) {
         return;
     }
@@ -288,7 +289,23 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
                    u"--aururl"_s, u"http://127.0.0.1:1"_s, u"--aurrpcurl"_s, u"http://127.0.0.1:1/rpc"_s}
         + directories;
     m_workingDirectory = workingDirectory;
+    // it stands between the build and the installation, see filescan::runMakepkg()
+    m_scans = scan && QFileInfo(QStringLiteral(PI_SCAN_PATH)).isExecutable();
+    if (m_scans) {
+        m_args = QStringList{u"--makepkg"_s, QStringLiteral(PI_SCAN_PATH)} + m_args;
+    }
     begin(AurInstall, names);
+}
+
+void Transaction::installAnyway() {
+    if (m_state != Finished || m_scanHits.isEmpty() || !m_scans) {
+        return;
+    }
+    m_args  = m_args.sliced(2);
+    m_scans = false;
+    const auto targets = m_targets;
+    begin(AurInstall, targets);
+    confirm();
 }
 
 void Transaction::prepareFile(const QString& name, const QString& path, const QByteArray& sha256) {
@@ -370,6 +387,7 @@ void Transaction::begin(Kind kind, const QStringList& targets, const QStringList
     m_helperStarted = false;
     m_success = false;
     m_failureReason.clear();
+    m_scanHits.clear();
     emit lastLineChanged();
 
     if ((usesHelper() || kind == AurInstall) && !QFileInfo(helperPath()).isExecutable()) {
@@ -542,6 +560,11 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
     // script that asks reads the end of input, not a pipe that stays open
     process->setStandardInputFile(QProcess::nullDevice());
     process->setWorkingDirectory(workingDirectory);
+    if (m_kind == AurInstall && m_scans) {
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QLatin1StringView(filescan::MAKEPKG_VARIABLE), u"1"_s);
+        process->setProcessEnvironment(environment);
+    }
     // a group of its own, so one SIGINT reaches everything it started (makepkg, ...)
     if (m_kind == BuildSource) {
         sandbox::apply(*process, [] { ::setpgid(0, 0); });
@@ -606,7 +629,17 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
     }
     // pkexec: 126 = dismissed by the user, 127 = not authorized. What the helper starts can
     // end with the same codes, but then the helper has announced itself first.
-    if (!success && usesHelper() && (exitCode == 126 || exitCode == 127) && !m_helperStarted) {
+    if (!success && m_kind == AurInstall && m_scans) {
+        for (const auto& line : m_log.stringList()) {
+            if (const QLatin1StringView mark(filescan::FOUND_MARK); line.startsWith(mark)) {
+                m_scanHits << line.sliced(mark.size());
+            }
+        }
+        m_scanHits.removeDuplicates();
+    }
+    if (!m_scanHits.isEmpty()) {
+        m_failureReason = tr("The malware scan recognised something in what was built, so it was not installed:\n%1").arg(m_scanHits.join(u'\n'));
+    } else if (!success && usesHelper() && (exitCode == 126 || exitCode == 127) && !m_helperStarted) {
         m_failureReason = tr("Authentication was cancelled or denied. Nothing was changed.");
     } else if (!success) {
         appendLog(tr("\nThe operation failed (exit code %1).\n").arg(exitCode));

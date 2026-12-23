@@ -72,6 +72,8 @@ class Transaction : public QObject {
     Q_PROPERTY(QString lastLine READ lastLine NOTIFY lastLineChanged FINAL)
     Q_PROPERTY(bool success READ success NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString failureReason READ failureReason NOTIFY stateChanged FINAL)
+    /// What the malware scan recognised in the packages paru built, which is why it installed none.
+    Q_PROPERTY(QStringList scanHits READ scanHits NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool cancellable READ cancellable NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool isFlatpak READ isFlatpak NOTIFY stateChanged FINAL)
 
@@ -125,6 +127,9 @@ class Transaction : public QObject {
     bool success() const { return m_success; }
     /// A plain explanation for well-known failures; empty when only the log can tell.
     QString failureReason() const { return m_failureReason; }
+    QStringList scanHits() const { return m_scanHits; }
+    /// Installs what the malware scan stopped. paru takes the packages it has built already.
+    Q_INVOKABLE void installAnyway();
     /// A flatpak operation; it runs as the user and Flatpak asks for permission itself.
     bool isFlatpak() const;
     /// Only work done as the user can be stopped; pacman is never interrupted.
@@ -136,8 +141,9 @@ class Transaction : public QObject {
     void prepareChanges(const QStringList& install, const QStringList& remove, const QList<Addon>& companions = {});
     Q_INVOKABLE void toggleOptional(const QString& name);
     /// Builds reviewed AUR checkouts. `directories` hold the PKGBUILDs of `names`;
-    /// `workingDirectory` must be empty, paru also looks for PKGBUILDs below it.
-    void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory);
+    /// `workingDirectory` must be empty, paru also looks for PKGBUILDs below it. With `scan`
+    /// the packages are scanned for malware before paru installs them.
+    void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory, bool scan = false);
     /// Installs the package `name` from the file `path`, which has to have the checksum
     /// `sha256`, with the dependencies the repositories have.
     void prepareFile(const QString& name, const QString& path, const QByteArray& sha256);
@@ -211,6 +217,8 @@ class Transaction : public QObject {
     QString m_partial;  ///< the line being written, before its '\n'
     QString m_lastLine;
     bool m_helperStarted = false;  ///< pkexec let the helper through: a 126 or 127 is then not a refusal
+    QStringList m_scanHits;
+    bool m_scans = false;  ///< paru runs makepkg through the scanner
     QString m_failureReason;
     bool m_success                = false;
     bool m_quitOnLastWindowClosed = true;
