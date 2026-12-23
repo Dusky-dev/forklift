@@ -29,6 +29,9 @@ void setEnabled(bool enabled);
 /// cannot look into all of them. Takes from seconds to minutes, so it is not for the GUI thread.
 [[nodiscard]] Report scan(const QString& path, const std::function<bool()>& cancelled = {});
 
+/// The YARA rules of this app.
+[[nodiscard]] QByteArray rules();
+
 /// Where the user can put YARA rules (*.yar) and ClamAV signatures of their own.
 [[nodiscard]] QString rulesFolder();
 
