@@ -50,6 +50,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
     connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
     connect(&m_binaries, &BinaryClient::changed, this, &Backend::gitUpdateCountChanged);
+    connect(&m_clones, &CloneClient::changed, this, &Backend::gitUpdateCountChanged);
     connect(&m_git, &GitClient::projectsChanged, this, [this] {
         // an AUR package that has the name of one from a project is another package
         QSet<QString> elsewhere;
@@ -235,6 +236,8 @@ void Backend::refreshProjects() {
         m_git.checkUpdates(false);
         m_binaries.refresh();
         m_binaries.checkUpdates(false);
+        m_clones.refresh();
+        m_clones.checkUpdates(false);
     }
 }
 

@@ -97,9 +97,18 @@ its settings folder are still called `cachyos-pi`.
   Plain programs, single files or in an archive, are copied to `~/.local/bin` after you
   picked them, and updated from there. Only the programs are taken out of an archive,
   not the libraries or data next to them. Other programs in `~/.local/bin` and `~/bin`
-  are listed as untracked; link one to its project to get updates for it. The page lists everything
+  are listed as untracked; link one to its project to get updates for it.
+  "Clone…" copies the source code of a project into a folder you pick, with `git clone`,
+  and "Add a folder I have…" lists a clone you made yourself. This works with any https or
+  ssh address, not only the three sites. New commits of the branch you are on are looked
+  for every six hours, and "Update" moves the branch forward to them. It never merges,
+  rebases or overwrites: with commits of your own, or a changed, new or ignored file in
+  the way, the folder stays as it is and the page says why. Git uses your configuration
+  and logins there, but runs no hooks and never asks for a password. Nothing in the
+  folder is built or run. "Remove" only takes a clone off the list, unless you choose to
+  move a folder Forklift made to the trash too. The page lists everything
   that came from a project, AppImages included, and the Updates page points to it
-  when there is something new. Projects, packages and programs are recorded in
+  when there is something new. Projects, packages, programs and clones are recorded in
   `~/.local/share/cachyos-pi/git-projects.json`.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
@@ -298,6 +307,7 @@ the package database, so they are only done in the app.
 | `src/sourceclient.*`, `src/recipe.*` | building a project from its PKGBUILD: download, review, what it needs |
 | `src/sandbox.*` | what a build may see, and how it is shut off from the rest |
 | `src/binaryclient.*`, `src/binaries.*` | plain programs from projects, and the bin folders of the user |
+| `src/cloneclient.*`, `src/clones.*` | clones of projects in folders of the user: clone, check, update |
 | `src/projectrecord.*` | the file that projects, packages and programs are recorded in |
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/pkgscan.*` | static PKGBUILD and script check |

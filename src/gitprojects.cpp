@@ -18,7 +18,9 @@ std::optional<Record> parse(const QByteArray& text) {
     // a record from before packages were kept has none
     const auto kept = object.value("packages"_L1);
     const auto placed = object.value("binaries"_L1);
-    if (!listed.isArray() || (!kept.isUndefined() && !kept.isArray()) || (!placed.isUndefined() && !placed.isArray())) {
+    const auto cloned = object.value("clones"_L1);
+    if (!listed.isArray() || (!kept.isUndefined() && !kept.isArray()) || (!placed.isUndefined() && !placed.isArray())
+        || (!cloned.isUndefined() && !cloned.isArray())) {
         return std::nullopt;
     }
     Record record;
@@ -67,6 +69,13 @@ std::optional<Record> parse(const QByteArray& text) {
             record.binaries << std::move(binary);
         }
     }
+    const auto clones = cloned.toArray();
+    for (const auto& entry : clones) {
+        Clone clone{.path = entry["path"_L1].toString(), .url = entry["url"_L1].toString(), .made = entry["made"_L1].toBool()};
+        if (clone.path.startsWith(u'/') && !std::ranges::contains(record.clones, clone.path, &Clone::path)) {
+            record.clones << std::move(clone);
+        }
+    }
     return record;
 }
 
@@ -89,7 +98,11 @@ QByteArray serialize(const Record& record) {
         binaries << QJsonObject{{u"path"_s, binary.path}, {u"program"_s, binary.program}, {u"source"_s, binary.source}, {u"preReleases"_s, binary.preReleases},
             {u"release"_s, binary.release}, {u"asset"_s, binary.asset}, {u"variant"_s, binary.variant}, {u"stamp"_s, binary.stamp}};
     }
-    return QJsonDocument(QJsonObject{{u"projects"_s, projects}, {u"packages"_s, packages}, {u"binaries"_s, binaries}}).toJson();
+    QJsonArray clones;
+    for (const auto& clone : record.clones) {
+        clones << QJsonObject{{u"path"_s, clone.path}, {u"url"_s, clone.url}, {u"made"_s, clone.made}};
+    }
+    return QJsonDocument(QJsonObject{{u"projects"_s, projects}, {u"packages"_s, packages}, {u"binaries"_s, binaries}, {u"clones"_s, clones}}).toJson();
 }
 
 bool sameProject(QStringView one, QStringView other) {

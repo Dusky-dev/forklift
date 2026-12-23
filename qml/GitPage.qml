@@ -11,12 +11,13 @@ Item {
     readonly property GitClient client: Backend.git
     readonly property SourceClient source: Backend.source
     readonly property BinaryClient binaries: Backend.binaries
+    readonly property CloneClient clones: Backend.clones
     readonly property AppImageClient appImages: Backend.appImages
     readonly property bool ready: Backend.gitEnabled
     readonly property list<appImageItem> apps: appImages.apps.filter(app => app.source.length > 0)
-    readonly property bool empty: apps.length === 0 && client.packages.length === 0 && binaries.tracked.length === 0 && binaries.untracked.length === 0 && client.projects.length === 0
+    readonly property bool empty: apps.length === 0 && client.packages.length === 0 && binaries.tracked.length === 0 && binaries.untracked.length === 0 && client.projects.length === 0 && clones.clones.length === 0
     readonly property bool fetchingAny: client.subject.length > 0 || source.subject.length > 0 || binaries.subject.length > 0
-    readonly property bool checking: client.checking || binaries.checking || appImages.checking
+    readonly property bool checking: client.checking || binaries.checking || clones.checking || appImages.checking
 
     signal openSettings
     signal openPackage(string name)
@@ -26,8 +27,11 @@ Item {
         source.clearError();
         appImages.clearMessage();
         binaries.clearError();
-        if (ready)
+        clones.clearError();
+        if (ready) {
             binaries.refresh();
+            clones.refresh();
+        }
     }
 
     // Turned off: the switch lives on the settings page
@@ -55,8 +59,15 @@ Item {
                 onClicked: {
                     root.client.checkUpdates();
                     root.binaries.checkUpdates();
+                    root.clones.checkUpdates();
                     root.appImages.checkUpdates();
                 }
+            },
+            PillButton {
+                tone: "soft"
+                text: qsTr("Clone…")
+                Accessible.name: qsTr("Clone a project into a folder")
+                onClicked: cloneDialog.openFor("")
             },
             PillButton {
                 enabled: !root.appImages.busy && !root.fetchingAny
@@ -73,7 +84,7 @@ Item {
 
         AppImageStatus {
             width: pageHeader.width
-            alsoChecking: root.client.checking || root.binaries.checking
+            alsoChecking: root.client.checking || root.binaries.checking || root.clones.checking
         }
 
         Row {
@@ -114,6 +125,10 @@ Item {
                     root.binaries.cancelFetch();
                 }
             }
+        }
+
+        CloneStatus {
+            width: pageHeader.width
         }
 
         PlainText {
@@ -282,6 +297,34 @@ Item {
         }
 
         Column {
+            id: cloned
+            visible: root.clones.clones.length > 0
+            width: parent.width
+            spacing: 8
+
+            SectionTitle {
+                text: qsTr("Cloned folders")
+            }
+
+            PillButton {
+                visible: root.clones.updateCount > 1
+                size: "small"
+                text: qsTr("Update all")
+                Accessible.name: qsTr("Update all cloned folders")
+                onClicked: root.clones.updateAll()
+            }
+
+            Repeater {
+                model: root.clones.clones
+
+                CloneRow {
+                    width: cloned.width
+                    onRemove: cloneRemoveDialog.openFor(modelData)
+                }
+            }
+        }
+
+        Column {
             id: followed
             visible: root.client.projects.length > 0
             width: parent.width
@@ -393,20 +436,29 @@ Item {
     }
 
     EmptyState {
-        visible: root.ready && root.empty && !root.appImages.busy && !root.fetchingAny
+        visible: root.ready && root.empty && !root.appImages.busy && !root.fetchingAny && root.clones.subject.length === 0
         anchors.centerIn: root
         plain: true
         title: qsTr("No projects added yet")
-        text: qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases.")
+        text: qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases, or clone its source code into a folder with “Clone…”.")
     }
 
     ProjectDialog {
         id: projectDialog
         everything: true
+        onCloneWanted: link => cloneDialog.openFor(link)
     }
 
     ProjectDialog {
         id: linkDialog
+    }
+
+    CloneDialog {
+        id: cloneDialog
+    }
+
+    CloneRemoveDialog {
+        id: cloneRemoveDialog
     }
 
     ProgramDialog {
