@@ -11,6 +11,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cerrno>
+
+#include <linux/keyctl.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 using namespace Qt::StringLiterals;
@@ -135,6 +139,10 @@ class TestRecipe : public QObject {
     void sandboxClosesNamelessSockets() {
         if (!sandbox::supported() || !QFile::exists(u"/usr/bin/python3"_s)) {
             QSKIP("no Landlock or python here");
+        }
+        // containers often forbid it, and nothing is built without it
+        if (::syscall(SYS_keyctl, KEYCTL_GET_KEYRING_ID, KEY_SPEC_PROCESS_KEYRING, 0) < 0 && errno == EPERM) {
+            QSKIP("no keyrings here");
         }
         QProcess server;
         server.start(u"/usr/bin/python3"_s, {u"-c"_s, u"import socket,sys,time\ns=socket.socket(socket.AF_UNIX)\ns.bind('\\0pi-test')\ns.listen()\nprint('up',flush=True)\ntime.sleep(30)"_s});
