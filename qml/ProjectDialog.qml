@@ -39,43 +39,6 @@ Sheet {
         open();
     }
 
-    component Choice: AbstractButton {
-        id: choice
-
-        property bool chosen: false
-        property string detail
-
-        implicitHeight: 40
-        Accessible.name: text
-        Accessible.role: Accessible.RadioButton
-        Accessible.checked: chosen
-
-        background: Rectangle {
-            radius: Look.radius
-            color: choice.chosen ? Look.accentSoft : "transparent"
-            border.width: choice.chosen || choice.visualFocus ? 2 : 1
-            border.color: choice.chosen || choice.visualFocus ? Look.accent : Look.border
-        }
-
-        contentItem: Item {
-            PlainText {
-                x: 14
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 28 - detailLabel.width - 10
-                text: choice.text
-                elide: Text.ElideMiddle
-            }
-
-            Muted {
-                id: detailLabel
-                anchors.right: parent.right
-                anchors.rightMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                text: choice.detail
-            }
-        }
-    }
-
     firstButton: linkField
     onOpened: linkField.selectAll()
     onClosed: root.client.clearOffer()
@@ -100,7 +63,7 @@ Sheet {
         Muted {
             width: projectBody.width
             text: root.linking
-                ? (root.program.system ? qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. You will hear of new releases; the file is not changed.")
+                ? (root.program.system ? qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. An update is a package for pacman that takes the place of the file. Nothing is changed until you install one.")
                     : qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. Nothing is changed until you update it.")).arg(root.program.location)
                 : root.everything
                 ? qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage, an Arch package or a plain program of its newest release, build it from source if it has a recipe for that, clone its source code into a folder, or only be told about new releases.")
@@ -263,7 +226,7 @@ Sheet {
                 text: root.cloning ? qsTr("You pick the folder next. Nothing is built or run, and new commits are offered on this page as updates.")
                     : root.building ? qsTr("The source code is downloaded and its recipe shown to you before anything runs. The build runs in a sandbox without access to your home folder.")
                     : root.packaged ? qsTr("The package is downloaded and shown to you before anything is installed. It does not come from the repositories, so only go on with projects you trust.")
-                    : root.plain ? qsTr("The file is downloaded and its programs shown to you before any is copied to %1. Nobody has checked them and they are not sandboxed, so only go on with projects you trust.").arg(Backend.binaries.folder)
+                    : root.plain ? qsTr("The file is downloaded and its programs shown to you before any is installed. Nobody has checked them and they are not sandboxed, so only go on with projects you trust.")
                     : qsTr("The file is saved in %1 and added to your menu. To read its name and icon the file itself is run right away, so only add projects you trust: nobody has checked this program and it is not sandboxed.").arg(root.client.directory)
                 font.pixelSize: Look.fontBody
                 lineHeight: 1.25

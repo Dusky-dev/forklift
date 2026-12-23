@@ -3,6 +3,8 @@
 #include "appimagedesktop.hpp"
 #include "pi/alpm.hpp"
 #include "projectrecord.hpp"
+#include "strays.hpp"
+#include "wrapper.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -84,15 +86,16 @@ std::optional<ReleaseChecker::Question> question(const Binary& binary) {
     return source ? std::optional{ReleaseChecker::Question{.source = *source, .preReleases = binary.preReleases}} : std::nullopt;
 }
 
-/// The program of a download that belongs at the place of `binary`; null when it is not clear.
-const binaries::Program* match(const QList<binaries::Program>& programs, const Binary& binary) {
-    const auto wanted = binary.program.isEmpty() ? baseName(binary.path) : binary.program;
+/// The program of a download that is installed as `name` and was called `program` in the one
+/// before, if that is known; null when it is not clear.
+const binaries::Program* match(const QList<binaries::Program>& programs, const QString& name, const QString& program) {
+    const auto wanted = program.isEmpty() ? name : program;
     const auto found  = std::ranges::find(programs, wanted, &binaries::Program::name);
     if (found != programs.end()) {
         return &*found;
     }
     // one the user linked may have been given a name of their own
-    return binary.program.isEmpty() && programs.size() == 1 ? &programs.first() : nullptr;
+    return program.isEmpty() && programs.size() == 1 ? &programs.first() : nullptr;
 }
 
 }  // namespace
@@ -116,6 +119,17 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
         m_reading.setFuture(QtConcurrent::run(binaries::unpack, path, m_subject, m_work));
     });
     connect(&m_reading, &QFutureWatcher<binaries::Contents>::finished, this, [this] { onUnpacked(m_reading.result()); });
+    connect(&m_wrapping, &QFutureWatcher<std::expected<QByteArray, QString>>::finished, this, [this] {
+        const auto made     = m_wrapping.result();
+        const auto package  = m_package;
+        const bool verified = m_verified;
+        discard();
+        if (made) {
+            emit packaged(m_packagePath, *made, package, verified);
+        } else {
+            setError(made.error());
+        }
+    });
     connect(&m_scanning, &QFutureWatcher<QList<binaries::Found>>::finished, this, [this] {
         m_system = m_scanning.result();
         list();
@@ -128,6 +142,8 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
 BinaryClient::~BinaryClient() {
     m_reading.disconnect(this);
     m_reading.waitForFinished();
+    m_wrapping.disconnect(this);
+    m_wrapping.waitForFinished();
     m_scanning.disconnect(this);
     m_scanning.waitForFinished();
 }
@@ -267,6 +283,7 @@ void BinaryClient::discard() {
         CacheFolder::remove(std::exchange(m_work, {}));
     }
     m_updating.clear();
+    m_package = {};
     m_contents = {};
     if (!m_subject.isEmpty()) {
         setSubject({});
@@ -316,15 +333,29 @@ void BinaryClient::onUnpacked(const binaries::Contents& contents) {
                                   : tr("%1 has no program in it, or cannot be read.").arg(file));
         return;
     }
+    const auto missing = [this, &file](const QString& name) {
+        discard();
+        setError(tr("%1 has no program called %2, so nothing was updated.").arg(file, name));
+    };
+    if (!m_package.name.isEmpty()) {
+        QList<std::pair<QString, gitprojects::Package::Program>> files;
+        for (const auto& [name, called] : std::as_const(m_package.programs)) {
+            const auto* program = match(contents.programs, name, called);
+            if (program == nullptr) {
+                missing(QString(called.isEmpty() ? name : called));
+                return;
+            }
+            files.emplace_back(program->path, gitprojects::Package::Program{.name = name, .program = program->name});
+        }
+        wrap(files);
+        return;
+    }
     if (!m_updating.isEmpty()) {
         QList<std::pair<QString, Binary>> files;
         for (const auto& old : std::as_const(m_updating)) {
-            const auto* program = match(contents.programs, old);
+            const auto* program = match(contents.programs, baseName(old.path), old.program);
             if (program == nullptr) {
-                // before the entries are gone
-                const auto error = tr("%1 has no program called %2, so nothing was updated.").arg(file, old.program.isEmpty() ? baseName(old.path) : old.program);
-                discard();
-                setError(error);
+                missing(old.program.isEmpty() ? baseName(old.path) : QString(old.program));
                 return;
             }
             auto entry    = m_pending;
@@ -373,7 +404,24 @@ void BinaryClient::onUnpacked(const binaries::Contents& contents) {
     m_scan.start(m_work);
 }
 
-void BinaryClient::install(const QStringList& names) {
+void BinaryClient::install(const QStringList& names, bool everyone) {
+    if (everyone) {
+        QList<std::pair<QString, gitprojects::Package::Program>> chosen;
+        for (const auto& program : std::as_const(m_contents.programs)) {
+            if (names.contains(program.name)) {
+                chosen.emplace_back(program.path, gitprojects::Package::Program{.name = program.name, .program = program.name});
+            }
+        }
+        if (chosen.isEmpty()) {
+            return;
+        }
+        // named after the project if one of them is, else after the first
+        const auto main = std::ranges::find_if(chosen, [this](const auto& file) { return file.second.name.compare(m_repo, Qt::CaseInsensitive) == 0; });
+        m_package.name  = wrapper::packageName((main != chosen.end() ? *main : chosen.first()).second.name);
+        setSubject(m_review.file);  // the review can end, the files are still needed
+        wrap(chosen);
+        return;
+    }
     QList<std::pair<QString, Binary>> files;
     for (const auto& program : std::as_const(m_contents.programs)) {
         if (names.contains(program.name)) {
@@ -384,6 +432,36 @@ void BinaryClient::install(const QStringList& names) {
         }
     }
     put(files);
+}
+
+void BinaryClient::wrap(const QList<std::pair<QString, gitprojects::Package::Program>>& files) {
+    m_package = {
+        .name        = m_package.name,
+        .version     = {},
+        .source      = m_pending.source,
+        .preReleases = m_pending.preReleases,
+        .release     = m_pending.release,
+        .asset       = m_pending.asset,
+        .variant     = m_pending.variant,
+        .recipe      = {},
+        .programs    = {},
+    };
+    const auto source = appimage::sourceFromValue(m_pending.source);
+    const auto page   = source ? source->page() : QString();
+    wrapper::Package made{
+        .name        = m_package.name,
+        .version     = wrapper::packageVersion(m_repo, m_pending.release),
+        .description = u"%1 from %2, packaged by Forklift"_s.arg(m_pending.release, page),
+        .url         = u"https://"_s + page,
+        .programs    = {},
+    };
+    for (const auto& [file, program] : files) {
+        m_package.programs << program;
+        made.programs << wrapper::Program{.name = program.name, .file = file};
+    }
+    // the helper takes no file with another ending
+    m_packagePath = u"%1/%2-%3-x86_64.pkg.tar.zst"_s.arg(m_cache.path()).arg(++m_count).arg(made.name);
+    m_wrapping.setFuture(QtConcurrent::run(wrapper::write, made, m_packagePath));
 }
 
 void BinaryClient::put(const QList<std::pair<QString, Binary>>& files) {
@@ -419,7 +497,7 @@ void BinaryClient::endReview() {
 void BinaryClient::update(const QString& path) {
     const auto record = projectrecord::read().value_or(Record());
     const auto found  = std::ranges::find(record.binaries, path, &Binary::path);
-    if (found == record.binaries.end() || isSystem(path) || !m_subject.isEmpty()) {
+    if (found == record.binaries.end() || !m_subject.isEmpty()) {
         return;
     }
     const auto source   = appimage::sourceFromValue(found->source);
@@ -429,18 +507,55 @@ void BinaryClient::update(const QString& path) {
         refresh();  // what the list showed is out of date
         return;
     }
+    const bool system = isSystem(path);
     QList<Binary> together{*found};
     for (const auto& other : record.binaries) {
         // they were in one file, and may only work with each other
         if (other.path != path && found->asset != 0 && other.asset == found->asset && other.source == found->source && other.preReleases == found->preReleases
-            && !isSystem(other.path) && QFileInfo::exists(other.path)) {
+            && isSystem(other.path) == system && QFileInfo::exists(other.path)) {
             together << other;
         }
+    }
+    if (system) {
+        gitprojects::Package package;
+        package.name        = wrapper::packageName(baseName(path));
+        package.preReleases = found->preReleases;
+        for (const auto& binary : std::as_const(together)) {
+            // the same one can be in both folders
+            if (const auto name = baseName(binary.path); !std::ranges::contains(package.programs, name, &gitprojects::Package::Program::name)) {
+                package.programs << gitprojects::Package::Program{.name = name, .program = binary.program};
+            }
+        }
+        fetchPackage(package, *source, *asset, release->tag);
+        return;
     }
     fetch(*source, *asset, release->tag, found->preReleases);
     if (!m_subject.isEmpty()) {
         m_updating = together;
     }
+}
+
+void BinaryClient::fetchPackage(const gitprojects::Package& package, const appimage::Source& source, const appimage::Asset& asset, const QString& tag) {
+    if (!m_subject.isEmpty()) {
+        return;
+    }
+    fetch(source, asset, tag, package.preReleases);
+    if (!m_subject.isEmpty()) {
+        m_package = package;
+    }
+}
+
+void BinaryClient::forget(const QStringList& paths) {
+    if (const auto record = projectrecord::read(); record && std::ranges::any_of(record->binaries, [&](const Binary& binary) { return paths.contains(binary.path); })) {
+        change([&paths](Record& kept) { kept.binaries.removeIf([&paths](const Binary& binary) { return paths.contains(binary.path); }); });
+    } else {
+        refresh();
+    }
+}
+
+StrayFacts BinaryClient::strayFacts(const QString& path) {
+    const auto facts = strays::inspect(path, strays::places(), binaries::systemFolders());
+    return {.target = facts.target, .rootRights = facts.rootRights, .usedBy = facts.usedBy};
 }
 
 void BinaryClient::link(const QString& path, const appimage::Source& source, const appimage::Asset& asset, const QString& tag, bool preReleases) {

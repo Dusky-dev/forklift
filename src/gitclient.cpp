@@ -38,6 +38,16 @@ appimage::Tracking tracking(const Installed& package) {
     return {.source = package.source, .asset = package.asset, .variant = package.variant, .release = package.release, .preReleases = package.preReleases};
 }
 
+/// The newer file of the release, if there is one, for a package that was not built from source.
+const appimage::Asset* newerFile(const appimage::Release& release, const Installed& package) {
+    return package.programs.isEmpty() ? appimage::newerPackage(release, tracking(package)) : appimage::newerProgram(release, tracking(package));
+}
+
+bool isFile(const QString& path) {
+    const QFileInfo file(path);
+    return file.isSymLink() || file.isFile();
+}
+
 QString describe(const alpmdb::PackageFile::Exposure& exposure) {
     using enum pi::alpm::PackageFile::Exposure::Kind;
     switch (exposure.kind) {
@@ -77,6 +87,28 @@ PackageReview readPackage(const QString& path, const Installed& package, const Q
     if (!found->claims.isEmpty()) {
         review.problem = GitClient::tr("This package takes the place of %1 from the repositories, so it is not installed. Such a package could stand in for a part of the system without anyone noticing.")
                              .arg(QLocale().createSeparatedList(found->claims));
+    }
+    review.wrapped = !package.programs.isEmpty();
+    for (const auto& program : found->programs) {
+        const auto name  = program.section(u'/', -1);
+        const auto owner = std::ranges::find(found->taken, program, &alpmdb::PackageFile::Owner::path);
+        if (owner != found->taken.end()) {
+            if (owner->package != found->name && review.problem.isEmpty()) {
+                review.problem = GitClient::tr("%1 belongs to the installed package %2, and two packages cannot have the same file.").arg(program, owner->package);
+            }
+        } else if (isFile(program)) {
+            review.strays << program;
+        }
+        if (const auto local = u"/usr/local/bin/"_s + name; isFile(local) && !std::ranges::contains(found->taken, local, &alpmdb::PackageFile::Owner::path)) {
+            review.strays << local;
+        }
+        if (const auto own = QDir::homePath() + u"/.local/bin/"_s + name; review.wrapped && isFile(own)) {
+            review.warnings << GitClient::tr("You also have %1 in ~/.local/bin, which is usually started in place of this one.").arg(name);
+        }
+    }
+    for (const auto& owner : found->offered) {
+        review.warnings << GitClient::tr("The repositories have %1 too, in the package %2. That one is checked and updated with the system, and the two cannot be installed at the same time.")
+                               .arg(owner.path, owner.package);
     }
     if (!verified) {
         review.warnings << GitClient::tr("No checksum is listed for this file, so a damaged or exchanged download would not be noticed.");
@@ -258,7 +290,7 @@ void GitClient::refresh() {
         }
         const auto* newest = m_checker.release({.source = *source, .preReleases = package.preReleases});
         const bool newer   = newest != nullptr
-            && (package.recipe.isEmpty() ? appimage::newerPackage(*newest, tracking(package)) != nullptr : gitprojects::isNews(package.release, newest->tag));
+            && (package.recipe.isEmpty() ? newerFile(*newest, package) != nullptr : gitprojects::isNews(package.release, newest->tag));
         installed << GitPackage{
             .name    = package.name,
             .version = package.version,
@@ -309,6 +341,7 @@ void GitClient::fetch(const appimage::Source& source, const appimage::Asset& ass
         .asset       = asset.id,
         .variant     = appimage::variant(asset.name),
         .recipe      = {},
+        .programs    = {},
     };
     m_verified = !asset.sha256.isEmpty();
     setSubject(asset.name);
@@ -323,7 +356,7 @@ void GitClient::onDownloaded(const QString& path, const QByteArray& sha256, cons
     read(path, sha256);
 }
 
-void GitClient::reviewBuilt(const QString& path, const QByteArray& sha256, const Installed& package) {
+void GitClient::reviewBuilt(const QString& path, const QByteArray& sha256, const Installed& package, bool verified) {
     if (!m_subject.isEmpty()) {
         QFile::remove(path);
         return;
@@ -331,7 +364,7 @@ void GitClient::reviewBuilt(const QString& path, const QByteArray& sha256, const
     endReview();
     clearError();
     m_pending  = package;
-    m_verified = true;  // it was made here
+    m_verified = verified;
     setSubject(QFileInfo(path).fileName());
     read(path, sha256);
 }
@@ -344,6 +377,10 @@ void GitClient::read(const QString& path, const QByteArray& sha256) {
     QString ours;
     const auto record = projectrecord::read().value_or(Record());
     for (const auto& package : record.packages) {
+        // several packages can be made from the programs of one file
+        if (!m_pending.programs.isEmpty() && package.name != m_pending.name) {
+            continue;
+        }
         if (package.variant == m_pending.variant && package.recipe == m_pending.recipe && gitprojects::sameProject(package.source, m_pending.source)
             && std::ranges::contains(m_installed, package.name, &GitPackage::name)) {
             ours = package.name;
@@ -364,9 +401,13 @@ void GitClient::fetchUpdate(const QString& name) {
         emit updateFromSource(*found, *source, *release);
         return;
     }
-    const auto* asset   = release != nullptr ? appimage::newerPackage(*release, tracking(*found)) : nullptr;
+    const auto* asset   = release != nullptr ? newerFile(*release, *found) : nullptr;
     if (asset == nullptr) {
         refresh();  // what the list showed is out of date
+        return;
+    }
+    if (!found->programs.isEmpty()) {
+        emit updateOfPrograms(*found, *source, *asset, release->tag);
         return;
     }
     fetch(*source, *asset, release->tag, found->preReleases);

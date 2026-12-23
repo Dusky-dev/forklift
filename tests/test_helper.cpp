@@ -145,6 +145,77 @@ class TestHelper : public QObject {
         QVERIFY(refused({sum, u"https://example.org/foo.pkg.tar.zst"_s, u"foo"_s}));
     }
 
+    void removesStray() {
+        const QTemporaryDir root(QDir::temp().canonicalPath() + u"/root-XXXXXX"_s);
+        const auto at = [&root](const QString& path) { return root.path() + path; };
+        for (const auto& folder : {u"/usr/bin"_s, u"/usr/local/bin"_s, u"/db"_s, u"/usr/share"_s}) {
+            QVERIFY(QDir().mkpath(at(folder)));
+        }
+        QVERIFY(QFile::link(u"bin"_s, at(u"/usr/sbin"_s)));
+        const auto fill = [&](const QString& path) {
+            QFile file(at(path));
+            return file.open(QIODevice::WriteOnly) && file.write("x") == 1;
+        };
+        const auto list = [&](const QByteArray& owned) {
+            QFile file(m_dir.filePath(u"owned"_s));
+            return file.open(QIODevice::WriteOnly) && file.write(owned) == owned.size();
+        };
+        for (const auto& path : {u"/usr/bin/stray"_s, u"/usr/bin/owned"_s, u"/usr/bin/old"_s, u"/usr/bin/[x]"_s, u"/usr/local/bin/stray"_s, u"/usr/share/data"_s}) {
+            QVERIFY(fill(path));
+        }
+        QVERIFY(QFile::link(at(u"/usr/share/data"_s), at(u"/usr/bin/link"_s)));
+        QVERIFY(QDir().mkdir(at(u"/usr/bin/folder"_s)));
+        const QByteArray owned = "/usr/bin/\n/usr/bin/pacman\n/usr/bin/owned\n/usr/sbin/old\n/usr/share/stray\n";
+        m_root = root.path();
+        const auto refused = [&](const QString& path) { return run({u"remove-file"_s, path}).first == 2 && (!path.startsWith(u'/') || QFileInfo::exists(at(path))); };
+
+        // without the whole list of owned files, nothing is known to be a stray
+        QVERIFY(refused(u"/usr/bin/stray"_s));
+        QVERIFY(list({}));
+        QVERIFY(refused(u"/usr/bin/stray"_s));
+        QVERIFY(list("/usr/bin/owned\n"));
+        QVERIFY(refused(u"/usr/bin/stray"_s));
+        QVERIFY(list(owned));
+        QVERIFY(fill(u"/db/db.lck"_s));
+        QVERIFY(refused(u"/usr/bin/stray"_s));
+        QVERIFY(QFile::remove(at(u"/db/db.lck"_s)));
+
+        for (const auto& path : {u"/usr/bin/owned"_s, u"/usr/bin/old"_s, u"/usr/bin/folder"_s, u"/usr/share/data"_s, u"/usr/bin/../share/data"_s, u"/usr/bin/"_s,
+                 u"/usr/bin/."_s, u"/usr/bin/.."_s, u"/usr/bin//stray"_s, u"/usr/sbin/stray"_s, u"usr/bin/stray"_s, u"stray"_s, QString()}) {
+            QVERIFY2(refused(path), qPrintable(path));
+        }
+        QCOMPARE(run({u"remove-file"_s}).first, 2);
+        QCOMPARE(run({u"remove-file"_s, u"/usr/bin/stray"_s, u"/usr/bin/link"_s}).first, 2);
+
+        for (const auto& path : {u"/usr/bin/stray"_s, u"/usr/bin/[x]"_s, u"/usr/bin/link"_s}) {
+            QCOMPARE(run({u"remove-file"_s, path}).first, 0);
+            QVERIFY(m_errors.contains(u"forklift-helper: running remove-file "_s + path));
+            QVERIFY(!QFileInfo(at(path)).isSymLink() && !QFileInfo::exists(at(path)));
+        }
+        QVERIFY(QFileInfo::exists(at(u"/usr/share/data"_s)));  // what the link led to
+
+        // a package that takes the place of strays
+        QVERIFY(fill(u"/usr/bin/stray"_s));
+        const auto sum = QString::fromLatin1(QCryptographicHash::hash("the package\n", QCryptographicHash::Sha256).toHex());
+        const auto replace = [&](const QStringList& strays, const QString& name = u"foo"_s) {
+            return run(QStringList{u"replace-file"_s, sum, m_package} + strays + QStringList{u"--"_s, name});
+        };
+        for (const auto& strays : {QStringList{}, QStringList{u"/usr/bin/owned"_s}, QStringList{u"/usr/bin/*"_s}, QStringList{u"/usr/share/data"_s},
+                 QStringList{u"/usr/bin/stray"_s, u"/usr/bin/owned"_s}, QStringList{u"/usr/bin/gone"_s}, QStringList{u"--overwrite"_s}}) {
+            const auto [code, output] = replace(strays);
+            QCOMPARE(code, 2);
+            QVERIFY(output.isEmpty());
+        }
+        QCOMPARE(replace({u"/usr/bin/stray"_s}, u"*"_s).first, 2);
+        const auto [code, output] = replace({u"/usr/bin/stray"_s, u"/usr/local/bin/stray"_s});
+        QCOMPARE(code, 0);
+        QVERIFY(output.contains(u" --overwrite usr/bin/stray -- "_s));
+        QVERIFY(!output.contains(u"--overwrite usr/local"_s));
+        QVERIFY(QFileInfo::exists(at(u"/usr/bin/stray"_s)));  // left to pacman
+        QVERIFY(!QFileInfo::exists(at(u"/usr/local/bin/stray"_s)));
+        m_root.clear();
+    }
+
     void rejectsBadInput() {
         for (const auto& args : {QStringList{}, QStringList{u"unlock"_s}, QStringList{u"install"_s, u"-x"_s},
                  QStringList{u"replace"_s, u"install"_s, u"--"_s, u"foo"_s},
@@ -178,6 +249,9 @@ class TestHelper : public QObject {
             process.setChildProcessModifier([] { ::setpgid(0, 0); });
         }
         env.insert(u"FORKLIFT_HELPER_BINDIR"_s, m_dir.path());
+        if (!m_root.isEmpty()) {
+            env.insert(u"FORKLIFT_HELPER_ROOT"_s, m_root);
+        }
         process.setProcessEnvironment(env);
         process.start(u"" HELPER ""_s, args);
         if (!process.waitForFinished() || process.exitStatus() != QProcess::NormalExit) {
@@ -189,6 +263,7 @@ class TestHelper : public QObject {
 
     QTemporaryDir m_dir;
     QString m_package;
+    QString m_root;  ///< where the helper finds the folders of the system
     mutable QString m_errors;  ///< what the last run wrote to stderr
 };
 

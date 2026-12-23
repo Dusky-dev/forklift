@@ -22,7 +22,7 @@ namespace {
 
 constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Transaction::Upgrade, Transaction::RateMirrors,
     Transaction::RefreshFiles, Transaction::MarkExplicit, Transaction::MarkDependency, Transaction::InstallFile,
-    Transaction::Apply, Transaction::InstallNeeded};
+    Transaction::RemoveFile, Transaction::Apply, Transaction::InstallNeeded};
 /// Nothing is installed or removed, so there is no plan to work out.
 constexpr std::array MARK_KINDS{Transaction::MarkExplicit, Transaction::MarkDependency};
 constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup,
@@ -40,6 +40,7 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::MarkExplicit: return u"mark-explicit"_s;
     case Transaction::MarkDependency: return u"mark-dependencies"_s;
     case Transaction::InstallFile: return u"install-file"_s;
+    case Transaction::RemoveFile: return u"remove-file"_s;
     case Transaction::Apply:  // two of the above
     case Transaction::AurInstall:
     case Transaction::BuildSource:
@@ -98,6 +99,7 @@ QString Transaction::title() const {
     case Remove:
         return count > 1 ? tr("Remove %n package(s)", "", count)
                          : tr("Remove %1").arg(target);
+    case RemoveFile:
     case FlatpakRemove: return tr("Remove %1").arg(target);
     case Upgrade: return m_targets.isEmpty() ? tr("Update the system") : tr("Update the selected packages");
     case FlatpakUpdate: return tr("Update Flatpak apps");
@@ -155,11 +157,17 @@ QString Transaction::summary() const {
             .arg(qt_utils::format_size(m_downloadSize));
     case BuildSource:
         return tr("The source code will be downloaded and built in a sandbox without access to your home folder or your programs. It does have network access. Nothing is installed yet: you see the finished package first. This can take a while.");
-    case InstallFile:
-        return planCount() > 1
+    case InstallFile: {
+        auto text = planCount() > 1
             ? tr("%1 will be installed from the file you reviewed, and %n package(s) it needs from the repositories (%2 to download):", "", planCount() - 1)
                   .arg(m_targets.value(0), qt_utils::format_size(m_downloadSize))
             : tr("%1 will be installed from the file you reviewed:").arg(m_targets.value(0));
+        if (!m_strays.isEmpty()) {
+            text.prepend(tr("These files without a package are replaced or deleted, and cannot be brought back: %1").arg(m_strays.join(", "_L1)) + "\n\n"_L1);
+        }
+        return text;
+    }
+    case RemoveFile: return tr("The file will be deleted. This cannot be undone.");
     case Apply: {
         const auto removing = std::ranges::count_if(m_plan, &PlanEntry::removing);
         return tr("Packages to install: %1 (%2 to download). Packages to remove: %3.")
@@ -180,6 +188,7 @@ QString Transaction::confirmLabel() const {
     }
     switch (m_kind) {
     case Remove:
+    case RemoveFile:
     case FlatpakRemove: return tr("Remove");
     case Upgrade:
     case FlatpakUpdate: return tr("Update");
@@ -250,7 +259,7 @@ void Transaction::appendLog(const QString& text) {
 
 void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Addon>& companions) {
     // AUR packages are only built from reviewed checkouts, see prepareAur()
-    if (m_state != Idle || !std::ranges::contains(HELPER_KINDS, kind) || kind == InstallFile || kind == Apply) {
+    if (m_state != Idle || !std::ranges::contains(HELPER_KINDS, kind) || kind == InstallFile || kind == RemoveFile || kind == Apply) {
         return;
     }
     m_program = u"pkexec"_s;
@@ -308,7 +317,7 @@ void Transaction::installAnyway() {
     confirm();
 }
 
-void Transaction::prepareFile(const QString& name, const QString& path, const QByteArray& sha256) {
+void Transaction::prepareFile(const QString& name, const QString& path, const QByteArray& sha256, const QStringList& strays) {
     if (m_state != Idle) {
         return;
     }
@@ -316,7 +325,19 @@ void Transaction::prepareFile(const QString& name, const QString& path, const QB
     m_file             = {QString::fromLatin1(sha256.toHex()), path};
     m_args             = QStringList{helperPath(), helperVerb(InstallFile)} + m_file;
     m_workingDirectory = u"/"_s;
+    m_strays           = strays;
     begin(InstallFile, {name});
+}
+
+void Transaction::prepareFileRemoval(const QString& path) {
+    if (m_state != Idle) {
+        return;
+    }
+    m_program          = u"pkexec"_s;
+    m_args             = {helperPath(), helperVerb(RemoveFile), path};
+    m_workingDirectory = u"/"_s;
+    m_strays           = {path};
+    begin(RemoveFile, {path});
 }
 
 void Transaction::prepareBuild(const QString& name, const QStringList& arguments) {
@@ -533,6 +554,10 @@ void Transaction::replan() {
         if (m_kind == InstallFile) {
             // pacman is held to exactly these
             m_args << m_file;
+            if (!m_strays.isEmpty()) {
+                m_args[1] = u"replace-file"_s;
+                m_args << m_strays << u"--"_s;
+            }
             for (const auto& pkg : std::as_const(m_plan)) {
                 m_args << pkg.name;
             }

@@ -161,6 +161,16 @@ struct FileList {
 /// that database up to the entry, so not for the GUI thread.
 [[nodiscard]] auto file_list(const pacman_conf::Config& config, const std::string& name) -> FileList;
 
+/// A package that has one of the files that were looked for.
+struct Owner {
+    std::string path;
+    std::string package;
+};
+
+/// The repository packages with one of `paths` (absolute), as far as `pacman -Fy` was ever run.
+/// Unpacks all of the lists, so not for the GUI thread.
+[[nodiscard]] auto repository_owners(const pacman_conf::Config& config, std::span<const std::string> paths) -> std::vector<Owner>;
+
 /// A package file, read before anyone decides to install it.
 struct PackageFile {
     /// Something in a package that acts with root's rights or by itself, apart from the install script.
@@ -187,6 +197,8 @@ struct PackageFile {
     std::int64_t install_size{};
     std::int64_t build_date{};
     std::size_t file_count{};
+    /// Absolute paths of the files right in /usr/bin.
+    std::vector<std::string> programs;
     /// The text of the script pacman runs as root when the package is installed, updated or removed.
     std::string install_script;
     std::vector<Exposure> exposures;
@@ -233,6 +245,9 @@ class Handle final {
 
     /// The version and the install script of an installed package; the rest is not filled in.
     [[nodiscard]] auto installed(const std::string& name) const -> std::optional<PackageFile>;
+
+    /// The installed packages with one of `paths` (absolute).
+    [[nodiscard]] auto owners(std::span<const std::string> paths) const -> std::vector<Owner>;
 
     /// What installing the package file at `path` does, with the dependencies the repositories
     /// have. One that would remove a package is an error with its name in `blocked`.
