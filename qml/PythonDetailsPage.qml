@@ -16,6 +16,7 @@ ScrollPage {
     readonly property bool known: pkg.name.length > 0
     readonly property pythonRemoval removal: consider(key, Backend.python.revision)
     readonly property bool canRemove: known && Backend.python.canRemove(pkg.key)
+    readonly property string action: Backend.pendingPython.find(item => item.key === key)?.action ?? ""
     readonly property bool pending: isPending([key], Backend.pendingPython)
     readonly property bool leftoversPending: isPending(removal.leftovers, Backend.pendingPython)
     readonly property var unmet: pkg.needs.filter(link => !link.fits && !link.optional)
@@ -31,7 +32,7 @@ ScrollPage {
     }
 
     function isPending(keys: list<string>, pending: var): bool {
-        return keys.length > 0 && keys.every(key => pending.some(item => item.key === key))
+        return keys.length > 0 && keys.every(key => pending.some(item => item.key === key && item.action === "remove"))
     }
 
     component Links: Column {
@@ -124,13 +125,35 @@ ScrollPage {
         }
     }
 
-    PillButton {
+    Row {
         visible: root.canRemove
-        implicitWidth: 180
-        tone: "danger"
-        text: root.pending ? qsTr("Will be removed") : qsTr("Remove")
-        // what nothing else needs stays only when it is asked to
-        onClicked: Backend.setPythonPending(root.pending ? [root.key, ...root.removal.leftovers] : [root.key], !root.pending)
+        spacing: 10
+
+        PillButton {
+            id: replaceButton
+            readonly property string offer: Backend.python.canRepair(root.pkg.key) ? "repair" : Backend.python.canMove(root.pkg.key) ? "move" : ""
+            visible: root.known && offer.length > 0
+            implicitWidth: 200
+            tone: root.action !== offer && offer === "repair" ? "primary" : "soft"
+            text: offer === "repair" ? (root.action === offer ? qsTr("Will be installed again") : qsTr("Install again"))
+                : root.action === offer ? qsTr("Will move to uv") : qsTr("Move to uv")
+            onClicked: Backend.setPythonPending([root.key], root.action === offer ? "" : offer)
+        }
+
+        PillButton {
+            implicitWidth: 180
+            tone: "danger"
+            text: root.pending ? qsTr("Will be removed") : qsTr("Remove")
+            // what nothing else needs stays only when it is asked to
+            onClicked: Backend.setPythonPending(root.pending ? [root.key, ...root.removal.leftovers] : [root.key], root.pending ? "" : "remove")
+        }
+    }
+
+    Muted {
+        visible: root.known && replaceButton.offer === "move"
+        width: Math.min(parent.width, Look.textMaxWidth)
+        text: qsTr("In uv it gets an environment of its own, so it no longer shares packages with others. Do that for apps, and not for what your own scripts import.")
+        wrapMode: Text.WordWrap
     }
 
     Notice {
@@ -282,7 +305,8 @@ ScrollPage {
             text: !root.leftoversPending ? qsTr("Remove those too") : qsTr("Keep those")
             onClicked: {
                 const all = !root.leftoversPending;
-                Backend.setPythonPending(all ? [root.key, ...root.removal.leftovers] : root.removal.leftovers, all);
+                // a package that moves to uv leaves the same behind
+                Backend.setPythonPending(all && root.action.length === 0 ? [root.key, ...root.removal.leftovers] : root.removal.leftovers, all ? "remove" : "");
             }
         }
     }

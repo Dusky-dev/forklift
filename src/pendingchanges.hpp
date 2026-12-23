@@ -26,7 +26,7 @@ struct PendingFlatpak {
     }
 };
 
-/// A Python package to remove.
+/// A Python package to change, or an app to install.
 struct PendingPython {
     Q_GADGET
     QML_VALUE_TYPE(pendingPython)
@@ -34,12 +34,14 @@ struct PendingPython {
     Q_PROPERTY(QString name MEMBER name FINAL)
     Q_PROPERTY(QString summary MEMBER summary FINAL)
     Q_PROPERTY(QString origin MEMBER origin FINAL)
+    Q_PROPERTY(QString action MEMBER action FINAL)
 
  public:
-    QString key;  ///< of the PythonPackage
+    QString key;  ///< of the PythonPackage; of a new app its name after a colon
     QString name;
     QString summary;
     QString origin;
+    QString action;  ///< "remove", "move" (from pip to uv), "repair" (install it for the current Python) or "install"
 };
 
 /// What the user collected to install and remove. Pending actions survive navigation and are reconciled after a database reload.

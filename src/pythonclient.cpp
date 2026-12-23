@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pythonclient.hpp"
 #include "pi/alpm.hpp"
+#include "pythonrules.hpp"
 #include "qt_utils.hpp"
 
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -55,7 +57,15 @@ PythonClient::PythonClient(QObject* parent) : QObject(parent) {
             setPackages(m_scanning.result());
         }
         emit loadingChanged();
+        if (std::exchange(m_checkAfter, false)) {
+            startCheck();
+        }
     });
+    connect(&m_checker, &PythonUpdates::finished, this, [this] {
+        collectUpdates();
+        emit checkingUpdatesChanged();
+    });
+    connect(this, &PythonClient::changed, this, &PythonClient::collectUpdates);
 }
 
 PythonClient::~PythonClient() {
@@ -71,8 +81,37 @@ void PythonClient::setPackages(const QList<PythonPackage>& packages) {
     }
 }
 
+void PythonClient::checkUpdates(bool again) {
+    if (checkingUpdates() || (!again && m_sinceCheck.isValid() && m_sinceCheck.durationElapsed() < std::chrono::hours(1))) {
+        return;
+    }
+    if (m_scanning.isRunning()) {
+        m_checkAfter = true;
+        emit checkingUpdatesChanged();
+        return;
+    }
+    startCheck();
+}
+
+void PythonClient::startCheck() {
+    m_sinceCheck.start();
+    m_checker.check(m_packages);
+    emit checkingUpdatesChanged();
+}
+
+void PythonClient::collectUpdates() {
+    if (auto updates = python::updates(m_packages, m_checker.latest()); updates != m_updates) {
+        m_updates = std::move(updates);
+        emit updatesChanged();
+    }
+}
+
 void PythonClient::refresh() {
     m_dropped = false;
+    if (const bool uv = !python::programFor({u"uv"_s, {}, {}}).isEmpty(); uv != m_uvAvailable) {
+        m_uvAvailable = uv;
+        emit uvAvailableChanged();
+    }
     if (m_scanning.isRunning()) {
         m_again = true;
         return;
@@ -84,6 +123,10 @@ void PythonClient::refresh() {
 void PythonClient::clear() {
     m_again   = false;
     m_dropped = m_scanning.isRunning();
+    m_checkAfter = false;
+    m_sinceCheck.invalidate();
+    m_checker.clear();
+    emit checkingUpdatesChanged();
     setPackages({});
 }
 
@@ -139,7 +182,7 @@ QString PythonClient::obstacle(const QString& key) const {
     return {};
 }
 
-QString PythonClient::consequences(const QStringList& keys) const {
+QString PythonClient::consequences(const QStringList& keys, bool replaced) const {
     constexpr qsizetype SHOWN = 12;
     const auto listed = [](const QStringList& names) {
         return names.size() > SHOWN ? tr("%1 and %2 more").arg(names.first(SHOWN).join(", "_L1)).arg(names.size() - SHOWN) : names.join(", "_L1);
@@ -155,29 +198,68 @@ QString PythonClient::consequences(const QStringList& keys) const {
     lines << (broken.isEmpty() ? tr("No other installed package needs what is removed. Scripts of your own still might.")
                                : tr("These stay installed but stop working, or lose a part: %1.").arg(listed(broken)));
     if (!result.commands.isEmpty()) {
-        lines << tr("These commands disappear: %1.").arg(listed(result.commands));
+        lines << (replaced ? tr("These commands disappear, or come back from another place: %1.") : tr("These commands disappear: %1.")).arg(listed(result.commands));
     }
     if (!result.leftovers.isEmpty()) {
         lines << tr("Nothing needs these afterwards, and they are kept as leftovers: %1.").arg(listed(result.leftoverNames));
     }
     QStringList folders;
-    QStringList replaced;
+    QStringList fallbacks;
     for (const auto& package : m_packages) {
         if (keys.contains(package.key)) {
             if (package.origin == "folder"_L1) {
                 folders << package.address;
             }
             if (!package.fallback.isEmpty()) {
-                replaced << tr("%1 %2").arg(package.name, package.fallback);
+                fallbacks << tr("%1 %2").arg(package.name, package.fallback);
             }
         }
     }
-    if (!replaced.isEmpty()) {
-        lines << tr("The copies in the system's folder are used from then on: %1.").arg(listed(replaced));
+    if (!fallbacks.isEmpty()) {
+        lines << tr("The copies in the system's folder are used from then on: %1.").arg(listed(fallbacks));
     }
     if (!folders.isEmpty()) {
         lines << tr("The folders they were installed from are kept: %1.").arg(listed(folders));
     }
-    lines << tr("This frees up %1. Settings and data of the packages are kept.").arg(qt_utils::format_size(result.size));
+    lines << (replaced ? tr("Settings and data of the packages are kept.")
+                       : tr("This frees up %1. Settings and data of the packages are kept.").arg(qt_utils::format_size(result.size)));
     return lines.join("\n\n"_L1);
+}
+
+QString PythonClient::updateConsequences(const QStringList& keys) const {
+    QStringList refused;
+    QStringList pinned;
+    bool pip = false;
+    for (const auto& update : m_updates) {
+        if (!keys.contains(update.key)) {
+            continue;
+        }
+        pip = pip || (update.origin != "pipx"_L1 && update.origin != "uv"_L1);
+        if (!update.refusedBy.name.isEmpty() && !keys.contains(update.refusedBy.key)) {
+            refused << tr("%1 %2 is not accepted by %3, which asks for %4").arg(update.name, update.latest, update.refusedBy.name, update.refusedBy.wanted);
+        }
+        if (!update.pin.isEmpty()) {
+            pinned << update.name;
+        }
+    }
+    QStringList lines;
+    if (!refused.isEmpty()) {
+        lines << tr("pip will probably refuse this: %1.").arg(refused.join("; "_L1));
+    }
+    if (pip) {
+        lines << tr("Packages of pip share what they need. pip is told which versions the others accept, and changes nothing if the new ones don't fit.");
+    }
+    if (!pinned.isEmpty()) {
+        lines << tr("You asked for a certain version of these before. They get the newest one, and are updated with the others from then on: %1.").arg(pinned.join(", "_L1));
+    }
+    lines << tr("The new versions are downloaded and installed for your user. Nobody has checked them, and installing a package can run its code.");
+    return lines.join("\n\n"_L1);
+}
+
+PythonPackage PythonClient::installed(const QString& name) const {
+    const auto wanted = python::normalized(name);
+    const auto found  = std::ranges::find_if(m_packages, [&wanted](const PythonPackage& package) {
+        return !package.system && package.status != "stranded"_L1 && python::normalized(package.name) == wanted;
+    });
+    return found != m_packages.end() ? *found : PythonPackage();
 }

@@ -19,6 +19,7 @@
 
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QTemporaryDir>
 #include <QProcess>
 #include <QSet>
 #include <QSettings>
@@ -92,7 +93,9 @@ class Backend : public QObject {
     /// AUR packages to build; each one is reviewed before it is built.
     Q_PROPERTY(QList<AurPackage> pendingAur READ pendingAur NOTIFY pendingChanged FINAL)
     Q_PROPERTY(QList<PendingFlatpak> pendingFlatpak READ pendingFlatpak NOTIFY pendingChanged FINAL)
-    /// Python packages to remove.
+    /// Python updates that are ticked on the Updates page, by the key of the package.
+    Q_PROPERTY(QStringList chosenPythonUpdates READ chosenPythonUpdates NOTIFY chosenPythonUpdatesChanged FINAL)
+    /// Python packages to change.
     Q_PROPERTY(QList<PendingPython> pendingPython READ pendingPython NOTIFY pendingChanged FINAL)
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY pendingChanged FINAL)
     /// Installed packages ticked to do something with all of them. Nothing happens to them yet.
@@ -183,9 +186,16 @@ class Backend : public QObject {
     Q_INVOKABLE void toggleFlatpakPending(const QString& id, const QString& copy);
     /// Prepares every pending Flatpak change as one operation.
     Q_INVOKABLE void applyPendingFlatpak();
-    /// Puts Python packages among those to remove, or takes them off again.
-    Q_INVOKABLE void setPythonPending(const QStringList& keys, bool pending);
-    /// Prepares removing all of them as one operation.
+    /// Puts Python packages among the pending changes with an action of PendingPython, or
+    /// takes them off again when it is empty.
+    Q_INVOKABLE void setPythonPending(const QStringList& keys, const QString& action);
+    /// Puts the app that was looked up among those to install.
+    Q_INVOKABLE void queuePythonApp(const PythonProject& project);
+    /// The keys of the updates that are ticked. Those that can break something are not at first.
+    QStringList chosenPythonUpdates() const;
+    Q_INVOKABLE void choosePythonUpdates(const QStringList& keys, bool chosen);
+    Q_INVOKABLE void updatePython(const QStringList& keys);
+    /// Prepares all of them as one operation.
     Q_INVOKABLE void applyPendingPython();
     Q_INVOKABLE void queueMany(const QStringList& names, bool installed);
     Q_INVOKABLE void clearPending();
@@ -254,6 +264,7 @@ class Backend : public QObject {
     void gitEnabledChanged();
     void pythonEnabledChanged();
     void gitUpdateCountChanged();
+    void chosenPythonUpdatesChanged();
     void startupFileChanged();
     void pendingChanged();
     void markedChanged();
@@ -265,6 +276,9 @@ class Backend : public QObject {
     void prunePendingFlatpak();
     /// Takes off the Python packages that are gone.
     void prunePendingPython();
+    void startPython(Transaction::Kind kind, const QList<PlanEntry>& plan, QList<python::Run> runs, const QString& consequences);
+    /// Makes a new folder for one Python operation, with the constraints for pip in it.
+    QString pythonConstraints(const QStringList& changing);
     void onLoaded(std::expected<catalog::LoadResult, QString> result);
     /// Leads from one step of a source build to the next.
     void connectSource();
@@ -295,6 +309,8 @@ class Backend : public QObject {
     BinaryClient m_binaries;
     CloneClient m_clones;
     PythonClient m_python;
+    std::unique_ptr<QTemporaryDir> m_pythonScratch;
+    QStringList m_flippedPythonUpdates;  ///< ticked or unticked by hand
     Transaction m_transaction;
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;

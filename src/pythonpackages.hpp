@@ -92,6 +92,15 @@ struct PythonPackage {
     bool system   = false;  ///< in a folder of the system, where changing it needs root
     bool editable = false;  ///< runs from the folder in `address`
 
+    // what it takes to install it again
+    bool requested = false;   ///< pip was asked for it by name
+    QStringList extras;       ///< optional parts of which everything is installed, so they may have been asked for
+    QString revisionAddress;  ///< the git link with the branch or tag that was asked for: "https://…@main"
+    QString request;          ///< what uv was asked for, without the version; empty when that can't be told
+    QString pin;              ///< the versions uv was asked for, such as "==3.2.2"
+    QStringList with;         ///< packages that uv added to the environment on request
+    QString wantedPython;     ///< the Python uv was asked for
+
     bool operator==(const PythonPackage&) const = default;
 };
 

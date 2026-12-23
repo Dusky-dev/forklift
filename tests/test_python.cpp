@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pythonpackages.hpp"
 #include "pythonremoval.hpp"
+#include "pythonchanges.hpp"
+#include "pythonindex.hpp"
 #include "pythonrules.hpp"
 
 #include <QDir>
@@ -482,6 +484,126 @@ class TestPython : public QObject {
         QVERIFY(runs.at(2).arguments.contains(click.location));
         QCOMPARE(runs.at(2).arguments.last(), u"click"_s);
         QCOMPARE(runs.at(3).arguments, (QStringList{u"-m"_s, u"pip"_s, u"uninstall"_s, u"--yes"_s, u"--break-system-packages"_s, u"black"_s}));
+    }
+
+    void outdated() {
+        QCOMPARE(python::parsePip("[{\"name\": \"Foo_Bar\", \"version\": \"1\", \"latest_version\": \"2\"}]").value(u"foo-bar"_s), u"2"_s);
+        const auto pipx = python::parsePipx("{\"data\": {\"packages\": [{\"environment\": \"poetry\", \"injected\": false, \"latest_version\": \"2.5\"}, {\"environment\": \"poetry\", \"injected\": true, \"latest_version\": \"9\"}]}}");
+        QCOMPARE(pipx, (QHash<QString, QString>{{u"poetry"_s, u"2.5"_s}}));
+        const auto uv = python::parseUv("httpie v3.2.2 [required: ==3.2.2] [latest: 3.2.4]\n- http\nruff v0.9.0 [latest: 0.17.8]\n- ruff\nblack v26.1\n");
+        QCOMPARE(uv, (QHash<QString, QString>{{u"httpie"_s, u"3.2.4"_s}, {u"ruff"_s, u"0.17.8"_s}}));
+        QVERIFY(python::parsePip("no json").isEmpty());
+    }
+
+    void updating() {
+        Computer computer;
+        computer.user({.name = "click", .version = "8.1"});
+        computer.user({.name = "black", .needs = {"click<8.2,>=8"}, .commands = {"black"}});
+        computer.user({.name = "tool", .directUrl = "{\"url\": \"https://example.org/tool\", \"vcs_info\": {\"vcs\": \"git\", \"commit_id\": \"aaa\", \"requested_revision\": \"main\"}}"});
+        computer.user({.name = "secret", .directUrl = "{\"url\": \"ssh://git@example.org/secret\", \"vcs_info\": {\"vcs\": \"git\", \"commit_id\": \"aaa\"}}"});
+        computer.user({.name = "dependency", .requested = false});
+        const auto packages = computer.scan();
+        const auto keyOf    = [&packages](const QString& name) { return named(packages, name).key; };
+        const auto tool     = named(packages, u"tool"_s);
+        QCOMPARE(tool.revisionAddress, u"https://example.org/tool@main"_s);
+        QVERIFY(python::isUpdatable(tool, u"3.14"_s));
+        QVERIFY(!python::isUpdatable(named(packages, u"secret"_s), u"3.14"_s));
+        QVERIFY(!python::isUpdatable(named(packages, u"dependency"_s), u"3.14"_s));
+        QVERIFY(!python::isUpdatable(named(packages, u"click"_s), u"3.15"_s));
+
+        const python::Latest latest{{keyOf(u"click"_s), u"8.3"_s}, {keyOf(u"black"_s), u"1.0"_s}, {tool.key, u"bbb"_s}};
+        const auto updates = python::updates(packages, latest);
+        QCOMPARE(updates.size(), 2);  // black has that version
+        QCOMPARE(updates.at(0).name, u"click"_s);
+        QCOMPARE(updates.at(0).refusedBy.name, u"black"_s);
+        QVERIFY(!updates.at(0).safe);
+        QCOMPARE(updates.at(1).name, u"tool"_s);
+        QVERIFY(updates.at(1).latest.isEmpty());
+
+        QCOMPARE(python::constraints(packages, {}, u"3.14"_s), QByteArray("click<8.2,>=8\n"));
+        QCOMPARE(python::constraints(packages, {keyOf(u"black"_s)}, u"3.14"_s), QByteArray());
+
+        const auto runs = python::updateRuns({named(packages, u"click"_s), tool}, latest, u"/c"_s);
+        QCOMPARE(runs.size(), 3);
+        QCOMPARE(runs.at(0).arguments.last(2), (QStringList{u"--upgrade"_s, u"click==8.3"_s}));
+        QVERIFY(runs.at(0).arguments.contains(u"/c"_s));
+        QCOMPARE(runs.at(2).arguments.last(3), (QStringList{u"--force-reinstall"_s, u"--no-deps"_s, u"tool @ git+https://example.org/tool@main"_s}));
+    }
+
+    void uvRequests() {
+        const auto read = [](const QByteArray& receipt) {
+            Computer computer;
+            computer.add(u"uv/httpie"_s, {.name = "httpie", .installer = "uv"});
+            write(computer.path("uv/httpie/uv-receipt.toml"), receipt);
+            return computer.scan().value(0);
+        };
+        auto app = read("[tool]\nrequirements = [\n    { name = \"httpie\", extras = [\"socks\", \"b\"], specifier = \"==3.2.2\" },\n"
+                        "    { name = \"rich\", specifier = \"<14\" },\n    { name = \"six\", git = \"https://example.org/six?rev=1.16.0\" },\n]\npython = \"3.13\"\nentrypoints = [\n    { name = \"http\", install-path = \"/x\", from = \"httpie\" },\n]\n");
+        QCOMPARE(app.request, u"httpie[socks,b]"_s);
+        QCOMPARE(app.pin, u"==3.2.2"_s);
+        QCOMPARE(app.with, (QStringList{u"rich<14"_s, u"six @ git+https://example.org/six@1.16.0"_s}));
+        QCOMPARE(app.wantedPython, u"3.13"_s);
+        const auto run = python::updateRuns({app}, {}, {}).value(0);
+        QCOMPARE(run.arguments, (QStringList{u"tool"_s, u"install"_s, u"httpie[socks,b]@latest"_s, u"--with"_s, u"rich<14"_s, u"--with"_s, u"six @ git+https://example.org/six@1.16.0"_s, u"--python"_s, u"3.13"_s}));
+
+        app = read("[tool]\nrequirements = [{ name = \"httpie\" }]\nentrypoints = []\n");
+        QCOMPARE(app.request, u"httpie"_s);
+        QCOMPARE(python::updateRuns({app}, {}, {}).value(0).arguments, (QStringList{u"tool"_s, u"upgrade"_s, u"httpie"_s}));
+        // things that can't be asked for again
+        QVERIFY(read("[tool]\nrequirements = [{ name = \"httpie\", directory = \"/x\" }]\n").request.isEmpty());
+        QVERIFY(read("[tool]\nrequirements = [{ name = \"httpie\" }]\nconstraints = [{ name = \"six\", specifier = \"<2\" }]\n").request.isEmpty());
+    }
+
+    void moving() {
+        Computer computer;
+        computer.user({.name = "black", .needs = {"aiohttp; extra == 'd'", "colorama; extra == 'win' and sys_platform == 'win32'"}, .commands = {"black"}});
+        computer.user({.name = "aiohttp", .requested = false});
+        computer.user({.name = "library"});
+        computer.add(u"home"_s, {.name = "old-app", .commands = {"old"}}, u"3.13"_s);
+        computer.add(u"home"_s, {.name = "old-library"}, u"3.13"_s);
+        computer.add(u"home"_s, {.name = "old-dependency", .requested = false}, u"3.13"_s);
+        computer.add(u"home"_s, {.name = "library"}, u"3.13"_s);
+        const auto packages = computer.scan();
+        const auto black    = named(packages, u"black"_s);
+        QVERIFY(python::canMove(black, packages));
+        QVERIFY(!python::canMove(named(packages, u"library"_s), packages));
+        QVERIFY(!python::canMove(named(packages, u"old-app"_s), packages));
+        QVERIFY(python::canRepair(named(packages, u"old-app"_s), packages));
+        QVERIFY(python::canRepair(named(packages, u"old-library"_s), packages));
+        QVERIFY(!python::canRepair(named(packages, u"old-dependency"_s), packages));
+        QVERIFY(!python::canRepair(black, packages));
+        for (const auto& package : packages) {
+            if (package.name == "library"_L1) {
+                QVERIFY(!python::canRepair(package, packages));  // there is one that works
+            }
+        }
+
+        python::Changes changes;
+        changes.move    = {black};
+        changes.repair  = {named(packages, u"old-app"_s), named(packages, u"old-library"_s)};
+        changes.install = {u"ruff"_s};
+        const auto runs = python::changeRuns(changes, u"3.14"_s, u"/scratch"_s, u"/c"_s);
+        QStringList text;
+        for (const auto& run : runs) {
+            text << (run.trial ? u"try "_s : QString()) + run.program.section(u'/', -1) + u' ' + run.arguments.last();
+        }
+        // everything is tried before anything is removed
+        QCOMPARE(text, (QStringList{u"try uv black[d]"_s, u"try uv old-app"_s, u"python3 old-library"_s, u"python3 old-library"_s, u"python3 black"_s, u"uv black[d]"_s, u"uv old-app"_s, u"uv ruff"_s}));
+        QVERIFY(runs.at(0).environment.contains(u"UV_TOOL_DIR=/scratch/tools"_s));
+        QVERIFY(runs.at(5).environment.isEmpty());
+    }
+
+    void projects() {
+        const auto project = PythonProject::read("{\"info\": {\"name\": \"Black\", \"version\": \"26.1\", \"summary\": \"Formatter\", \"author\": \"\", \"author_email\": \"Someone <a@example.org>\", \"home_page\": null, "
+                                                 "\"project_urls\": {\"Changelog\": \"https://example.org/c\", \"Homepage\": \"https://example.org\"}}, \"urls\": [{\"upload_time\": \"2026-12-01T10:00:00\"}]}", u"black[d]"_s);
+        QCOMPARE(project.name, u"Black"_s);
+        QCOMPARE(project.request, u"Black[d]"_s);
+        QCOMPARE(project.author, u"Someone"_s);
+        QCOMPARE(project.homepage, u"https://example.org"_s);
+        QCOMPARE(project.released, u"2026-12-01"_s);
+        QVERIFY(PythonProject::read("{}", u"x"_s).name.isEmpty());
+        const auto links = PythonProject::read("{\"info\": {\"name\": \"a\", \"project_urls\": {\"Changelog\": \"https://example.org/c\", \"Issues\": \"https://example.org/i\", \"Repository\": \"https://example.org/r\"}}}", u"a"_s);
+        QCOMPARE(links.homepage, u"https://example.org/r"_s);
     }
 };
 

@@ -109,7 +109,10 @@ class Transaction : public QObject {
         /// The pending Flatpak changes, one run each.
         FlatpakApply,
         /// Removes Python packages of the user.
-        PythonRemove };
+        PythonRemove,
+        PythonUpdate,
+        /// The pending changes of Python packages, when it is not only removing.
+        PythonApply };
     Q_ENUM(Kind)
 
     explicit Transaction(QObject* parent = nullptr);
@@ -138,6 +141,8 @@ class Transaction : public QObject {
     Q_INVOKABLE void installAnyway();
     /// A flatpak operation; it runs as the user and Flatpak asks for permission itself.
     bool isFlatpak() const;
+    /// pip, pipx or uv, which run as the user.
+    bool isPython() const { return m_kind == PythonRemove || m_kind == PythonUpdate || m_kind == PythonApply; }
     /// Only work done as the user can be stopped; pacman is never interrupted.
     bool cancellable() const { return m_state == Running && (m_kind == AurInstall || m_kind == BuildSource || isFlatpak()); }
 
@@ -167,9 +172,9 @@ class Transaction : public QObject {
     /// each of `cleanups`, which may fail. `install` and `remove` name the apps in the dialog.
     void prepareFlatpakChanges(const QStringList& install, const QStringList& remove, const QList<QStringList>& runs,
         const QList<QStringList>& cleanups);
-    /// Removes the Python packages in `plan` with `runs`, stopping at the first that fails.
+    /// Changes the Python packages in `plan` with `runs`, stopping at the first that fails.
     /// `consequences` is what the dialog says about it, and `obstacle` why it can't be done.
-    void preparePython(const QList<PlanEntry>& plan, const QList<python::Run>& runs, const QString& consequences, const QString& obstacle = {});
+    void preparePython(Kind kind, const QList<PlanEntry>& plan, const QList<python::Run>& runs, const QString& consequences, const QString& obstacle = {});
     Q_INVOKABLE void confirm();
     /// Aborts planning/confirmation, or interrupts a cancellable running operation.
     Q_INVOKABLE void cancel();
@@ -213,8 +218,8 @@ class Transaction : public QObject {
     quint64 m_generation = 0;
     QString m_program;
     QStringList m_args;
-    QStringList m_environment;  ///< of a PythonRemove, added to that of the app
-    QString m_consequences;     ///< of a PythonRemove
+    QStringList m_environment;  ///< of a Python operation, added to that of the app
+    QString m_consequences;     ///< of a Python operation
     QStringList m_strays;       ///< of InstallFile and RemoveFile
     QStringList m_file;         ///< of InstallFile: the checksum and the path
     /// A run that follows a successful one.
