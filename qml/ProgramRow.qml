@@ -86,8 +86,7 @@ Card {
         }
 
         PillButton {
-            // a link belongs to whatever made it
-            visible: !row.tracked && row.modelData.target.length === 0
+            visible: !row.tracked
             size: "small"
             tone: "soft"
             text: qsTr("Add link…")

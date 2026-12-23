@@ -247,20 +247,10 @@ void SourceClient::choose(const QString& recipe) {
     m_review.pkgbuild = text.value_or(QString());
     m_review.newest   = recipe::buildsNewest(m_review.pkgbuild);
     // The .SRCINFO, if there is one, is not looked at: makepkg does not either.
-    auto analysis     = pkgscan::scanPkgbuild(m_review.pkgbuild);
-    const auto local  = pkgscan::collectFiles(directory, analysis);
-    m_review.files    = local.files;
-    m_review.hosts    = analysis.hosts;
-    m_review.findings = analysis.findings;
-    for (const auto& file : local.files) {
-        m_review.findings += pkgscan::scanScript(file.text, file.name);
-    }
-    for (const auto& name : local.unreadable) {
-        m_review.findings << pkgscan::Finding{u"unreadable-file"_s, pkgscan::Severity::Warning, {}, 0,
-            AurClient::tr("“%1” could not be checked").arg(name),
-            AurClient::tr("This file is part of the package and may run on your machine, but it could not be loaded for review."), {}};
-    }
-    pkgscan::sort(m_review.findings);
+    const auto read   = pkgscan::readRecipe(directory, m_review.pkgbuild);
+    m_review.files    = read.files;
+    m_review.hosts    = read.analysis.hosts;
+    m_review.findings = read.analysis.findings;
     m_review.changes.clear();
     m_review.changeRuns.clear();
     m_review.unchanged = false;
@@ -271,16 +261,34 @@ void SourceClient::choose(const QString& recipe) {
 
     if (const auto kept = keptRecipe(m_request.package); !m_request.package.isEmpty() && QFileInfo::exists(kept)) {
         const auto now = QList{pkgscan::ScriptFile{u"PKGBUILD"_s, m_review.pkgbuild}} + m_review.files;
-        QtConcurrent::run([kept, now] {
+        struct Compared {
+            bool same = false;
+            git::Diff diff;
+            QList<pkgscan::Finding> findings;
+        };
+        QtConcurrent::run([kept, now, read] {
             const auto before = readKept(kept);
             const bool same   = before.size() == now.size() && std::ranges::all_of(before, [&now](const pkgscan::ScriptFile& file) {
                 return now.contains(file);
             });
-            return std::pair{same, same ? git::Diff() : git::textChanges(before, now)};
-        }).then(m_job, answer<std::pair<bool, git::Diff>>([this](const std::pair<bool, git::Diff>& result) {
-            m_review.unchanged  = result.first;
-            m_review.changes    = result.second.text;
-            m_review.changeRuns = result.second.runs;
+            auto compared       = read;
+            const auto pkgbuild = std::ranges::find(before, u"PKGBUILD"_s, &pkgscan::ScriptFile::name);
+            QList<pkgscan::Finding> changes;
+            if (pkgbuild != before.end()) {
+                changes = pkgscan::compareRecipes(pkgscan::readRecipe(QDir(kept), pkgbuild->text), compared);
+                // only the texts of a recipe are kept, so nothing is known about its other files
+                for (auto& finding : compared.analysis.findings) {
+                    finding.fresh = finding.fresh && finding.id != "bundled-program"_L1 && finding.id != "unreadable-file"_L1;
+                }
+            }
+            auto findings = compared.analysis.findings + changes;
+            pkgscan::sort(findings);
+            return Compared{.same = same, .diff = same ? git::Diff() : git::textChanges(before, now), .findings = findings};
+        }).then(m_job, answer<Compared>([this](const Compared& result) {
+            m_review.unchanged  = result.same;
+            m_review.changes    = result.diff.text;
+            m_review.changeRuns = result.diff.runs;
+            m_review.findings   = result.findings;
             emit reviewChanged();
         }));
     }

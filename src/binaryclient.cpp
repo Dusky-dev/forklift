@@ -171,7 +171,7 @@ void BinaryClient::refresh() {
                 .name     = baseName(found.path),
                 .location = displayPath(found.path),
                 .size     = displaySize(found.size),
-                .target   = displayPath(found.target),
+                .target   = {},
                 .page     = {},
                 .release  = {},
                 .update   = {},

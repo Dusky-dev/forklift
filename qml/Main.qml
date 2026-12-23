@@ -69,9 +69,35 @@ ApplicationWindow {
         return name === "browse" || name === "installed" || name === "aur" || name === "flatpak";
     }
 
+    // A source that is turned off in the settings has no tab.
+    function sourceOn(name: string): bool {
+        switch (name) {
+        case "aur": return Backend.aurEnabled;
+        case "flatpak": return Backend.flatpakEnabled;
+        case "appimage": return Backend.appImagesEnabled;
+        case "git": return Backend.gitEnabled;
+        default: return true;
+        }
+    }
+
+    // Back and forward must not lead to a tab that is gone.
+    function forgetHiddenSources(): void {
+        const kept = visited.filter(name => sourceOn(name));
+        visited = kept.filter((name, i) => name !== (i + 1 < kept.length ? kept[i + 1] : section));
+        undone = [];
+    }
+
+    Connections {
+        target: Backend
+        function onAurEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onFlatpakEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onAppImagesEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onGitEnabledChanged(): void { root.forgetHiddenSources(); }
+    }
+
     function badge(name: string): int {
         switch (name) {
-        case "updates": return Backend.updateCount;
+        case "updates": return Backend.updateCount + Backend.aur.updateCount;
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
         case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
@@ -97,6 +123,8 @@ ApplicationWindow {
     readonly property bool canApply: Backend.error.length === 0
         && (Backend.pendingCount > Backend.pendingAur.length || !hasAurReview)
     property list<string> steps
+    // What was ticked of the AUR on the Updates page, reviewed after the system update.
+    property list<aurPackage> aurToUpdate
 
     function applyPending(): void {
         const todo = [];
@@ -110,10 +138,26 @@ ApplicationWindow {
         nextStep();
     }
 
+    // The repositories first, then what was ticked of the AUR, one review after the other.
+    function updateSelected(repositories: bool, items: list<aurPackage>): void {
+        const todo = [];
+        if (repositories)
+            todo.push("upgrade");
+        if (items.length > 0 && !hasAurReview)
+            todo.push("aurUpdates");
+        aurToUpdate = items;
+        steps = todo;
+        nextStep();
+    }
+
     function nextStep(): void {
         const step = steps.shift();
         if (step === "repositories")
             Backend.applyPending();
+        else if (step === "upgrade")
+            Backend.upgradeAll();
+        else if (step === "aurUpdates")
+            openPage(aurDetailsPage, {"item": aurToUpdate[0], "queue": aurToUpdate, "updates": true});
         else if (step === "flatpak")
             Backend.applyPendingFlatpak();
         else if (step === "aur")
@@ -363,6 +407,8 @@ ApplicationWindow {
                         required glyph
 
                         width: nav.width
+                        // an AppImage opened with the program shows its page even when it is off
+                        visible: root.sourceOn(name) || current
                         text: label
                         current: root.section === name
                         badge: root.badge(name)
@@ -484,6 +530,9 @@ ApplicationWindow {
     Component {
         id: updatesPage
         UpdatesPage {
+            canReviewAur: !root.hasAurReview
+            onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
+            onUpdateSelected: (repositories, items) => root.updateSelected(repositories, items)
             onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)
         }

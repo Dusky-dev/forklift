@@ -145,6 +145,13 @@ ScrollPage {
                     validator: IntValidator { bottom: 0; top: 999; locale: percent.locale.name }
                     up.indicator: Item {}
                     down.indicator: Item {}
+                    // the style puts its own menu on the number's field
+                    Component.onCompleted: contentItem.ContextMenu.menu = percentMenu.createObject(contentItem, {editor: contentItem})
+
+                    Component {
+                        id: percentMenu
+                        TextMenu {}
+                    }
 
                     background: Rectangle {
                         color: Look.surface
