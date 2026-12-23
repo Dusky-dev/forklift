@@ -214,8 +214,10 @@ void Backend::removeStray(const QString& path) {
 }
 
 void Backend::linkProgram(const QString& path, int file) {
-    const auto& programs = m_appImages.offeredPrograms();
-    const auto offer     = m_appImages.offer();
+    // a program that is an AppImage is offered the AppImages of the release, if it has any
+    const auto& appImages = m_appImages.offeredAppImages();
+    const auto& programs  = appimage::isAppImage(path) && !appImages.isEmpty() ? appImages : m_appImages.offeredPrograms();
+    const auto offer      = m_appImages.offer();
     if (m_gitEnabled && file >= 0 && file < programs.size()) {
         m_binaries.link(path, m_appImages.offeredSource(), programs.at(file), offer.release, offer.preReleases);
     }

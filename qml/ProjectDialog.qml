@@ -18,9 +18,10 @@ Sheet {
     // after the last one is for none of them, the one after that for the source code and the last for a clone
     property int picked: 0
 
-    readonly property int appImageCount: linking ? 0 : client.offer.files.length
+    // an AppImage can only take the place of a file that is one
+    readonly property int appImageCount: linking && !program.appImage ? 0 : client.offer.files.length
     readonly property int packageCount: everything && !linking ? client.offer.packages.length : 0
-    readonly property int programCount: everything || linking ? client.offer.programs.length : 0
+    readonly property int programCount: linking ? (appImageCount > 0 ? 0 : client.offer.programs.length) : everything ? client.offer.programs.length : 0
     readonly property int fileCount: appImageCount + packageCount + programCount
     readonly property bool followable: everything && !linking && client.offer.release.length > 0
     readonly property bool following: followable && picked === fileCount
@@ -119,11 +120,19 @@ Sheet {
         }
 
         PlainText {
-            visible: text.length > 0 && root.packageCount + root.programCount === 0
+            visible: text.length > 0 && (root.linking ? root.fileCount === 0 : root.packageCount + root.programCount === 0)
             width: projectBody.width
             text: !root.linking || root.client.offer.release.length === 0 ? root.client.offer.error
                 : qsTr("The newest release of %1 (%2) has no program for this computer.").arg(root.client.offer.source).arg(root.client.offer.release)
             color: root.followable ? Look.textMuted : Look.danger
+            wrapMode: Text.WordWrap
+        }
+
+        Muted {
+            visible: root.linking && !root.program.appImage && root.client.offer.files.length > 0
+            width: projectBody.width
+            text: qsTr("The release also has an AppImage. It is only offered for a file that is one, and %1 is not.").arg(root.program.name)
+            font.pixelSize: Look.fontBody
             wrapMode: Text.WordWrap
         }
 
@@ -147,7 +156,7 @@ Sheet {
                 spacing: 8
 
                 Repeater {
-                    model: root.linking ? [] : root.client.offer.files
+                    model: root.appImageCount > 0 ? root.client.offer.files : []
 
                     Choice {
                         required property appImageChoice modelData
@@ -258,7 +267,7 @@ Sheet {
                     const offer = root.client.offer;
                     const program = root.picked - root.appImageCount - root.packageCount;
                     if (root.linking)
-                        Backend.linkProgram(root.program.path, program);
+                        Backend.linkProgram(root.program.path, root.picked);
                     else if (root.cloning)
                         ; // once this is closed
                     else if (root.plain)
