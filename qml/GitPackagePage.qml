@@ -64,6 +64,11 @@ ScrollPage {
         }
     }
 
+    ScanNotice {
+        width: parent.width
+        scan: Backend.git.scan
+    }
+
     FactsCard {
         width: parent.width
 
@@ -207,6 +212,7 @@ ScrollPage {
 
         PillButton {
             visible: root.info.problem.length === 0
+            tone: Backend.git.scan.hits.length > 0 ? "danger" : "primary"
             text: root.update ? qsTr("Install this update") : qsTr("Install")
             onClicked: Backend.installReviewed()
         }

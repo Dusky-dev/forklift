@@ -81,6 +81,11 @@ Sheet {
             }
         }
 
+        ScanNotice {
+            width: body.width
+            scan: root.client.scan
+        }
+
         Row {
             anchors.right: body.right
             spacing: 10
@@ -94,6 +99,7 @@ Sheet {
 
             PillButton {
                 enabled: root.picked.length > 0
+                tone: root.client.scan.hits.length > 0 ? "danger" : "primary"
                 text: qsTr("Install")
                 onClicked: {
                     root.client.install(root.picked);

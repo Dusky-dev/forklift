@@ -6,6 +6,7 @@
 #include "cloneclient.hpp"
 #include "aurclient.hpp"
 #include "catalog.hpp"
+#include "filescan.hpp"
 #include "flatpakclient.hpp"
 #include "gitclient.hpp"
 #include "sourceclient.hpp"
@@ -64,6 +65,10 @@ class Backend : public QObject {
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
     /// cachyos-rate-mirrors is installed; looked up again after every database load
+    /// ClamAV is installed; looked up again after every database load
+    Q_PROPERTY(bool scannerAvailable READ scannerAvailable NOTIFY revisionChanged FINAL)
+    /// Finished files are scanned for malware before they are installed.
+    Q_PROPERTY(bool scanFiles READ scanFiles WRITE setScanFiles NOTIFY scanFilesChanged FINAL)
     Q_PROPERTY(bool canRateMirrors READ canRateMirrors NOTIFY revisionChanged FINAL)
     Q_PROPERTY(FlatpakClient* flatpak READ flatpak CONSTANT FINAL)
     Q_PROPERTY(UpdateNotice* updateNotice READ updateNotice CONSTANT FINAL)
@@ -118,6 +123,9 @@ class Backend : public QObject {
     void setAurEnabled(bool enabled);
     bool paruAvailable() const { return m_paruAvailable; }
     bool canRateMirrors() const;
+    bool scannerAvailable() const { return filescan::available(); }
+    bool scanFiles() const { return filescan::enabled(); }
+    void setScanFiles(bool enabled);
     FlatpakClient* flatpak() { return &m_flatpak; }
     bool flatpakEnabled() const { return m_flatpakEnabled; }
     void setFlatpakEnabled(bool enabled);
@@ -223,6 +231,7 @@ class Backend : public QObject {
     void skippedUpdatesChanged();
     void skippedAurUpdatesChanged();
     void aurEnabledChanged();
+    void scanFilesChanged();
     void paruAvailableChanged();
     void flatpakEnabledChanged();
     void appImagesEnabledChanged();

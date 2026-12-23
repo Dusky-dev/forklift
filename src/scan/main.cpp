@@ -2,6 +2,7 @@
 //
 // forklift-scan: prints what a reviewer should look at in an AUR package.
 // Reads files only, nothing from the package is executed.
+#include "filescan.hpp"
 #include "pkgscan.hpp"
 
 #include <QCommandLineParser>
@@ -29,6 +30,11 @@ int main(int argc, char** argv) {
     QCoreApplication::setApplicationName(u"forklift-scan"_s);
     QCoreApplication::setApplicationVersion(u"" PI_VERSION ""_s);
 
+    // paru calls it like makepkg then, so none of its own options apply
+    if (qEnvironmentVariableIsSet(filescan::MAKEPKG_VARIABLE)) {
+        return filescan::runMakepkg(QCoreApplication::arguments().sliced(1));
+    }
+
     QCommandLineParser parser;
     parser.setApplicationDescription(
         u"Lists the parts of an AUR package that deserve a closer look.\n"
@@ -39,12 +45,26 @@ int main(int argc, char** argv) {
     const QCommandLineOption json(u"json"_s, u"Print the result as JSON."_s);
     const QCommandLineOption srcinfoOption(u"srcinfo"_s, u"The .SRCINFO to read sources from (default: .SRCINFO next to the PKGBUILD)."_s, u"file"_s);
     const QCommandLineOption since(u"since"_s, u"Compare with an older version of the package in this directory, and mark what is new."_s, u"directory"_s);
-    parser.addOptions({json, srcinfoOption, since});
+    const QCommandLineOption finished(u"finished"_s, u"Scan this package, program, AppImage or folder for known malware with ClamAV instead."_s, u"path"_s);
+    parser.addOptions({json, srcinfoOption, since, finished});
     parser.addPositionalArgument(u"path"_s, u"A PKGBUILD or the directory that contains it."_s, u"[path]"_s);
     parser.process(app);
 
     QTextStream out(stdout);
     QTextStream err(stderr);
+
+    if (parser.isSet(finished)) {
+        const auto report = filescan::scan(parser.value(finished));
+        for (const auto& hit : report.hits) {
+            out << "[DANGER] " << hit << '\n';
+        }
+        if (!report.note.isEmpty()) {
+            out << report.note << '\n';
+        } else if (report.hits.isEmpty()) {
+            out << "No known malware was found.\n";
+        }
+        return !report.hits.isEmpty() ? 2 : report.scanned ? 0 : EXIT_UNREADABLE;
+    }
 
     const auto args = parser.positionalArguments();
     QFileInfo target(args.isEmpty() ? u"."_s : args.first());

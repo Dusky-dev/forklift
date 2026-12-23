@@ -119,7 +119,7 @@ add_subdirectory(libpi)
 ## PKGBUILD scanner: text analysis only, shared by the GUI, the CLI and the tests.
 ##
 add_library(pi-scan STATIC src/files.hpp src/pkgscan.hpp src/pkgscan.cpp src/gitoutput.hpp src/gitoutput.cpp
-    src/recipe.hpp src/recipe.cpp)
+    src/recipe.hpp src/recipe.cpp src/filescan.hpp src/filescan.cpp)
 target_include_directories(pi-scan PUBLIC src)
 target_link_libraries(pi-scan PUBLIC Qt6::Core PRIVATE pi::pi project_options project_warnings)
 # the GUI registers Finding, ScriptFile and DiffRun for QML
@@ -163,6 +163,7 @@ qt_add_executable(${PROJECT_NAME}
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
     src/sandbox.hpp src/sandbox.cpp
+    src/filescanner.hpp src/filescanner.cpp
     src/cachefolder.hpp src/cachefolder.cpp
     src/assetdownload.hpp src/assetdownload.cpp
     src/releasechecker.hpp src/releasechecker.cpp
@@ -232,6 +233,7 @@ set(PI_QML_FILES
     qml/CloneRemoveDialog.qml
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
+    qml/ScanNotice.qml
     qml/Toggle.qml
     qml/InfoItem.qml
     qml/WebLink.qml
@@ -298,7 +300,8 @@ qt_add_translations(TARGETS ${PROJECT_NAME} SOURCE_TARGETS ${PROJECT_NAME} pi-sc
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PI_VERSION="${PROJECT_VERSION}"
     PI_MODULE_DIR="${PI_HELPER_DIR}"
-    PI_HELPER_PATH="${PI_HELPER_DIR}/forklift-helper")
+    PI_HELPER_PATH="${PI_HELPER_DIR}/forklift-helper"
+    PI_SCAN_PATH="${CMAKE_INSTALL_FULL_BINDIR}/forklift-scan")
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     project_options project_warnings pi::pi pi-scan pi-appimage
@@ -394,6 +397,10 @@ if(BUILD_TESTING)
     target_link_libraries(test-pkgscan PRIVATE pi-scan project_options Qt6::Test)
     add_test(NAME pkgscan COMMAND test-pkgscan)
 
+    qt_add_executable(test-filescan tests/test_filescan.cpp)
+    target_link_libraries(test-filescan PRIVATE pi-scan project_options Qt6::Test)
+    add_test(NAME filescan COMMAND test-filescan)
+
     qt_add_executable(test-gitoutput tests/test_gitoutput.cpp)
     target_link_libraries(test-gitoutput PRIVATE pi-scan project_options Qt6::Test)
     add_test(NAME gitoutput COMMAND test-gitoutput)
@@ -459,9 +466,9 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-transaction tests/test_transaction.cpp src/transaction.cpp src/transaction.hpp
         src/sandbox.hpp src/sandbox.cpp $<TARGET_OBJECTS:pi_doctest_main>)
-    target_compile_definitions(test-transaction PRIVATE PI_HELPER_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
+    target_compile_definitions(test-transaction PRIVATE PI_HELPER_PATH="/missing" PI_SCAN_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
     target_include_directories(test-transaction PRIVATE src libpi/tests)
-    target_link_libraries(test-transaction PRIVATE pi::pi project_options project_warnings doctest::doctest Qt6::Test Qt6::Qml Qt6::Gui Qt6::Concurrent)
+    target_link_libraries(test-transaction PRIVATE pi::pi pi-scan project_options project_warnings doctest::doctest Qt6::Test Qt6::Qml Qt6::Gui Qt6::Concurrent)
     add_test(NAME transaction COMMAND test-transaction)
     set_tests_properties(transaction PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

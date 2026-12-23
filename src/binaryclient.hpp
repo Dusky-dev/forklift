@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "filescanner.hpp"
 #include "assetdownload.hpp"
 #include "binaries.hpp"
 #include "cachefolder.hpp"
@@ -102,6 +103,8 @@ class BinaryClient : public QObject {
     /// How much of the download is there, in percent; -1 when its size is not known.
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged FINAL)
     Q_PROPERTY(BinaryReview review READ review NOTIFY reviewChanged FINAL)
+    /// The malware scan of the download.
+    Q_PROPERTY(FileScanner* scan READ scan CONSTANT FINAL)
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged FINAL)
     /// Why the last action failed; empty after a success.
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
@@ -118,6 +121,7 @@ class BinaryClient : public QObject {
     bool downloading() const { return m_download.running(); }
     int progress() const { return m_download.progress(); }
     BinaryReview review() const { return m_review; }
+    FileScanner* scan() { return &m_scan; }
     bool checking() const { return m_checker.checking(); }
     QString error() const { return m_error; }
     /// How many have a newer release than the one that is installed, as far as that is known.
@@ -170,6 +174,7 @@ class BinaryClient : public QObject {
 
     ReleaseChecker m_checker;
     AssetDownload m_download;
+    FileScanner m_scan;
     CacheFolder m_cache{QStringLiteral("binaries")};
     QFutureWatcher<binaries::Contents> m_reading;
     QList<BinaryItem> m_tracked;
