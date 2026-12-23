@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -91,6 +92,26 @@ bool isExtra(const QString& path) {
 struct Reader {
     void operator()(archive* reader) const { archive_read_free(reader); }
 };
+
+/// The folders that are there, one of each: one may be a link to another.
+QStringList distinct(const QStringList& folders) {
+    QStringList result;
+    QStringList seen;
+    for (const auto& folder : folders) {
+        const auto real = QFileInfo(folder).canonicalFilePath();
+        if (!real.isEmpty() && !seen.contains(real)) {
+            seen << real;
+            result << folder;
+        }
+    }
+    return result;
+}
+
+void sortByName(QList<binaries::Found>& found) {
+    std::ranges::stable_sort(found, [](const binaries::Found& a, const binaries::Found& b) {
+        return a.path.section(u'/', -1).compare(b.path.section(u'/', -1), Qt::CaseInsensitive) < 0;
+    });
+}
 
 }  // namespace
 
@@ -258,16 +279,13 @@ QStringList folders() {
     return {QDir::homePath() + u"/.local/bin"_s, QDir::homePath() + u"/bin"_s};
 }
 
+QStringList systemFolders() {
+    return {u"/usr/local/bin"_s, u"/usr/bin"_s};
+}
+
 QList<Found> scan(const QStringList& folders) {
     QList<Found> found;
-    QStringList seen;
-    for (const auto& folder : folders) {
-        // one may be a link to the other
-        const auto real = QFileInfo(folder).canonicalFilePath();
-        if (real.isEmpty() || seen.contains(real)) {
-            continue;
-        }
-        seen << real;
+    for (const auto& folder : distinct(folders)) {
         for (const auto& file : QDir(folder).entryInfoList(QDir::Files)) {
             // a link belongs to whatever made it
             if (file.isExecutable() && !file.isSymLink() && !isLauncher(file)) {
@@ -275,9 +293,47 @@ QList<Found> scan(const QStringList& folders) {
             }
         }
     }
-    std::ranges::stable_sort(found, [](const Found& a, const Found& b) {
-        return a.path.section(u'/', -1).compare(b.path.section(u'/', -1), Qt::CaseInsensitive) < 0;
-    });
+    sortByName(found);
+    return found;
+}
+
+QList<Found> scanStrays(const QStringList& folders, const OwnedOf& ownedOf) {
+    struct Candidate {
+        Found found;
+        QString real;    ///< the path as a package would have it
+        QString leadsTo;  ///< the end of a chain of links; empty for a file or a link to nothing
+    };
+    QList<Candidate> candidates;
+    QSet<QString> asked;
+    for (const auto& folder : distinct(folders)) {
+        const auto real = QFileInfo(folder).canonicalFilePath();
+        // System brings in the links that lead nowhere
+        for (const auto& file : QDir(folder).entryInfoList(QDir::Files | QDir::System)) {
+            const bool link     = file.isSymLink();
+            const bool dangling = link && !file.exists();
+            if (!dangling && (!file.isFile() || !file.isExecutable())) {
+                continue;
+            }
+            Candidate candidate{
+                .found   = {.path = file.filePath(), .size = link ? 0 : file.size(), .target = link ? file.symLinkTarget() : QString()},
+                .real    = real + u'/' + file.fileName(),
+                .leadsTo = link ? file.canonicalFilePath() : QString(),
+            };
+            asked << candidate.real;
+            if (!candidate.leadsTo.isEmpty()) {
+                asked << candidate.leadsTo;
+            }
+            candidates << std::move(candidate);
+        }
+    }
+    const auto owned = ownedOf(asked);
+    QList<Found> found;
+    for (const auto& candidate : std::as_const(candidates)) {
+        if (!owned.contains(candidate.real) && !owned.contains(candidate.leadsTo)) {
+            found << candidate.found;
+        }
+    }
+    sortByName(found);
     return found;
 }
 

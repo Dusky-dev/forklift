@@ -419,7 +419,7 @@ Item {
 
             Muted {
                 width: others.width
-                text: qsTr("These are in your bin folders, but not from a project Forklift knows. Link one to its project to get updates for it.")
+                text: qsTr("These are in your bin folders or the system’s, and Forklift knows no project or package they are from. Link one to its project to hear of new releases. Forklift does not change files in /usr/bin and /usr/local/bin.")
                 wrapMode: Text.WordWrap
             }
 

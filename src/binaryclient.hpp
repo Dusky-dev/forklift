@@ -16,7 +16,7 @@
 
 #include <functional>
 
-/// One program in a bin folder of the user.
+/// One program in a bin folder, of the user or of the system.
 struct BinaryItem {
     Q_GADGET
     QML_VALUE_TYPE(binaryItem)
@@ -28,6 +28,7 @@ struct BinaryItem {
     Q_PROPERTY(QString page MEMBER page FINAL)
     Q_PROPERTY(QString release MEMBER release FINAL)
     Q_PROPERTY(QString update MEMBER update FINAL)
+    Q_PROPERTY(bool system MEMBER system FINAL)
 
  public:
     QString path;
@@ -38,6 +39,7 @@ struct BinaryItem {
     QString page;      ///< "github.com/owner/repo"; empty when it is not tracked
     QString release;   ///< the installed one; empty when it is not known
     QString update;    ///< the release that can be installed; empty when there is none known
+    bool system = false;  ///< in a folder of the system, where changing it needs root
 
     bool operator==(const BinaryItem&) const = default;
 };
@@ -85,13 +87,16 @@ struct BinaryReview {
 /// project such a program is from, and it is then updated like the others. Which release it
 /// is of is not known until the first update, and neither is it when something else changed
 /// the file since: that shows by the stamp kept with it.
+///
+/// Of the system's bin folders, only what no installed package owns is listed. Such a program
+/// can be linked to its project too, but the file is never written or deleted.
 class BinaryClient : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Provided by Backend")
     /// Those from a project, sorted by name.
     Q_PROPERTY(QList<BinaryItem> tracked READ tracked NOTIFY changed FINAL)
-    /// The others in the bin folders, sorted by name.
+    /// The others in the bin folders, those of the user first, each part sorted by name.
     Q_PROPERTY(QList<BinaryItem> untracked READ untracked NOTIFY changed FINAL)
     /// The shell does not look into the folder programs are installed to.
     Q_PROPERTY(bool outsidePath READ outsidePath CONSTANT FINAL)
@@ -160,6 +165,10 @@ class BinaryClient : public QObject {
     void errorChanged();
 
  private:
+    /// Makes the lists from the record, the user's folders and what is known of the system's.
+    void list();
+    /// Looks through the system's folders in the background, and lists again when done.
+    void scanSystem();
     void setError(const QString& error);
     void setSubject(const QString& subject);
     bool change(const std::function<void(gitprojects::Record&)>& change);
@@ -179,6 +188,9 @@ class BinaryClient : public QObject {
     QFutureWatcher<binaries::Contents> m_reading;
     QList<BinaryItem> m_tracked;
     QList<BinaryItem> m_untracked;
+    QFutureWatcher<QList<binaries::Found>> m_scanning;
+    QList<binaries::Found> m_system;  ///< in the system's folders, owned by no package
+    bool m_scanAgain = false;         ///< asked for while a scan was running
     QString m_subject;
     QString m_error;
     BinaryReview m_review;

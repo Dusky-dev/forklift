@@ -178,6 +178,20 @@ TEST_CASE("install reasons, orphans and groups")
     CHECK_FALSE(std::ranges::contains(provided, "available"sv));
 }
 
+TEST_CASE("files of installed packages")
+{
+    pi::tests::AlpmDb db;
+    db.local({.name = "one", .files = "usr/\nusr/bin/\nusr/bin/one"});
+    db.local({.name = "two", .files = "usr/bin/two"});
+    const auto handle = pi::alpm::Handle::open(db.config);
+    REQUIRE(handle);
+
+    std::vector<std::string> files;
+    handle->for_each_installed_file([&](std::string_view file) { files.emplace_back(file); });
+    std::ranges::sort(files);
+    CHECK_EQ(files, std::vector<std::string>{"usr/", "usr/bin/", "usr/bin/one", "usr/bin/two"});
+}
+
 TEST_CASE("TextList")
 {
     CHECK(pi::alpm::TextList<const char>{}.to<std::vector<std::string>>().empty());
