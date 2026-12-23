@@ -402,6 +402,8 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-filescan tests/test_filescan.cpp)
     target_link_libraries(test-filescan PRIVATE pi-scan project_options Qt6::Test)
+    # it installs the build into a folder of its own and reads every file of it
+    target_compile_definitions(test-filescan PRIVATE BUILD_DIR="${CMAKE_BINARY_DIR}" CMAKE_PROGRAM="${CMAKE_COMMAND}")
     add_test(NAME filescan COMMAND test-filescan)
 
     qt_add_executable(test-gitoutput tests/test_gitoutput.cpp)

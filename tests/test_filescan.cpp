@@ -2,8 +2,10 @@
 #include "filescan.hpp"
 
 #include <QDir>
+#include <QDirListing>
 #include <QFile>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -37,6 +39,42 @@ class TestFilescan : public QObject {
         header[0x3c] = 3;
         QCOMPARE(filescan::imageOffset(header), 0x1000 + 3 * 64);
         QCOMPARE(filescan::imageOffset("#!/bin/sh"), 0);
+    }
+
+    // The app is scanned by its own rules when it updates itself, and by those of the version
+    // that is installed. So what a rule looks for must not be in any file that is installed.
+    void installedFilesAreNoFindings() {
+        QList<QByteArray> sought;
+        static const QRegularExpression string(u"^\\s*\\$\\w*\\s*=\\s*(.*)$"_s, QRegularExpression::MultilineOption);
+        static const QRegularExpression bytes(u"^\\{((?:\\s*[0-9a-f]{2})+)\\s*\\}$"_s);
+        for (const auto& match : string.globalMatch(QString::fromLatin1(filescan::rules()))) {
+            const auto hex = bytes.match(match.captured(1));
+            // anything else would be in the program as it is, or could not be looked for here
+            QVERIFY2(hex.hasMatch(), qPrintable(u"not written as plain numbers: "_s + match.captured(1)));
+            sought << QByteArray::fromHex(hex.captured(1).toLatin1());
+        }
+        QVERIFY(!sought.isEmpty());
+
+        QTemporaryDir root;
+        QProcess install;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(u"DESTDIR"_s, root.path());
+        install.setProcessEnvironment(environment);
+        install.start(u"" CMAKE_PROGRAM ""_s, {u"--install"_s, u"" BUILD_DIR ""_s});
+        QVERIFY(install.waitForFinished(120000));
+        QVERIFY2(install.exitCode() == 0, install.readAllStandardError().constData());
+
+        int files = 0;
+        for (const auto& entry : QDirListing(root.path(), QDirListing::IteratorFlag::Recursive | QDirListing::IteratorFlag::FilesOnly)) {
+            QFile file(entry.filePath());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const auto content = file.readAll();
+            ++files;
+            for (const auto& text : std::as_const(sought)) {
+                QVERIFY2(!content.contains(text), qPrintable(entry.filePath().sliced(root.path().size()) + u" holds "_s + QString::fromLatin1(text)));
+            }
+        }
+        QVERIFY(files > 0);
     }
 
     void insidePackage() {

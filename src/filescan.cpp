@@ -44,9 +44,11 @@ constexpr int HOUR            = 60 * 60;
 
 /// Malware of the attacks on the AUR in 2026, from https://github.com/lenucksi/aur-malware-check.
 /// The texts are written as numbers so that this program is not taken for what it looks for.
+/// Comments inside the rules are compiled in as well, so they do not name them either. The
+/// filescan test looks for them in every installed file.
 constexpr auto RULES = R"(rule AUR_2026_control_server {
   strings:
-    // olrh4mibs62l6kkuvvjyc5lrercqg5tz543r4lsw3o6mh5qb7g7sneid
+    // the onion address of its server
     $a = { 6f 6c 72 68 34 6d 69 62 73 36 32 6c 36 6b 6b 75 76 76 6a 79 63 35 6c 72 65 72 63 71 67 35 74 7a 35 34 33 72 34 6c 73 77 33 6f 36 6d 68 35 71 62 37 67 37 73 6e 65 69 64 }
   condition:
     $a
@@ -250,6 +252,10 @@ bool enabled() {
 
 void setEnabled(bool enabled) {
     settings().setValue(u"scan/files"_s, enabled);
+}
+
+QByteArray rules() {
+    return RULES;
 }
 
 QString rulesFolder() {
