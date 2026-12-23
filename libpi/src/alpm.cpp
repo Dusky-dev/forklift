@@ -345,6 +345,15 @@ void Handle::for_each_provision(std::function_ref<void(std::string_view)> visit)
     });
 }
 
+void Handle::for_each_installed_file(std::function_ref<void(std::string_view)> visit) const {
+    detail::for_each_item<alpm_pkg_t>(alpm_db_get_pkgcache(alpm_get_localdb(m_raw.get())), [&](alpm_pkg_t* pkg) {
+        const auto* list = alpm_pkg_get_files(pkg);
+        for (const auto& file : std::span{list->files, list->count}) {
+            visit(file.name);
+        }
+    });
+}
+
 auto Handle::providers(std::span<const std::string> depends) const -> std::vector<std::string> {
     auto* handle    = m_raw.get();
     auto* installed = alpm_db_get_pkgcache(alpm_get_localdb(handle));

@@ -258,7 +258,11 @@ QStringList folders() {
     return {QDir::homePath() + u"/.local/bin"_s, QDir::homePath() + u"/bin"_s};
 }
 
-QList<Found> scan(const QStringList& folders) {
+QStringList systemFolders() {
+    return {u"/usr/local/bin"_s, u"/usr/bin"_s};
+}
+
+QList<Found> scan(const QStringList& folders, const QSet<QString>& owned) {
     QList<Found> found;
     QStringList seen;
     for (const auto& folder : folders) {
@@ -270,7 +274,7 @@ QList<Found> scan(const QStringList& folders) {
         seen << real;
         for (const auto& file : QDir(folder).entryInfoList(QDir::Files)) {
             // a link belongs to whatever made it
-            if (file.isExecutable() && !file.isSymLink() && !isLauncher(file)) {
+            if (!owned.contains(real + u'/' + file.fileName()) && file.isExecutable() && !file.isSymLink() && !isLauncher(file)) {
                 found << Found{.path = file.filePath(), .size = file.size()};
             }
         }

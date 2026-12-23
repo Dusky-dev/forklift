@@ -228,6 +228,20 @@ class TestBinaries : public QObject {
         QCOMPARE(found, (QList<binaries::Found>{{bin + u"/A"_s, 1}, {bin + u"/b"_s, 1}}));
     }
 
+    void ownedFilesAreLeftOut() {
+        const QTemporaryDir folder;
+        const auto bin = folder.filePath(u"bin"_s);
+        QVERIFY(QDir().mkpath(bin) && QFile::link(bin, folder.filePath(u"sbin"_s)));
+        for (const auto& name : {u"mine"_s, u"packaged"_s}) {
+            const auto path = bin + u'/' + name;
+            QVERIFY(write(path, "x") && QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        }
+        // the set has real paths, the folder may be given through a link
+        const QSet<QString> owned{QFileInfo(bin).canonicalFilePath() + u"/packaged"_s};
+        const auto found = binaries::scan({folder.filePath(u"sbin"_s)}, owned);
+        QCOMPARE(found, (QList<binaries::Found>{{folder.filePath(u"sbin/mine"_s), 1}}));
+    }
+
     void launchers_data() {
         QTest::addColumn<QByteArray>("contents");
         QTest::addColumn<bool>("listed");

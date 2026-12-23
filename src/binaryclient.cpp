@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "binaryclient.hpp"
 #include "appimagedesktop.hpp"
+#include "pi/alpm.hpp"
 #include "projectrecord.hpp"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QLocale>
 #include <QSet>
 #include <QtConcurrent/QtConcurrentRun>
@@ -30,6 +32,38 @@ QString displaySize(qint64 size) {
 
 QString baseName(const QString& path) {
     return path.section(u'/', -1);
+}
+
+bool isSystem(const QString& path) {
+    return binaries::systemFolders().contains(QFileInfo(path).path());
+}
+
+/// The programs in the system's folders that no installed package owns. Reads the file list
+/// of every package, so not for the GUI thread. Without programs when the packages can't be
+/// read, as all of them would look like nobody's then.
+QList<binaries::Found> unowned() {
+    const auto handle = pi::alpm::Handle::open();
+    if (!handle) {
+        return {};
+    }
+    const auto folders = binaries::systemFolders();
+    QHash<QString, QString> real;  // a package may name a folder through a link, like usr/sbin
+    QSet<QString> owned;
+    handle->for_each_installed_file([&](std::string_view file) {
+        const auto slash = file.rfind('/');
+        if (slash == std::string_view::npos || slash + 1 == file.size()) {
+            return;  // a folder
+        }
+        const auto parent = u'/' + QString::fromUtf8(file.data(), static_cast<qsizetype>(slash));
+        auto found        = real.find(parent);
+        if (found == real.end()) {
+            found = real.insert(parent, QFileInfo(parent).canonicalFilePath());
+        }
+        if (folders.contains(*found)) {
+            owned << *found + QString::fromUtf8(file.data() + slash, static_cast<qsizetype>(file.size() - slash));
+        }
+    });
+    return owned.isEmpty() ? QList<binaries::Found>() : binaries::scan(folders, owned);
 }
 
 /// What newer releases are compared with. A file something else changed is of no known release.
@@ -63,7 +97,7 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
         if (now) {
             setError(error);
         }
-        refresh();
+        list();
     });
     connect(&m_download, &AssetDownload::progressChanged, this, &BinaryClient::progressChanged);
     connect(&m_download, &AssetDownload::finished, this, [this](const QString& path, const QByteArray&, const QString& error) {
@@ -76,11 +110,20 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
         m_reading.setFuture(QtConcurrent::run(binaries::unpack, path, m_subject, m_work));
     });
     connect(&m_reading, &QFutureWatcher<binaries::Contents>::finished, this, [this] { onUnpacked(m_reading.result()); });
+    connect(&m_scanning, &QFutureWatcher<QList<binaries::Found>>::finished, this, [this] {
+        m_system = m_scanning.result();
+        list();
+        if (std::exchange(m_scanAgain, false)) {
+            scanSystem();
+        }
+    });
 }
 
 BinaryClient::~BinaryClient() {
     m_reading.disconnect(this);
     m_reading.waitForFinished();
+    m_scanning.disconnect(this);
+    m_scanning.waitForFinished();
 }
 
 bool BinaryClient::outsidePath() {
@@ -114,7 +157,7 @@ void BinaryClient::setSubject(const QString& subject) {
 bool BinaryClient::change(const std::function<void(Record&)>& change) {
     const auto saved = projectrecord::change(change);
     setError(saved ? QString() : saved.error());
-    refresh();
+    list();
     return saved.has_value();
 }
 
@@ -133,19 +176,34 @@ const appimage::Release* BinaryClient::newest(const Binary& binary) const {
     return asked ? m_checker.release(*asked) : nullptr;
 }
 
+void BinaryClient::scanSystem() {
+    if (m_scanning.isRunning()) {
+        m_scanAgain = true;
+        return;
+    }
+    m_scanning.setFuture(QtConcurrent::run(unowned));
+}
+
 void BinaryClient::refresh() {
+    list();
+    scanSystem();
+}
+
+void BinaryClient::list() {
     const auto record = projectrecord::read();
     if (!record) {
         setError(projectrecord::damaged());
         return;
     }
+    // one that a package has taken over since is that package's
+    const auto taken = [this](const QString& path) { return isSystem(path) && !std::ranges::contains(m_system, path, &binaries::Found::path); };
     QList<BinaryItem> tracked;
     QSet<QString> known;
     for (const auto& binary : record->binaries) {
         const QFileInfo file(binary.path);
         const auto asked = question(binary);
-        if (!asked || !file.isFile()) {
-            continue;  // deleted by hand
+        if (!asked || !file.isFile() || taken(binary.path)) {
+            continue;  // deleted by hand, or a package's now
         }
         known << binary.path;
         const auto compared = tracking(binary);
@@ -160,11 +218,12 @@ void BinaryClient::refresh() {
             .page     = asked->source.page(),
             .release  = compared.release,
             .update   = newer ? release->tag : QString(),
+            .system   = isSystem(binary.path),
         };
     }
     std::ranges::sort(tracked, [](const BinaryItem& a, const BinaryItem& b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
     QList<BinaryItem> untracked;
-    for (const auto& found : binaries::scan(binaries::folders())) {
+    for (const auto& found : binaries::scan(binaries::folders()) + m_system) {
         if (!known.contains(found.path)) {
             untracked << BinaryItem{
                 .path     = found.path,
@@ -175,6 +234,7 @@ void BinaryClient::refresh() {
                 .page     = {},
                 .release  = {},
                 .update   = {},
+                .system   = isSystem(found.path),
             };
         }
     }
@@ -342,7 +402,7 @@ void BinaryClient::endReview() {
 void BinaryClient::update(const QString& path) {
     const auto record = projectrecord::read().value_or(Record());
     const auto found  = std::ranges::find(record.binaries, path, &Binary::path);
-    if (found == record.binaries.end() || !m_subject.isEmpty()) {
+    if (found == record.binaries.end() || isSystem(path) || !m_subject.isEmpty()) {
         return;
     }
     const auto source   = appimage::sourceFromValue(found->source);
@@ -356,7 +416,7 @@ void BinaryClient::update(const QString& path) {
     for (const auto& other : record.binaries) {
         // they were in one file, and may only work with each other
         if (other.path != path && found->asset != 0 && other.asset == found->asset && other.source == found->source && other.preReleases == found->preReleases
-            && QFileInfo::exists(other.path)) {
+            && !isSystem(other.path) && QFileInfo::exists(other.path)) {
             together << other;
         }
     }
@@ -413,7 +473,7 @@ void BinaryClient::unlink(const QString& path) {
 }
 
 void BinaryClient::remove(const QString& path) {
-    if (!std::ranges::contains(m_tracked, path, &BinaryItem::path)) {
+    if (!std::ranges::contains(m_tracked, path, &BinaryItem::path) || isSystem(path)) {
         return;
     }
     if (!QFile::remove(path)) {

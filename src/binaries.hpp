@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -43,6 +44,9 @@ bool place(const QString& from, const QString& target);
 /// The folders for the user's own programs, the one new programs go to first.
 QStringList folders();
 
+/// The folders of the system for programs. Changing what is in them needs root.
+QStringList systemFolders();
+
 /// A program in one of the folders.
 struct Found {
     QString path;
@@ -52,8 +56,9 @@ struct Found {
 };
 
 /// The programs in `folders` that could come from a project, sorted by name. Links and
-/// short scripts that only start something installed elsewhere are left out.
-QList<Found> scan(const QStringList& folders);
+/// short scripts that only start something installed elsewhere are left out, and so is what
+/// `owned` names: the files of installed packages, by their real paths.
+QList<Found> scan(const QStringList& folders, const QSet<QString>& owned = {});
 
 /// Changes whenever the file does; empty when there is none.
 QString stamp(const QString& path);
