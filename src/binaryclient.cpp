@@ -38,32 +38,38 @@ bool isSystem(const QString& path) {
     return binaries::systemFolders().contains(QFileInfo(path).path());
 }
 
-/// The programs in the system's folders that no installed package owns. Reads the file list
-/// of every package, so not for the GUI thread. Without programs when the packages can't be
-/// read, as all of them would look like nobody's then.
-QList<binaries::Found> unowned() {
+/// Which of `paths` installed packages own. All of them when the packages can't be read, as
+/// everything would look like nobody's then. Reads the file list of every package.
+QSet<QString> ownedOf(const QSet<QString>& paths) {
     const auto handle = pi::alpm::Handle::open();
     if (!handle) {
-        return {};
+        return paths;
     }
-    const auto folders = binaries::systemFolders();
+    QSet<QString> names;
+    for (const auto& path : paths) {
+        names << baseName(path);
+    }
     QHash<QString, QString> real;  // a package may name a folder through a link, like usr/sbin
     QSet<QString> owned;
+    bool any = false;
     handle->for_each_installed_file([&](std::string_view file) {
+        any              = true;
         const auto slash = file.rfind('/');
         if (slash == std::string_view::npos || slash + 1 == file.size()) {
             return;  // a folder
+        }
+        const auto name = QString::fromUtf8(file.data() + slash + 1, static_cast<qsizetype>(file.size() - slash - 1));
+        if (!names.contains(name)) {
+            return;
         }
         const auto parent = u'/' + QString::fromUtf8(file.data(), static_cast<qsizetype>(slash));
         auto found        = real.find(parent);
         if (found == real.end()) {
             found = real.insert(parent, QFileInfo(parent).canonicalFilePath());
         }
-        if (folders.contains(*found)) {
-            owned << *found + QString::fromUtf8(file.data() + slash, static_cast<qsizetype>(file.size() - slash));
-        }
+        owned << *found + u'/' + name;
     });
-    return owned.isEmpty() ? QList<binaries::Found>() : binaries::scan(folders, owned);
+    return any ? owned : paths;
 }
 
 /// What newer releases are compared with. A file something else changed is of no known release.
@@ -181,7 +187,7 @@ void BinaryClient::scanSystem() {
         m_scanAgain = true;
         return;
     }
-    m_scanning.setFuture(QtConcurrent::run(unowned));
+    m_scanning.setFuture(QtConcurrent::run(binaries::scanStrays, binaries::systemFolders(), binaries::OwnedOf(ownedOf)));
 }
 
 void BinaryClient::refresh() {
@@ -229,8 +235,8 @@ void BinaryClient::list() {
                 .path     = found.path,
                 .name     = baseName(found.path),
                 .location = displayPath(found.path),
-                .size     = displaySize(found.size),
-                .target   = {},
+                .size     = found.target.isEmpty() ? displaySize(found.size) : QString(),
+                .target   = found.target.isEmpty() ? QString() : displayPath(found.target),
                 .page     = {},
                 .release  = {},
                 .update   = {},

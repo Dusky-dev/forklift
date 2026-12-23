@@ -228,18 +228,34 @@ class TestBinaries : public QObject {
         QCOMPARE(found, (QList<binaries::Found>{{bin + u"/A"_s, 1}, {bin + u"/b"_s, 1}}));
     }
 
-    void ownedFilesAreLeftOut() {
+    void straysOfTheSystem() {
         const QTemporaryDir folder;
-        const auto bin = folder.filePath(u"bin"_s);
-        QVERIFY(QDir().mkpath(bin) && QFile::link(bin, folder.filePath(u"sbin"_s)));
-        for (const auto& name : {u"mine"_s, u"packaged"_s}) {
-            const auto path = bin + u'/' + name;
-            QVERIFY(write(path, "x") && QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
-        }
-        // the set has real paths, the folder may be given through a link
-        const QSet<QString> owned{QFileInfo(bin).canonicalFilePath() + u"/packaged"_s};
-        const auto found = binaries::scan({folder.filePath(u"sbin"_s)}, owned);
-        QCOMPARE(found, (QList<binaries::Found>{{folder.filePath(u"sbin/mine"_s), 1}}));
+        const auto root = QFileInfo(folder.path()).canonicalFilePath();
+        const auto bin  = root + u"/bin"_s;
+        const auto opt  = root + u"/opt"_s;
+        QVERIFY(QDir().mkpath(bin) && QDir().mkpath(opt) && QFile::link(bin, root + u"/sbin"_s));
+        const auto program = [](const QString& path, const QByteArray& contents) {
+            return write(path, contents) && QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+        };
+        QVERIFY(program(bin + u"/packaged"_s, "x"));
+        QVERIFY(program(bin + u"/mine"_s, "x"));
+        QVERIFY(program(bin + u"/wrapper"_s, "#!/bin/sh\nexec /usr/bin/true\n"));
+        QVERIFY(write(bin + u"/notes"_s, "x"));  // not a program
+        QVERIFY(program(opt + u"/app"_s, "x") && program(opt + u"/packagedApp"_s, "x"));
+        QVERIFY(QFile::link(opt + u"/app"_s, bin + u"/app"_s));
+        QVERIFY(QFile::link(opt + u"/packagedApp"_s, bin + u"/alias"_s));
+        QVERIFY(QFile::link(opt + u"/gone"_s, bin + u"/dangling"_s));
+
+        const QSet<QString> owned{bin + u"/packaged"_s, opt + u"/packagedApp"_s};
+        // given through a link: what is asked for are the real paths
+        const auto sbin  = root + u"/sbin"_s;
+        const auto found = binaries::scanStrays({sbin, bin}, [&](const QSet<QString>& paths) { return paths & owned; });
+        QCOMPARE(found, (QList<binaries::Found>{
+                            {sbin + u"/app"_s, 0, opt + u"/app"_s},
+                            {sbin + u"/dangling"_s, 0, opt + u"/gone"_s},
+                            {sbin + u"/mine"_s, 1},
+                            {sbin + u"/wrapper"_s, 29},
+                        }));
     }
 
     void launchers_data() {

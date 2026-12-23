@@ -89,7 +89,8 @@ Card {
         }
 
         PillButton {
-            visible: !row.tracked
+            // what a link leads to was put there by something else, and is no file of a release
+            visible: !row.tracked && row.modelData.target.length === 0
             size: "small"
             tone: "soft"
             text: qsTr("Add link…")

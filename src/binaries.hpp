@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 /// Programs that a project releases as a plain file or in an archive, and the folders of the
 /// user they are kept in. Nothing here is run.
 namespace binaries {
@@ -51,14 +53,22 @@ QStringList systemFolders();
 struct Found {
     QString path;
     qint64 size = 0;
+    QString target{};  ///< what it is a link to; empty when it is a file
 
     bool operator==(const Found&) const = default;
 };
 
 /// The programs in `folders` that could come from a project, sorted by name. Links and
-/// short scripts that only start something installed elsewhere are left out, and so is what
-/// `owned` names: the files of installed packages, by their real paths.
-QList<Found> scan(const QStringList& folders, const QSet<QString>& owned = {});
+/// short scripts that only start something installed elsewhere are left out.
+QList<Found> scan(const QStringList& folders);
+
+/// Which of `paths`, all of them real paths, installed packages own.
+using OwnedOf = std::function<QSet<QString>(const QSet<QString>& paths)>;
+
+/// Everything in the system's `folders` that no installed package put there, sorted by name:
+/// programs, scripts of any kind and links. A link is left out when what it leads to is a
+/// package's, as those are made when a package is installed.
+QList<Found> scanStrays(const QStringList& folders, const OwnedOf& ownedOf);
 
 /// Changes whenever the file does; empty when there is none.
 QString stamp(const QString& path);
