@@ -11,6 +11,7 @@
 #include <QFutureWatcher>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
@@ -221,8 +222,16 @@ class BinaryClient : public QObject {
     QString m_packagePath;
     QList<BinaryItem> m_tracked;
     QList<BinaryItem> m_untracked;
-    QFutureWatcher<QList<binaries::Found>> m_scanning;
+    /// What takes a while to find out, so is not done on the GUI thread.
+    struct System {
+        QList<binaries::Found> strays;  ///< in the system's folders, owned by no package
+        QSet<QString> python;           ///< in any bin folder, a Python package's
+    };
+
+    QFutureWatcher<System> m_scanning;
     QList<binaries::Found> m_system;  ///< in the system's folders, owned by no package
+    QSet<QString> m_python;           ///< not listed as untracked
+    bool m_scanned = false;           ///< before that, untracked programs can't be told apart
     bool m_scanAgain = false;         ///< asked for while a scan was running
     QString m_subject;
     QString m_error;
