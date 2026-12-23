@@ -49,7 +49,9 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::FlatpakUpdate:
     case Transaction::FlatpakSetup:
     case Transaction::FlatpakApply:
-    case Transaction::PythonRemove: break;
+    case Transaction::PythonRemove:
+    case Transaction::PythonUpdate:
+    case Transaction::PythonApply: break;
     }
     return {};
 }
@@ -107,6 +109,8 @@ QString Transaction::title() const {
     case FlatpakUpdate: return tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
     case FlatpakApply: return tr("Apply the pending Flatpak changes");
+    case PythonUpdate: return tr("Update Python packages");
+    case PythonApply: return tr("Apply the pending Python changes");
     case RateMirrors: return tr("Rank the mirrors");
     case RefreshFiles: return tr("Download file lists");
     case Apply: return tr("Apply the pending changes");
@@ -153,7 +157,9 @@ QString Transaction::summary() const {
         return m_targets.size() > 1
             ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
             : tr("paru will download the sources, build the package as your user and then ask for permission to install it. This can take a while.");
-    case PythonRemove: return m_consequences;
+    case PythonRemove:
+    case PythonUpdate:
+    case PythonApply: return m_consequences;
     case Remove: return tr("%n package(s) will be removed:", "", planCount());
     case InstallNeeded:
         return tr("%n package(s) will be installed from the repositories (%1 to download) and marked as dependencies, so that you can remove them as orphans when nothing needs them:", "", planCount())
@@ -195,8 +201,10 @@ QString Transaction::confirmLabel() const {
     case PythonRemove:
     case FlatpakRemove: return tr("Remove");
     case Upgrade:
+    case PythonUpdate:
     case FlatpakUpdate: return tr("Update");
     case FlatpakSetup: return tr("Add");
+    case PythonApply:
     case FlatpakApply: return tr("Apply");
     case RateMirrors: return tr("Rank");
     case RefreshFiles: return tr("Download");
@@ -385,7 +393,7 @@ void Transaction::prepareFlatpakChanges(const QStringList& install, const QStrin
     }
 }
 
-void Transaction::preparePython(const QList<PlanEntry>& plan, const QList<python::Run>& runs, const QString& consequences, const QString& obstacle) {
+void Transaction::preparePython(Kind kind, const QList<PlanEntry>& plan, const QList<python::Run>& runs, const QString& consequences, const QString& obstacle) {
     if (m_state != Idle || plan.isEmpty() || runs.isEmpty()) {
         return;
     }
@@ -398,9 +406,11 @@ void Transaction::preparePython(const QList<PlanEntry>& plan, const QList<python
     m_environment      = runs.first().environment;
     m_consequences     = consequences;
     m_workingDirectory = u"/"_s;
-    begin(PythonRemove, names);
+    begin(kind, names);
     for (const auto& run : runs.sliced(1)) {
-        m_followUps.append({run.arguments, tr("Some of the packages were removed, but not all of them."), false, run.program, run.environment});
+        m_followUps.append({run.arguments, run.trial ? tr("uv can't install one of the apps. Nothing was changed.")
+                                                   : kind == PythonRemove ? tr("Some of the packages were removed, but not all of them.")
+                                                                          : tr("Some of the changes were made, but not all of them. The details say which one failed."), false, run.program, run.environment});
     }
     m_plan      = plan;
     m_planError = obstacle;
@@ -664,7 +674,7 @@ void Transaction::confirm() {
     setState(Running);
     // the script at the end of the arguments has several lines
     appendLog(m_kind == BuildSource ? u"$ makepkg\n"_s : u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
-    launch(m_program, m_args, m_workingDirectory, m_kind == PythonRemove ? m_environment : QStringList());
+    launch(m_program, m_args, m_workingDirectory, isPython() ? m_environment : QStringList());
 }
 
 void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {

@@ -100,7 +100,7 @@ ApplicationWindow {
 
     function badge(name: string): int {
         switch (name) {
-        case "updates": return Backend.updateCount + Backend.aur.updateCount;
+        case "updates": return Backend.updateCount + Backend.aur.updateCount + Backend.python.updateCount;
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
         case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
@@ -144,11 +144,13 @@ ApplicationWindow {
         nextStep();
     }
 
-    // The repositories first, then what was ticked of the AUR, one review after the other.
-    function updateSelected(repositories: bool, items: list<aurPackage>): void {
+    // The repositories first, then the Python packages and what was ticked of the AUR, one review after the other.
+    function updateSelected(repositories: bool, items: list<aurPackage>, python: bool): void {
         const todo = [];
         if (repositories)
             todo.push("upgrade");
+        if (python)
+            todo.push("pythonUpdates");
         if (items.length > 0 && !hasAurReview)
             todo.push("aurUpdates");
         aurToUpdate = items;
@@ -162,6 +164,8 @@ ApplicationWindow {
             Backend.applyPending();
         else if (step === "upgrade")
             Backend.upgradeAll();
+        else if (step === "pythonUpdates")
+            Backend.updatePython(Backend.chosenPythonUpdates);
         else if (step === "aurUpdates")
             openPage(aurDetailsPage, {"item": aurToUpdate[0], "queue": aurToUpdate, "updates": true});
         else if (step === "flatpak")
@@ -542,7 +546,8 @@ ApplicationWindow {
         UpdatesPage {
             canReviewAur: !root.hasAurReview
             onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
-            onUpdateSelected: (repositories, items) => root.updateSelected(repositories, items)
+            onUpdateSelected: (repositories, items, python) => root.updateSelected(repositories, items, python)
+            onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
             onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)
         }
@@ -628,6 +633,7 @@ ApplicationWindow {
             query: search.text
             onOpenSettings: root.showSources()
             onOpenPackage: key => root.openPage(pythonDetailsPage, {"key": key})
+            onOpenUpdates: root.show("updates")
         }
     }
     Component {

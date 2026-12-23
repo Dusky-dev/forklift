@@ -127,7 +127,10 @@ settings of its own, so both can be installed.
   pacman's. To list them it only reads their records and never starts Python. Removing goes
   through the queue, after a look at what stops working, which commands disappear and which
   packages nothing needs any more; pip, pipx and uv do the work, as your user. What pip
-  installed with sudo is only shown. Virtual environments in your projects and conda are left alone.
+  installed with sudo is only shown. New versions are on the Updates page: apps from pipx and
+  uv are ticked, packages from pip are not, as they share what they need. New apps are
+  installed with uv, apps from pip can be moved to it, and what stopped working after an
+  update of Python can be installed again. Virtual environments in your projects and conda are left alone.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
 - **Appearance**: the settings page switches between colour themes (four of our
@@ -336,6 +339,8 @@ the package database, so they are only done in the app.
 | `src/cloneclient.*`, `src/clones.*` | clones of projects in folders of the user: clone, check, update |
 | `src/pythonclient.*`, `src/pythonpackages.*` | the Python page: reads the records of installed packages and works out what needs what |
 | `src/pythonremoval.*` | what removing Python packages breaks and leaves behind, and the commands for it |
+| `src/pythonchanges.*`, `src/pythonupdates.*` | finding newer Python packages, and the commands to update, install and move them |
+| `src/pythonindex.*` | looks up a project on PyPI |
 | `src/pythonrules.*` | Python's rules for names, versions and dependencies (PEP 503, 440, 508) |
 | `src/wrapper.*` | makes an Arch package around plain programs |
 | `src/strays.*` | what uses a program that no package owns |

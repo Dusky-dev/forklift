@@ -2,15 +2,18 @@
 #pragma once
 
 #include "pythonpackages.hpp"
-#include "pythonremoval.hpp"
+#include "pythonchanges.hpp"
+#include "pythonindex.hpp"
+#include "pythonupdates.hpp"
 
+#include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QList>
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-/// The Python packages that pacman did not install. Only looks, and starts nothing.
+/// The Python packages that pacman did not install, and what could be done with them. Changes nothing itself.
 class PythonClient : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -19,6 +22,14 @@ class PythonClient : public QObject {
     /// Goes up with every change of the list.
     Q_PROPERTY(int revision READ revision NOTIFY changed FINAL)
     Q_PROPERTY(int count READ count NOTIFY changed FINAL)
+    Q_PROPERTY(QList<PythonUpdate> updates READ updates NOTIFY updatesChanged FINAL)
+    Q_PROPERTY(int updateCount READ updateCount NOTIFY updatesChanged FINAL)
+    Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
+    /// The tools that could not say whether there are updates: "pip", "pipx", "uv" or "git".
+    Q_PROPERTY(QStringList updateFailures READ updateFailures NOTIFY checkingUpdatesChanged FINAL)
+    /// New apps are installed with uv.
+    Q_PROPERTY(bool uvAvailable READ uvAvailable NOTIFY uvAvailableChanged FINAL)
+    Q_PROPERTY(PythonIndex* index READ index CONSTANT FINAL)
 
  public:
     explicit PythonClient(QObject* parent = nullptr);
@@ -27,6 +38,18 @@ class PythonClient : public QObject {
     bool loading() const { return m_scanning.isRunning(); }
     int revision() const { return m_revision; }
     int count() const { return static_cast<int>(m_packages.size()); }
+
+    QList<PythonPackage> packages() const { return m_packages; }
+    QList<PythonUpdate> updates() const { return m_updates; }
+    int updateCount() const { return static_cast<int>(m_updates.size()); }
+    bool checkingUpdates() const { return m_checkAfter || m_checker.running(); }
+    QStringList updateFailures() const { return m_checker.failed(); }
+    const python::Latest& latest() const { return m_checker.latest(); }
+    bool uvAvailable() const { return m_uvAvailable; }
+    PythonIndex* index() { return &m_index; }
+
+    /// Asks for newer versions once the packages are read, unless that was done in the last hour.
+    Q_INVOKABLE void checkUpdates(bool again = false);
 
     /// The packages of one kind: "" for all of them, "apps", "libraries", "leftover", "stranded"
     /// or "hiding"; of those, the ones with `query` in their name, summary or commands.
@@ -40,24 +63,45 @@ class PythonClient : public QObject {
     /// What removing these does to the others.
     Q_INVOKABLE PythonRemoval removal(const QStringList& keys) const { return python::removal(m_packages, keys); }
     Q_INVOKABLE bool canRemove(const QString& key) const;
+    /// Whether uv can take over an app from pip.
+    Q_INVOKABLE bool canMove(const QString& key) const { return python::canMove(package(key), m_packages); }
+    /// Whether it can be installed again for the current Python.
+    Q_INVOKABLE bool canRepair(const QString& key) const { return python::canRepair(package(key), m_packages); }
     /// Why it can't be removed, unless that is because it takes root.
     Q_INVOKABLE QString obstacle(const QString& key) const;
 
-    /// The same in words, for all that is about to be removed.
-    QString consequences(const QStringList& keys) const;
+    /// The same in words, for all that is about to be removed. Some of them come back at once if `replaced`.
+    QString consequences(const QStringList& keys, bool replaced = false) const;
+
+    /// The user's working copy of a package, by its name on the index. `name` is empty if there is none.
+    Q_INVOKABLE PythonPackage installed(const QString& name) const;
 
     /// Reads everything again in the background.
     Q_INVOKABLE void refresh();
     void clear();
 
+    /// What updating the packages does, in words.
+    QString updateConsequences(const QStringList& keys) const;
+
  signals:
     void loadingChanged();
     void changed();
+    void updatesChanged();
+    void checkingUpdatesChanged();
+    void uvAvailableChanged();
 
  private:
+    void startCheck();
+    void collectUpdates();
     void setPackages(const QList<PythonPackage>& packages);
 
     QFutureWatcher<QList<PythonPackage>> m_scanning;
+    PythonUpdates m_checker;
+    PythonIndex m_index;
+    QList<PythonUpdate> m_updates;
+    QElapsedTimer m_sinceCheck;
+    bool m_checkAfter  = false;  ///< once the packages are read
+    bool m_uvAvailable = false;
     QList<PythonPackage> m_packages;
     int m_revision = 0;
     bool m_again   = false;  ///< asked for while it was running

@@ -15,6 +15,7 @@ Item {
 
     signal openPackage(string key)
     signal openSettings
+    signal openUpdates
 
     // pip leaves no message when it is run in a terminal
     Component.onCompleted: if (Backend.pythonEnabled) client.refresh()
@@ -31,10 +32,12 @@ Item {
     // Those of the list that can be removed here.
     readonly property bool ticking: kind === "leftover" || kind === "stranded"
     readonly property var tickable: ticking ? list.model.filter(item => client.canRemove(item.key)).map(item => item.key) : []
-    readonly property bool allTicked: tickable.length > 0 && tickable.every(key => isPending(key, Backend.pendingPython))
+    readonly property bool allTicked: tickable.length > 0 && tickable.every(key => actionFor(key, Backend.pendingPython) === "remove")
+    readonly property var repairable: kind === "stranded" ? list.model.filter(item => client.canRepair(item.key)).map(item => item.key) : []
 
-    function isPending(key: string, pending: var): bool {
-        return pending.some(item => item.key === key)
+    /// What is to be done with a package; empty for nothing.
+    function actionFor(key: string, pending: var): string {
+        return pending.find(item => item.key === key)?.action ?? ""
     }
 
     function leftoverSize(revision: int): string {
@@ -69,7 +72,13 @@ Item {
                 tone: "soft"
                 implicitHeight: 30
                 text: root.allTicked ? qsTr("Untick all") : qsTr("Tick all")
-                onClicked: Backend.setPythonPending(root.tickable, !root.allTicked)
+                onClicked: Backend.setPythonPending(root.tickable, root.allTicked ? "" : "remove")
+            },
+            PillButton {
+                visible: root.kind !== "leftover" && root.kind !== "stranded"
+                implicitHeight: 30
+                text: qsTr("Install an app")
+                onClicked: installDialog.open()
             },
             PillButton {
                 tone: "soft"
@@ -108,6 +117,20 @@ Item {
             }
         }
 
+        Notice {
+            visible: root.client.updateCount > 0
+            width: pageHeader.width - Look.gutter
+            text: qsTr("%n update(s) on the Updates page.", "", root.client.updateCount)
+
+            PillButton {
+                size: "small"
+                tone: "soft"
+                text: qsTr("Show")
+                Accessible.name: qsTr("Show the Updates page")
+                onClicked: root.openUpdates()
+            }
+        }
+
         Flow {
             width: pageHeader.width
             spacing: 8
@@ -142,6 +165,18 @@ Item {
             text: qsTr("These take up %1. They came along with something, and no installed package needs them now. Scripts of your own still might. Tick what you want to remove.").arg(root.leftoverSize(root.client.revision))
             wrapMode: Text.WordWrap
         }
+
+        Notice {
+            visible: root.repairable.length > 0
+            width: pageHeader.width - Look.gutter
+            text: qsTr("What you installed yourself can be installed again for the current Python. Apps from pip go to uv then, and what is left here can be removed.")
+
+            PillButton {
+                size: "small"
+                text: qsTr("Install again")
+                onClicked: Backend.setPythonPending(root.repairable, "repair")
+            }
+        }
     }
 
     PageList {
@@ -154,10 +189,10 @@ Item {
 
         delegate: PythonRow {
             width: list.rowWidth
-            queued: root.isPending(modelData.key, Backend.pendingPython)
+            change: root.actionFor(modelData.key, Backend.pendingPython)
             tickable: root.tickable.includes(modelData.key)
             onOpen: root.openPackage(modelData.key)
-            onTick: Backend.setPythonPending([modelData.key], !queued)
+            onTick: Backend.setPythonPending([modelData.key], change === "remove" ? "" : "remove")
         }
     }
 
@@ -170,5 +205,9 @@ Item {
             : root.client.count === 0 ? qsTr("Nothing here was installed with pip, pipx or uv.")
             : root.query.trim().length > 0 ? qsTr("No Python packages match “%1”.").arg(root.query)
             : root.kind === "leftover" ? qsTr("No leftovers.") : qsTr("None.")
+    }
+
+    PythonInstallDialog {
+        id: installDialog
     }
 }

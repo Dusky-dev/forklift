@@ -18,6 +18,8 @@ AbstractButton {
     property bool queueable: false
     /// It is one of the pending changes.
     property bool queued: false
+    /// Said while it is queued, instead of that it will be installed or removed.
+    property string queuedText
     /// The entry is installed, so its icon removes it.
     property bool forRemoval: false
 
@@ -100,7 +102,7 @@ AbstractButton {
             anchors.verticalCenter: content.verticalCenter
             width: Math.min(implicitWidth, content.width * 0.42)
             horizontalAlignment: Text.AlignRight
-            text: !root.queued ? root.trailing : root.forRemoval ? qsTr("Will be removed") : qsTr("Will be installed")
+            text: !root.queued ? root.trailing : root.queuedText.length > 0 ? root.queuedText : root.forRemoval ? qsTr("Will be removed") : qsTr("Will be installed")
             color: root.queued ? queueButton.ink : root.trailingColor
             elide: Text.ElideMiddle
         }

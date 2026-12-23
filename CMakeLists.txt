@@ -167,6 +167,9 @@ qt_add_executable(${PROJECT_NAME}
     src/pythonrules.hpp src/pythonrules.cpp
     src/pythonpackages.hpp src/pythonpackages.cpp
     src/pythonremoval.hpp src/pythonremoval.cpp
+    src/pythonchanges.hpp src/pythonchanges.cpp
+    src/pythonupdates.hpp src/pythonupdates.cpp
+    src/pythonindex.hpp src/pythonindex.cpp
     src/pythonclient.hpp src/pythonclient.cpp
     src/sandbox.hpp src/sandbox.cpp
     src/filescanner.hpp src/filescanner.cpp
@@ -240,6 +243,7 @@ set(PI_QML_FILES
     qml/PythonPage.qml
     qml/PythonRow.qml
     qml/PythonDetailsPage.qml
+    qml/PythonInstallDialog.qml
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/ScanNotice.qml
@@ -511,9 +515,12 @@ if(BUILD_TESTING)
     qt_add_executable(test-python tests/test_python.cpp
         src/pythonrules.hpp src/pythonrules.cpp
         src/pythonpackages.hpp src/pythonpackages.cpp
-        src/pythonremoval.hpp src/pythonremoval.cpp)
+        src/pythonremoval.hpp src/pythonremoval.cpp
+        src/pythonchanges.hpp src/pythonchanges.cpp
+        src/pythonindex.hpp src/pythonindex.cpp)
     target_include_directories(test-python PRIVATE src)
-    target_link_libraries(test-python PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
+    target_compile_definitions(test-python PRIVATE PI_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(test-python PRIVATE project_options project_warnings Qt6::Test Qt6::Qml Qt6::Network)
     add_test(NAME python COMMAND test-python)
 
     qt_add_executable(test-themecatalog tests/test_themecatalog.cpp)

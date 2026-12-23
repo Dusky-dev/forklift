@@ -56,6 +56,7 @@ struct Run {
     QString program;  ///< "uv" and "pipx" have to be looked up; Python has its full path
     QStringList arguments;
     QStringList environment;  ///< NAME=value
+    bool trial = false;       ///< changes nothing, only finds out whether something works
 
     bool operator==(const Run&) const = default;
 };

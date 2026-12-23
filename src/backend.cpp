@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
+#include "pythonrules.hpp"
 #include "helper/shared.hpp"
 #include "iconprovider.hpp"
 #include "icontheme.hpp"
@@ -50,7 +51,8 @@ Backend::Backend(IconProvider* icons, QObject* parent)
                 emit pendingChanged();
             }
             m_flatpak.refresh();
-        } else if (m_transaction.kind() == Transaction::PythonRemove) {
+        } else if (m_transaction.isPython()) {
+            m_pythonScratch.reset();
             m_python.refresh();
         } else if (m_transaction.kind() != Transaction::RateMirrors && m_transaction.kind() != Transaction::RemoveFile) {
             // ranking the mirrors, or deleting a file that is of none, changes no package
@@ -59,6 +61,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     });
     connect(&m_flatpak, &FlatpakClient::changed, this, &Backend::prunePendingFlatpak);
     connect(&m_python, &PythonClient::changed, this, &Backend::prunePendingPython);
+    connect(&m_python, &PythonClient::updatesChanged, this, &Backend::chosenPythonUpdatesChanged);
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
     connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
@@ -177,8 +180,11 @@ void Backend::setPythonEnabled(bool enabled) {
     }
     if (enabled) {
         m_python.refresh();
+        m_python.checkUpdates();
     } else {
         m_python.clear();
+        m_pending.python.clear();
+        emit pendingChanged();
     }
 }
 
@@ -348,51 +354,152 @@ void Backend::prunePendingFlatpak() {
     }
 }
 
-void Backend::setPythonPending(const QStringList& keys, bool pending) {
-    const auto before = m_pending.python.size();
-    if (pending) {
-        for (const auto& key : keys) {
-            if (!std::ranges::contains(m_pending.python, key, &PendingPython::key) && m_python.canRemove(key)) {
-                const auto package = m_python.package(key);
-                m_pending.python.append({key, package.name, package.summary, package.origin});
-            }
+void Backend::setPythonPending(const QStringList& keys, const QString& action) {
+    bool any = false;
+    for (const auto& key : keys) {
+        const auto package = m_python.package(key);
+        const bool allowed = (action == "remove"_L1 && m_python.canRemove(key)) || (action == "move"_L1 && m_python.canMove(key))
+            || (action == "repair"_L1 && m_python.canRepair(key));
+        const auto queued = std::ranges::find(m_pending.python, key, &PendingPython::key);
+        if (allowed && queued == m_pending.python.end()) {
+            m_pending.python.append({key, package.name, package.summary, package.origin, action});
+        } else if (allowed && queued->action != action) {
+            queued->action = action;
+        } else if (action.isEmpty() && queued != m_pending.python.end()) {
+            m_pending.python.erase(queued);
+        } else {
+            continue;
         }
-    } else {
-        m_pending.python.removeIf([&keys](const PendingPython& package) { return keys.contains(package.key); });
+        any = true;
     }
-    if (m_pending.python.size() != before) {
+    if (any) {
         emit pendingChanged();
     }
 }
 
-void Backend::applyPendingPython() {
-    QStringList keys;
-    QList<PythonPackage> packages;
-    QList<PlanEntry> plan;
-    for (const auto& entry : std::as_const(m_pending.python)) {
-        if (m_python.canRemove(entry.key)) {
-            const auto package = m_python.package(entry.key);
-            keys << entry.key;
-            packages << package;
-            plan.append({package.name, package.version, true, true, true});
-        }
+void Backend::queuePythonApp(const PythonProject& project) {
+    const auto key = u':' + python::normalized(project.name);
+    if (!m_pythonEnabled || project.request.isEmpty()) {
+        return;
     }
-    auto runs = python::removalRuns(packages, python::versionAt(u"/usr/bin/python3"_s));
+    m_pending.python.removeIf([&key](const PendingPython& entry) { return entry.key == key; });
+    m_pending.python.append({key, project.request, project.summary, u"uv"_s, u"install"_s});
+    emit pendingChanged();
+}
+
+QString Backend::pythonConstraints(const QStringList& changing) {
+    m_pythonScratch = std::make_unique<QTemporaryDir>();
+    const auto path = m_pythonScratch->filePath(u"constraints.txt"_s);
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(python::constraints(m_python.packages(), changing, python::versionAt(u"/usr/bin/python3"_s))) < 0) {
+        qWarning("cannot write the constraints for pip");  // pip stops when the file is missing
+    }
+    return path;
+}
+
+void Backend::startPython(Transaction::Kind kind, const QList<PlanEntry>& plan, QList<python::Run> runs, const QString& consequences) {
     QString missing;
     for (auto& run : runs) {
         if (const auto program = python::programFor(run); !program.isEmpty()) {
             run.program = program;
         } else if (run.program == "uv"_L1 || run.program == "pipx"_L1) {
-            missing = tr("%1 is not installed, and only it can remove its own apps. Install the package %2 first.").arg(run.program, run.program == "pipx"_L1 ? u"python-pipx"_s : u"uv"_s);
+            missing = tr("%1 is not installed, and this needs it. Install the package %2 first.").arg(run.program, run.program == "pipx"_L1 ? u"python-pipx"_s : u"uv"_s);
         } else {
             missing = tr("pip is not installed for the current Python. Install the package python-pip first.");
         }
     }
-    m_transaction.preparePython(plan, runs, m_python.consequences(keys), missing);
+    m_transaction.preparePython(kind, plan, runs, consequences, missing);
+}
+
+void Backend::applyPendingPython() {
+    python::Changes changes;
+    QStringList keys;
+    QStringList moved;
+    QList<PlanEntry> plan;
+    bool installs = false;
+    for (const auto& entry : std::as_const(m_pending.python)) {
+        if (entry.action == "install"_L1) {
+            changes.install << entry.name;
+            plan.append({entry.name, {}, true, false, false});
+            installs = true;
+            continue;
+        }
+        const auto package = m_python.package(entry.key);
+        const bool remove  = entry.action == "remove"_L1;
+        if (package.name.isEmpty()) {
+            continue;
+        }
+        (remove ? changes.remove : entry.action == "move"_L1 ? changes.move : changes.repair) << package;
+        plan.append({package.name, package.version, true, remove, remove});
+        installs = installs || !remove;
+        if (entry.action == "move"_L1) {
+            moved << package.name;
+        }
+    }
+    for (const auto& package : changes.uninstalled()) {
+        keys << package.key;
+    }
+    QStringList texts;
+    if (installs) {
+        texts << tr("What is installed is downloaded for your user. Nobody has checked it, and installing a package can run its code. An app from uv has an environment of its own.");
+    }
+    if (!moved.isEmpty()) {
+        texts << tr("These move from pip to uv, once uv has shown that it can install them: %1. Your own scripts can't import them any more.").arg(moved.join(", "_L1));
+    }
+    if (!keys.isEmpty()) {
+        texts << m_python.consequences(keys, !changes.move.isEmpty() || !changes.repair.isEmpty());
+    }
+    const auto constraints = pythonConstraints(keys);
+    startPython(installs ? Transaction::PythonApply : Transaction::PythonRemove, plan,
+        python::changeRuns(changes, python::versionAt(u"/usr/bin/python3"_s), m_pythonScratch->path(), constraints), texts.join("\n\n"_L1));
+}
+
+QStringList Backend::chosenPythonUpdates() const {
+    QStringList chosen;
+    for (const auto& update : m_python.updates()) {
+        if (update.safe != m_flippedPythonUpdates.contains(update.key)) {
+            chosen << update.key;
+        }
+    }
+    return chosen;
+}
+
+void Backend::choosePythonUpdates(const QStringList& keys, bool chosen) {
+    for (const auto& update : m_python.updates()) {
+        if (keys.contains(update.key)) {
+            m_flippedPythonUpdates.removeAll(update.key);
+            if (update.safe != chosen) {
+                m_flippedPythonUpdates << update.key;
+            }
+        }
+    }
+    emit chosenPythonUpdatesChanged();
+}
+
+void Backend::updatePython(const QStringList& keys) {
+    QList<PythonPackage> packages;
+    QList<PlanEntry> plan;
+    for (const auto& update : m_python.updates()) {
+        if (m_pythonEnabled && keys.contains(update.key)) {
+            packages << m_python.package(update.key);
+            plan.append({update.name, update.latest.isEmpty() ? tr("newest commit") : update.latest, true, false, true});
+        }
+    }
+    if (!packages.isEmpty()) {
+        startPython(Transaction::PythonUpdate, plan, python::updateRuns(packages, m_python.latest(), pythonConstraints(keys)), m_python.updateConsequences(keys));
+    }
 }
 
 void Backend::prunePendingPython() {
-    if (m_pending.python.removeIf([this](const PendingPython& entry) { return m_python.package(entry.key).name.isEmpty(); }) > 0) {
+    const auto gone = m_pending.python.removeIf([this](const PendingPython& entry) {
+        if (entry.action == "install"_L1) {
+            return std::ranges::any_of(m_python.packages(), [&entry](const PythonPackage& package) {
+                return package.origin == "uv"_L1 && u':' + python::normalized(package.name) == entry.key;
+            });
+        }
+        return !(entry.action == "move"_L1 ? m_python.canMove(entry.key) : entry.action == "repair"_L1 ? m_python.canRepair(entry.key) : m_python.canRemove(entry.key));
+    });
+    if (gone > 0) {
         emit pendingChanged();
     }
 }
@@ -529,6 +636,7 @@ void Backend::refreshSources() {
     refreshProjects();
     if (m_pythonEnabled) {
         m_python.refresh();  // pacman's packages depend on some, and an update may bring a new Python
+        m_python.checkUpdates();
     }
     // only after the opt-in: the names of the installed packages are sent to the AUR
     if (m_aurEnabled) {

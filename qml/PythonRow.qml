@@ -9,8 +9,9 @@ AbstractButton {
     required property pythonPackage modelData
     readonly property var unmet: modelData.needs.filter(link => !link.fits && !link.optional)
 
-    /// It is one of the pending changes.
-    property bool queued: false
+    /// Which of the pending changes it is: an action of pendingPython, or empty.
+    property string change
+    readonly property bool queued: change.length > 0
     /// Shows a tick box that puts it there.
     property bool tickable: false
 
@@ -33,7 +34,7 @@ AbstractButton {
         hovered: row.hovered || box.hovered
         focused: row.visualFocus
         selected: row.queued
-        forRemoval: true
+        forRemoval: row.change === "remove"
     }
 
     contentItem: Item {
@@ -93,7 +94,7 @@ AbstractButton {
             elide: Text.ElideRight
             text: {
                 if (row.queued)
-                    return qsTr("Will be removed");
+                    return row.change === "remove" ? qsTr("Will be removed") : row.change === "move" ? qsTr("Will move to uv") : qsTr("Will be installed again");
                 const first = row.modelData.neededBy.length > 0 ? row.modelData.neededBy[0].name : "";
                 if (row.modelData.status === "stranded")
                     return qsTr("Python %1 is gone").arg(row.modelData.python);
@@ -108,7 +109,7 @@ AbstractButton {
                 }
                 return qsTr("Leftover");
             }
-            color: row.queued ? Look.danger : row.modelData.status === "stranded" || row.unmet.length > 0 || row.modelData.status === "leftover" ? Look.warning : Look.textMuted
+            color: row.queued ? (row.change === "remove" ? Look.danger : Look.accent) : row.modelData.status === "stranded" || row.unmet.length > 0 || row.modelData.status === "leftover" ? Look.warning : Look.textMuted
         }
 
         SelectToggle {
@@ -117,7 +118,7 @@ AbstractButton {
             anchors.right: body.right
             anchors.rightMargin: 10
             anchors.verticalCenter: body.verticalCenter
-            selected: row.queued
+            selected: row.change === "remove"
             itemName: row.modelData.name
             onClicked: row.tick()
         }

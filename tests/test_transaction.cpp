@@ -292,7 +292,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     script("pip", "echo \"pip $UV_TOOL_DIR $*\"\ncase \"$*\" in *broken*) exit 1;; esac");
     const python::Run ruff{u"uv"_s, {u"tool"_s, u"uninstall"_s, u"ruff"_s}, {u"UV_TOOL_DIR=/tools"_s}};
     const QList<PlanEntry> removed{{u"ruff"_s, u"1"_s, true, true, true}, {u"six"_s, u"2"_s, true, true, true}};
-    tx.preparePython(removed, {ruff, {u"pip"_s, {u"uninstall"_s, u"six"_s}, {}}}, u"Nothing breaks."_s);
+    tx.preparePython(Transaction::PythonRemove, removed, {ruff, {u"pip"_s, {u"uninstall"_s, u"six"_s}, {}}}, u"Nothing breaks."_s);
     REQUIRE(tx.state() == Transaction::Confirm);
     CHECK(tx.planCount() == 2);
     CHECK(tx.summary() == u"Nothing breaks."_s);
@@ -304,13 +304,13 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK(tx.log()->index(1, 0).data().toString() == u"uv /tools tool uninstall ruff"_s);
     CHECK(tx.lastLine() == u"pip  uninstall six"_s);
     tx.dismiss();
-    tx.preparePython(removed, {ruff, {u"pip"_s, {u"uninstall"_s, u"broken"_s}, {}}}, {});
+    tx.preparePython(Transaction::PythonRemove, removed, {ruff, {u"pip"_s, {u"uninstall"_s, u"broken"_s}, {}}}, {});
     tx.confirm();
     REQUIRE(done.wait());
     CHECK_FALSE(tx.success());
     CHECK(tx.failureReason().startsWith(u"Some of the packages were removed"_s));
     tx.dismiss();
-    tx.preparePython(removed, {ruff}, {}, u"uv is not installed"_s);
+    tx.preparePython(Transaction::PythonRemove, removed, {ruff}, {}, u"uv is not installed"_s);
     tx.confirm();
     CHECK(tx.state() == Transaction::Confirm);
     CHECK(tx.planError() == u"uv is not installed"_s);
