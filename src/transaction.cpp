@@ -313,16 +313,23 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
     // it stands between the build and the installation, see filescan::runMakepkg()
     m_scans = scan && QFileInfo(QStringLiteral(PI_SCAN_PATH)).isExecutable();
     if (m_scans) {
-        m_args = QStringList{u"--makepkg"_s, QStringLiteral(PI_SCAN_PATH)} + m_args;
+        // --rebuild: with PKGDEST set, paru would install what an earlier build left there, unscanned
+        m_args = QStringList{u"--makepkg"_s, QStringLiteral(PI_SCAN_PATH), u"--rebuild"_s} + m_args;
     }
     begin(AurInstall, names);
+    if (m_planError.isEmpty()) {
+        if (const auto obstacle = filescan::startObstacle(QString::fromLatin1(filescan::MAKEPKG)); !obstacle.isEmpty()) {
+            m_planError = tr("Packages from the AUR cannot be built. %1").arg(obstacle);
+            emit planChanged();
+        }
+    }
 }
 
 void Transaction::installAnyway() {
     if (m_state != Finished || m_scanHits.isEmpty() || !m_scans) {
         return;
     }
-    m_args  = m_args.sliced(2);
+    m_args  = m_args.sliced(3);  // what prepareAur() put in front
     m_scans = false;
     const auto targets = m_targets;
     begin(AurInstall, targets);
