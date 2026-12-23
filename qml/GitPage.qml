@@ -262,9 +262,9 @@ Item {
                         PillButton {
                             size: "small"
                             tone: "danger"
-                            text: qsTr("Remove")
+                            text: Backend.pendingCount > 0 && Backend.isPending(packageRow.modelData.name) ? qsTr("Will be removed") : qsTr("Remove")
                             Accessible.name: qsTr("Remove %1").arg(packageRow.modelData.name)
-                            onClicked: Backend.remove(packageRow.modelData.name)
+                            onClicked: Backend.togglePending(packageRow.modelData.name)
                         }
                     }
                 }

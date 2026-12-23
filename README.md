@@ -35,13 +35,14 @@ its settings folder are still called `cachyos-pi`.
 - **Tags** are categories of your own for installed repository and AUR packages. They
   are kept in `~/.config/CachyOS/cachyos-pi/tags.json`, which can be backed up or
   copied to another computer, and stay when a package is removed.
-- **Pending changes**: the install or remove icon of an app adds it to a list, which the
-  Pending page shows. "Apply" shows everything that will change and then does it: first
-  the installations, then the removals (each asks for its own permission), and last the AUR
-  packages, after the usual review. Flatpak apps are installed and removed one by one.
+- **The queue**: Install and Remove add an app to a queue instead of acting at once.
+  A bar at the bottom shows what is in it, and "View" lists it. "Apply" shows what will
+  change and then does it: first the repository packages (installations and removals
+  each ask for their own permission), then the Flatpak apps, and last the AUR packages,
+  each after its review. AppImages and programs from Git projects are not queued.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
-  Ctrl+A everything listed. The selection can be tagged or added to the removals. Elsewhere
-  the same clicks add packages to the installations.
+  Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere
+  the same clicks queue packages for installation.
 - **Sorting** by name, repository, size or date, and by votes or popularity in the AUR.
 - **Launch** starts an installed app from its page.
 - **Updates** are all ticked at first. Untick a package to leave it as it is this time;

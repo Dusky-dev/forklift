@@ -18,8 +18,6 @@ AbstractButton {
     property bool queueable: false
     /// It is one of the pending changes.
     property bool queued: false
-    /// See QueueButton.
-    property bool immediate: false
     /// The entry is installed, so its icon removes it.
     property bool forRemoval: false
 
@@ -125,7 +123,6 @@ AbstractButton {
             anchors.rightMargin: 12
             anchors.verticalCenter: content.verticalCenter
             queued: root.queued
-            immediate: root.immediate
             forRemoval: root.forRemoval
             itemName: root.title
             onClicked: root.toggleQueued()
