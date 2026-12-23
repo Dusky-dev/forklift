@@ -9,7 +9,7 @@
 #include <optional>
 
 /// The projects whose releases the user follows without installing anything from them, the
-/// packages that came from one, and the text both are kept as. Nothing is read, written or fetched here.
+/// packages and programs that came from one, and the text both are kept as. Nothing is read, written or fetched here.
 namespace gitprojects {
 
 /// No record larger than this is read.
@@ -37,9 +37,24 @@ struct Package {
     bool operator==(const Package&) const = default;
 };
 
+/// A program in a bin folder of the user that a project releases.
+struct Binary {
+    QString path;              ///< of the file
+    QString program;           ///< its name in the download; empty when the user linked it and it was not updated yet
+    QString source;            ///< as appimage::sourceValue() writes it
+    bool preReleases = false;  ///< pre-releases are updates too
+    QString release;           ///< the installed release; empty when it is not known
+    qint64 asset = 0;          ///< the upload
+    QString variant;           ///< which file of a release it is in, see appimage::variant()
+    QString stamp;             ///< of the file as installed, see binaries::stamp()
+
+    bool operator==(const Binary&) const = default;
+};
+
 struct Record {
     QList<Project> projects;
     QList<Package> packages;
+    QList<Binary> binaries{};
 
     bool operator==(const Record&) const = default;
 };

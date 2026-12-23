@@ -49,6 +49,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
     connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
+    connect(&m_binaries, &BinaryClient::changed, this, &Backend::gitUpdateCountChanged);
     connect(&m_git, &GitClient::projectsChanged, this, [this] {
         // an AUR package that has the name of one from a project is another package
         QSet<QString> elsewhere;
@@ -153,6 +154,22 @@ void Backend::fetchOffered(int file) {
     }
 }
 
+void Backend::fetchProgram(int file) {
+    const auto& programs = m_appImages.offeredPrograms();
+    const auto offer     = m_appImages.offer();
+    if (m_gitEnabled && file >= 0 && file < programs.size()) {
+        m_binaries.fetch(m_appImages.offeredSource(), programs.at(file), offer.release, offer.preReleases);
+    }
+}
+
+void Backend::linkProgram(const QString& path, int file) {
+    const auto& programs = m_appImages.offeredPrograms();
+    const auto offer     = m_appImages.offer();
+    if (m_gitEnabled && file >= 0 && file < programs.size()) {
+        m_binaries.link(path, m_appImages.offeredSource(), programs.at(file), offer.release, offer.preReleases);
+    }
+}
+
 void Backend::fetchSource() {
     if (const auto offer = m_appImages.offer(); m_gitEnabled && !offer.release.isEmpty()) {
         m_source.fetch({.source  = m_appImages.offeredSource(),
@@ -216,6 +233,8 @@ void Backend::refreshProjects() {
     m_git.refresh();  // also when it is off: its packages are not looked up in the AUR
     if (m_gitEnabled) {
         m_git.checkUpdates(false);
+        m_binaries.refresh();
+        m_binaries.checkUpdates(false);
     }
 }
 

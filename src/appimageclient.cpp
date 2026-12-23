@@ -955,6 +955,7 @@ void AppImageClient::lookUp(const QString& link, bool preReleases) {
             m_offer.release = release->tag;
             m_offeredAssets   = release->assets;
             m_offeredPackages = release->packages;
+            m_offeredPrograms = release->programs;
             m_offeredRecipe   = release->recipe;
             const auto choice = [](const appimage::Asset& asset) {
                 return AppImageChoice{.name = asset.name,
@@ -966,6 +967,9 @@ void AppImageClient::lookUp(const QString& link, bool preReleases) {
             }
             for (const auto& asset : release->packages) {
                 m_offer.packages << choice(asset);
+            }
+            for (const auto& asset : release->programs) {
+                m_offer.programs << choice(asset);
             }
             // the file the link named, as far as the newest release still has one of that kind
             m_offer.preferred = static_cast<int>(std::max<qsizetype>(0, appimage::choose(m_offeredAssets, appimage::variant(m_offeredSource.file))));
@@ -987,6 +991,7 @@ void AppImageClient::clearOffer() {
     m_offer = {};
     m_offeredAssets.clear();
     m_offeredPackages.clear();
+    m_offeredPrograms.clear();
     m_offeredRecipe.reset();
     emit offerChanged();
 }

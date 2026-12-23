@@ -2,6 +2,7 @@
 #pragma once
 
 #include "appimageclient.hpp"
+#include "binaryclient.hpp"
 #include "aurclient.hpp"
 #include "catalog.hpp"
 #include "flatpakclient.hpp"
@@ -68,6 +69,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool appImagesEnabled READ appImagesEnabled WRITE setAppImagesEnabled NOTIFY appImagesEnabledChanged FINAL)
     Q_PROPERTY(GitClient* git READ git CONSTANT FINAL)
     Q_PROPERTY(SourceClient* source READ source CONSTANT FINAL)
+    Q_PROPERTY(BinaryClient* binaries READ binaries CONSTANT FINAL)
     Q_PROPERTY(bool gitEnabled READ gitEnabled WRITE setGitEnabled NOTIFY gitEnabledChanged FINAL)
     /// How many of the things on the Git page have a newer release; 0 while the page is off.
     Q_PROPERTY(int gitUpdateCount READ gitUpdateCount NOTIFY gitUpdateCountChanged FINAL)
@@ -117,15 +119,20 @@ class Backend : public QObject {
     void setAppImagesEnabled(bool enabled);
     GitClient* git() { return &m_git; }
     SourceClient* source() { return &m_source; }
+    BinaryClient* binaries() { return &m_binaries; }
     bool gitEnabled() const { return m_gitEnabled; }
     void setGitEnabled(bool enabled);
     /// Downloads package number `file` of what a link led to, for a review.
     Q_INVOKABLE void fetchOffered(int file);
+    /// Downloads program number `file` of what a link led to, for a review.
+    Q_INVOKABLE void fetchProgram(int file);
+    /// The program at `path` is from what a link led to, in files like program number `file`.
+    Q_INVOKABLE void linkProgram(const QString& path, int file);
     /// Downloads the source code of what a link led to, for a review of its recipe.
     Q_INVOKABLE void fetchSource();
     /// Installs the package that was reviewed, after one more confirmation.
     Q_INVOKABLE void installReviewed();
-    int gitUpdateCount() const { return m_gitEnabled ? m_git.newsCount() + m_appImages.updateCount() : 0; }
+    int gitUpdateCount() const { return m_gitEnabled ? m_git.newsCount() + m_binaries.updateCount() + m_appImages.updateCount() : 0; }
     bool hasStartupFile() const { return !m_startupFile.isEmpty(); }
     void setStartupFile(const QUrl& file) { m_startupFile = file; }
     /// The file from the command line; handed out once.
@@ -242,6 +249,7 @@ class Backend : public QObject {
     AppImageClient m_appImages;
     GitClient m_git{&m_list};
     SourceClient m_source{&m_list};
+    BinaryClient m_binaries;
     Transaction m_transaction;
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;

@@ -1,0 +1,425 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "binaryclient.hpp"
+#include "appimagedesktop.hpp"
+#include "projectrecord.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLocale>
+#include <QSet>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <algorithm>
+#include <utility>
+
+using namespace Qt::StringLiterals;
+using gitprojects::Binary;
+using gitprojects::Record;
+
+namespace {
+
+QString displayPath(const QString& path) {
+    const auto home = QDir::homePath() + u'/';
+    return path.startsWith(home) ? u"~/"_s + path.mid(home.size()) : path;
+}
+
+QString displaySize(qint64 size) {
+    return QLocale().formattedDataSize(size, 1, QLocale::DataSizeIecFormat);
+}
+
+QString baseName(const QString& path) {
+    return path.section(u'/', -1);
+}
+
+/// What newer releases are compared with. A file something else changed is of no known release.
+appimage::Tracking tracking(const Binary& binary) {
+    const bool known = !binary.release.isEmpty() && binary.stamp == binaries::stamp(binary.path);
+    return {.source = binary.source, .asset = known ? binary.asset : 0, .variant = binary.variant, .release = known ? binary.release : QString(),
+        .preReleases = binary.preReleases};
+}
+
+std::optional<ReleaseChecker::Question> question(const Binary& binary) {
+    const auto source = appimage::sourceFromValue(binary.source);
+    return source ? std::optional{ReleaseChecker::Question{.source = *source, .preReleases = binary.preReleases}} : std::nullopt;
+}
+
+/// The program of a download that belongs at the place of `binary`; null when it is not clear.
+const binaries::Program* match(const QList<binaries::Program>& programs, const Binary& binary) {
+    const auto wanted = binary.program.isEmpty() ? baseName(binary.path) : binary.program;
+    const auto found  = std::ranges::find(programs, wanted, &binaries::Program::name);
+    if (found != programs.end()) {
+        return &*found;
+    }
+    // one the user linked may have been given a name of their own
+    return binary.program.isEmpty() && programs.size() == 1 ? &programs.first() : nullptr;
+}
+
+}  // namespace
+
+BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binaries"_s, u"binaries/lastUpdateCheck"_s) {
+    connect(&m_checker, &ReleaseChecker::checkingChanged, this, &BinaryClient::checkingChanged);
+    connect(&m_checker, &ReleaseChecker::finished, this, [this](bool now, const QString& error) {
+        if (now) {
+            setError(error);
+        }
+        refresh();
+    });
+    connect(&m_download, &AssetDownload::progressChanged, this, &BinaryClient::progressChanged);
+    connect(&m_download, &AssetDownload::finished, this, [this](const QString& path, const QByteArray&, const QString& error) {
+        if (path.isEmpty()) {
+            discard();
+            setError(error);
+            return;
+        }
+        emit fetchChanged();  // not downloading any more
+        m_reading.setFuture(QtConcurrent::run(binaries::unpack, path, m_subject, m_work));
+    });
+    connect(&m_reading, &QFutureWatcher<binaries::Contents>::finished, this, [this] { onUnpacked(m_reading.result()); });
+}
+
+BinaryClient::~BinaryClient() {
+    m_reading.disconnect(this);
+    m_reading.waitForFinished();
+}
+
+bool BinaryClient::outsidePath() {
+    const auto path = qEnvironmentVariable("PATH").split(u':');
+    return std::ranges::none_of(path, [](const QString& entry) { return QDir::cleanPath(entry) == binaries::folders().constFirst(); });
+}
+
+QString BinaryClient::folder() {
+    return displayPath(binaries::folders().constFirst());
+}
+
+int BinaryClient::updateCount() const {
+    return static_cast<int>(std::ranges::count_if(m_tracked, [](const BinaryItem& item) { return !item.release.isEmpty() && !item.update.isEmpty(); }));
+}
+
+void BinaryClient::setError(const QString& error) {
+    if (std::exchange(m_error, error) != error) {
+        emit errorChanged();
+    }
+}
+
+void BinaryClient::clearError() {
+    setError({});
+}
+
+void BinaryClient::setSubject(const QString& subject) {
+    m_subject = subject;
+    emit fetchChanged();
+}
+
+bool BinaryClient::change(const std::function<void(Record&)>& change) {
+    const auto saved = projectrecord::change(change);
+    setError(saved ? QString() : saved.error());
+    refresh();
+    return saved.has_value();
+}
+
+bool BinaryClient::changeEntry(const QString& path, const std::function<void(Binary&)>& change) {
+    return this->change([&](Record& record) {
+        for (auto& binary : record.binaries) {
+            if (binary.path == path) {
+                change(binary);
+            }
+        }
+    });
+}
+
+const appimage::Release* BinaryClient::newest(const Binary& binary) const {
+    const auto asked = question(binary);
+    return asked ? m_checker.release(*asked) : nullptr;
+}
+
+void BinaryClient::refresh() {
+    const auto record = projectrecord::read();
+    if (!record) {
+        setError(projectrecord::damaged());
+        return;
+    }
+    QList<BinaryItem> tracked;
+    QSet<QString> known;
+    for (const auto& binary : record->binaries) {
+        const QFileInfo file(binary.path);
+        const auto asked = question(binary);
+        if (!asked || !file.isFile()) {
+            continue;  // deleted by hand
+        }
+        known << binary.path;
+        const auto compared = tracking(binary);
+        const auto* release = m_checker.release(*asked);
+        const bool newer    = release != nullptr && appimage::newerProgram(*release, compared) != nullptr;
+        tracked << BinaryItem{
+            .path     = binary.path,
+            .name     = baseName(binary.path),
+            .location = displayPath(binary.path),
+            .size     = displaySize(file.size()),
+            .target   = file.isSymLink() ? displayPath(file.symLinkTarget()) : QString(),
+            .page     = asked->source.page(),
+            .release  = compared.release,
+            .update   = newer ? release->tag : QString(),
+        };
+    }
+    std::ranges::sort(tracked, [](const BinaryItem& a, const BinaryItem& b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
+    QList<BinaryItem> untracked;
+    for (const auto& found : binaries::scan(binaries::folders())) {
+        if (!known.contains(found.path)) {
+            untracked << BinaryItem{
+                .path     = found.path,
+                .name     = baseName(found.path),
+                .location = displayPath(found.path),
+                .size     = displaySize(found.size),
+                .target   = displayPath(found.target),
+                .page     = {},
+                .release  = {},
+                .update   = {},
+            };
+        }
+    }
+    if (tracked != m_tracked || untracked != m_untracked) {
+        m_tracked   = std::move(tracked);
+        m_untracked = std::move(untracked);
+        emit changed();
+    }
+}
+
+void BinaryClient::checkUpdates(bool now) {
+    QList<ReleaseChecker::Question> questions;
+    for (const auto& binary : projectrecord::read().value_or(Record()).binaries) {
+        if (const auto asked = question(binary); asked && QFileInfo::exists(binary.path)) {
+            questions << *asked;
+        }
+    }
+    m_checker.check(questions, now);
+}
+
+void BinaryClient::discard() {
+    if (!m_work.isEmpty()) {
+        CacheFolder::remove(std::exchange(m_work, {}));
+    }
+    m_updating.clear();
+    m_contents = {};
+    if (!m_subject.isEmpty()) {
+        setSubject({});
+    }
+    if (!m_review.file.isEmpty()) {
+        m_review = {};
+        emit reviewChanged();
+    }
+}
+
+void BinaryClient::fetch(const appimage::Source& source, const appimage::Asset& asset, const QString& tag, bool preReleases) {
+    if (!m_subject.isEmpty()) {
+        return;
+    }
+    discard();
+    clearError();
+    m_work = u"%1/%2"_s.arg(m_cache.path()).arg(++m_count);
+    if (!QDir().mkpath(m_work) || !m_download.start(asset, source.forge, m_work + u"/download"_s)) {
+        discard();
+        setError(tr("Could not write to %1.").arg(m_cache.path()));
+        return;
+    }
+    m_repo    = source.repo;
+    m_pending = {
+        .path        = {},
+        .program     = {},
+        .source      = appimage::sourceValue(source),
+        .preReleases = preReleases,
+        .release     = tag,
+        .asset       = asset.id,
+        .variant     = appimage::variant(asset.name),
+        .stamp       = {},
+    };
+    m_verified = !asset.sha256.isEmpty();
+    setSubject(asset.name);
+}
+
+void BinaryClient::cancelFetch() {
+    m_download.cancel();
+}
+
+void BinaryClient::onUnpacked(const binaries::Contents& contents) {
+    const auto file = m_subject;
+    if (contents.programs.isEmpty()) {
+        discard();
+        setError(contents.foreign ? tr("%1 has no program for this kind of computer (x86_64).").arg(file)
+                                  : tr("%1 has no program in it, or cannot be read.").arg(file));
+        return;
+    }
+    if (!m_updating.isEmpty()) {
+        QList<std::pair<QString, Binary>> files;
+        for (const auto& old : std::as_const(m_updating)) {
+            const auto* program = match(contents.programs, old);
+            if (program == nullptr) {
+                // before the entries are gone
+                const auto error = tr("%1 has no program called %2, so nothing was updated.").arg(file, old.program.isEmpty() ? baseName(old.path) : old.program);
+                discard();
+                setError(error);
+                return;
+            }
+            auto entry    = m_pending;
+            entry.path    = old.path;
+            entry.program = program->name;
+            files.emplace_back(program->path, entry);
+        }
+        put(files);
+        return;
+    }
+    m_contents = contents;
+    m_review   = {.file = file, .page = {}, .release = m_pending.release, .programs = {}, .warnings = {}};
+    if (const auto source = appimage::sourceFromValue(m_pending.source)) {
+        m_review.page = source->page();
+    }
+    const auto isMain  = [this](const binaries::Program& program) { return program.name.compare(m_repo, Qt::CaseInsensitive) == 0; };
+    const bool onlyOne = contents.programs.size() > 4 && std::ranges::any_of(contents.programs, isMain);
+    const auto folder  = binaries::folders().constFirst();
+    for (const auto& program : contents.programs) {
+        QString warning;
+        if (const QFileInfo there(folder + u'/' + program.name); there.exists() || there.isSymLink()) {
+            warning = tr("Replaces the %1 that is there already.").arg(displayPath(there.filePath()));
+        } else if (QFileInfo::exists(u"/usr/bin/"_s + program.name)) {
+            warning = tr("The system has a program of this name, and this one may be started in its place.");
+        }
+        m_review.programs << BinaryChoice{.name = program.name, .size = displaySize(program.size), .warning = warning, .preferred = !onlyOne || isMain(program)};
+    }
+    if (!m_verified) {
+        m_review.warnings << tr("No checksum is listed for this file, so a damaged or exchanged download would not be noticed.");
+    }
+    if (contents.extras) {
+        m_review.warnings << tr("There are libraries or data files next to the programs. Only the programs are installed, so they may not work.");
+    }
+    setSubject({});
+    emit reviewChanged();
+    emit reviewReady();
+}
+
+void BinaryClient::install(const QStringList& names) {
+    QList<std::pair<QString, Binary>> files;
+    for (const auto& program : std::as_const(m_contents.programs)) {
+        if (names.contains(program.name)) {
+            auto entry    = m_pending;
+            entry.path    = binaries::folders().constFirst() + u'/' + program.name;
+            entry.program = program.name;
+            files.emplace_back(program.path, entry);
+        }
+    }
+    put(files);
+}
+
+void BinaryClient::put(const QList<std::pair<QString, Binary>>& files) {
+    QList<Binary> done;
+    QString failed;
+    for (auto [from, entry] : files) {
+        if (!binaries::place(from, entry.path)) {
+            failed = tr("%1 could not be written.").arg(displayPath(entry.path));
+            break;
+        }
+        entry.stamp = binaries::stamp(entry.path);
+        done << entry;
+    }
+    discard();
+    // also what was put in place before a failure
+    const bool saved = done.isEmpty() || change([&done](Record& record) {
+        for (const auto& entry : done) {
+            record.binaries.removeIf([&entry](const Binary& other) { return other.path == entry.path; });
+            record.binaries << entry;
+        }
+    });
+    if (saved && !failed.isEmpty()) {
+        setError(failed);
+    }
+}
+
+void BinaryClient::endReview() {
+    if (m_subject.isEmpty()) {
+        discard();
+    }
+}
+
+void BinaryClient::update(const QString& path) {
+    const auto record = projectrecord::read().value_or(Record());
+    const auto found  = std::ranges::find(record.binaries, path, &Binary::path);
+    if (found == record.binaries.end() || !m_subject.isEmpty()) {
+        return;
+    }
+    const auto source   = appimage::sourceFromValue(found->source);
+    const auto* release = newest(*found);
+    const auto* asset   = release != nullptr ? appimage::newerProgram(*release, tracking(*found)) : nullptr;
+    if (!source || asset == nullptr) {
+        refresh();  // what the list showed is out of date
+        return;
+    }
+    QList<Binary> together{*found};
+    for (const auto& other : record.binaries) {
+        // they were in one file, and may only work with each other
+        if (other.path != path && found->asset != 0 && other.asset == found->asset && other.source == found->source && other.preReleases == found->preReleases
+            && QFileInfo::exists(other.path)) {
+            together << other;
+        }
+    }
+    fetch(*source, *asset, release->tag, found->preReleases);
+    if (!m_subject.isEmpty()) {
+        m_updating = together;
+    }
+}
+
+void BinaryClient::link(const QString& path, const appimage::Source& source, const appimage::Asset& asset, const QString& tag, bool preReleases) {
+    if (!std::ranges::contains(m_untracked, path, &BinaryItem::path)) {
+        return;
+    }
+    Binary entry{
+        .path        = path,
+        .program     = {},
+        .source      = appimage::sourceValue(source),
+        .preReleases = preReleases,
+        .release     = {},
+        .asset       = 0,
+        .variant     = appimage::variant(asset.name),
+        .stamp       = {},
+    };
+    // a plain file with a listed checksum tells whether this is the very same one
+    QFile file(path);
+    if (QCryptographicHash hash(QCryptographicHash::Sha256);
+        !asset.sha256.isEmpty() && asset.size == file.size() && file.open(QIODevice::ReadOnly) && hash.addData(&file) && hash.result() == asset.sha256) {
+        entry.release = tag;
+        entry.asset   = asset.id;
+        entry.stamp   = binaries::stamp(path);
+    }
+    if (change([&entry](Record& record) {
+            record.binaries.removeIf([&entry](const Binary& other) { return other.path == entry.path; });
+            record.binaries << entry;
+        })) {
+        checkUpdates();
+    }
+}
+
+void BinaryClient::markCurrent(const QString& path) {
+    changeEntry(path, [this](Binary& binary) {
+        const auto* release = newest(binary);
+        const auto* asset   = release != nullptr ? appimage::newerProgram(*release, tracking(binary)) : nullptr;
+        if (asset != nullptr) {
+            binary.release = release->tag;
+            binary.asset   = asset->id;
+            binary.stamp   = binaries::stamp(binary.path);
+        }
+    });
+}
+
+void BinaryClient::unlink(const QString& path) {
+    change([&path](Record& record) { record.binaries.removeIf([&path](const Binary& binary) { return binary.path == path; }); });
+}
+
+void BinaryClient::remove(const QString& path) {
+    if (!std::ranges::contains(m_tracked, path, &BinaryItem::path)) {
+        return;
+    }
+    if (!QFile::remove(path)) {
+        setError(tr("%1 could not be deleted.").arg(displayPath(path)));
+        refresh();
+        return;
+    }
+    unlink(path);
+}

@@ -10,12 +10,13 @@ Item {
 
     readonly property GitClient client: Backend.git
     readonly property SourceClient source: Backend.source
+    readonly property BinaryClient binaries: Backend.binaries
     readonly property AppImageClient appImages: Backend.appImages
     readonly property bool ready: Backend.gitEnabled
     readonly property list<appImageItem> apps: appImages.apps.filter(app => app.source.length > 0)
-    readonly property bool empty: apps.length === 0 && client.packages.length === 0 && client.projects.length === 0
-    readonly property bool fetchingAny: client.subject.length > 0 || source.subject.length > 0
-    readonly property bool checking: client.checking || appImages.checking
+    readonly property bool empty: apps.length === 0 && client.packages.length === 0 && binaries.tracked.length === 0 && binaries.untracked.length === 0 && client.projects.length === 0
+    readonly property bool fetchingAny: client.subject.length > 0 || source.subject.length > 0 || binaries.subject.length > 0
+    readonly property bool checking: client.checking || binaries.checking || appImages.checking
 
     signal openSettings
     signal openPackage(string name)
@@ -24,6 +25,9 @@ Item {
         client.clearError();
         source.clearError();
         appImages.clearMessage();
+        binaries.clearError();
+        if (ready)
+            binaries.refresh();
     }
 
     // Turned off: the switch lives on the settings page
@@ -50,6 +54,7 @@ Item {
                 text: qsTr("Check for updates")
                 onClicked: {
                     root.client.checkUpdates();
+                    root.binaries.checkUpdates();
                     root.appImages.checkUpdates();
                 }
             },
@@ -68,7 +73,7 @@ Item {
 
         AppImageStatus {
             width: pageHeader.width
-            alsoChecking: root.client.checking
+            alsoChecking: root.client.checking || root.binaries.checking
         }
 
         Row {
@@ -87,6 +92,9 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: fetching.width - 32 - (stop.visible ? stop.width + 10 : 0)
                 text: root.source.subject.length > 0 ? qsTr("Downloading the source code of %1…").arg(root.source.subject)
+                    : root.binaries.subject.length > 0 ? (!root.binaries.downloading ? qsTr("Reading %1…").arg(root.binaries.subject)
+                        : root.binaries.progress < 0 ? qsTr("Downloading %1…").arg(root.binaries.subject)
+                        : qsTr("Downloading %1… %2 %").arg(root.binaries.subject).arg(root.binaries.progress))
                     : !root.client.downloading ? qsTr("Reading %1…").arg(root.client.subject)
                     : root.client.progress < 0 ? qsTr("Downloading %1…").arg(root.client.subject)
                     : qsTr("Downloading %1… %2 %").arg(root.client.subject).arg(root.client.progress)
@@ -96,13 +104,14 @@ Item {
 
             PillButton {
                 id: stop
-                visible: root.client.downloading || root.source.subject.length > 0
+                visible: root.client.downloading || root.binaries.downloading || root.source.subject.length > 0
                 size: "small"
                 tone: "soft"
                 text: qsTr("Stop")
                 onClicked: {
                     root.client.cancelFetch();
                     root.source.stop();
+                    root.binaries.cancelFetch();
                 }
             }
         }
@@ -123,6 +132,22 @@ Item {
             color: Look.danger
             wrapMode: Text.WordWrap
         }
+
+        PlainText {
+            // the same failure is told once
+            visible: text.length > 0 && text !== root.appImages.error && text !== root.client.error
+            width: pageHeader.width
+            text: root.binaries.error
+            color: Look.danger
+            wrapMode: Text.WordWrap
+        }
+
+        Notice {
+            width: pageHeader.width
+            tone: Notice.Warning
+            text: root.binaries.outsidePath && root.binaries.tracked.length > 0
+                ? qsTr("Your shell does not look for programs in %1. Add the folder to PATH to start them by name.").arg(root.binaries.folder) : ""
+        }
     }
 
     ScrollPage {
@@ -135,7 +160,7 @@ Item {
 
         Column {
             id: installed
-            visible: root.apps.length > 0 || root.client.packages.length > 0
+            visible: root.apps.length > 0 || root.client.packages.length > 0 || root.binaries.tracked.length > 0
             width: parent.width
             spacing: 8
 
@@ -244,6 +269,16 @@ Item {
                     }
                 }
             }
+
+            Repeater {
+                model: root.binaries.tracked
+
+                ProgramRow {
+                    width: installed.width
+                    busy: root.fetchingAny
+                    onRemove: programRemoveDialog.openFor(modelData)
+                }
+            }
         }
 
         Column {
@@ -328,6 +363,33 @@ Item {
                 }
             }
         }
+
+        Column {
+            id: others
+            visible: root.binaries.untracked.length > 0
+            width: parent.width
+            spacing: 8
+
+            SectionTitle {
+                text: qsTr("Untracked programs")
+            }
+
+            Muted {
+                width: others.width
+                text: qsTr("These are in your bin folders, but not from a project Forklift knows. Link one to its project to get updates for it.")
+                wrapMode: Text.WordWrap
+            }
+
+            Repeater {
+                model: root.binaries.untracked
+
+                ProgramRow {
+                    width: others.width
+                    busy: root.fetchingAny
+                    onLink: linkDialog.openToLink(modelData)
+                }
+            }
+        }
     }
 
     EmptyState {
@@ -341,6 +403,26 @@ Item {
     ProjectDialog {
         id: projectDialog
         everything: true
+    }
+
+    ProjectDialog {
+        id: linkDialog
+    }
+
+    ProgramDialog {
+        id: programDialog
+    }
+
+    ProgramRemoveDialog {
+        id: programRemoveDialog
+    }
+
+    Connections {
+        target: root.binaries
+
+        function onReviewReady(): void {
+            programDialog.show();
+        }
     }
 
     AppImageOptionsDialog {

@@ -4,8 +4,8 @@
 #include "appimagedesktop.hpp"
 #include "gitrun.hpp"
 #include "alpmdb.hpp"
-#include "files.hpp"
 #include "process.hpp"
+#include "projectrecord.hpp"
 #include "qt_utils.hpp"
 
 #include <QDateTime>
@@ -13,10 +13,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
-#include <QLockFile>
 #include <QProcess>
 #include <QRandomGenerator>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtConcurrent/QtConcurrentRun>
@@ -30,23 +28,6 @@ using gitprojects::Project;
 using gitprojects::Record;
 
 namespace {
-
-QString recordFolder() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/cachyos-pi"_s;
-}
-
-QString recordPath() {
-    return recordFolder() + u"/git-projects.json"_s;
-}
-
-/// Nothing when there is a record that cannot be read.
-std::optional<Record> readRecord() {
-    if (!QFileInfo::exists(recordPath())) {
-        return Record();
-    }
-    const auto text = readCapped(recordPath(), gitprojects::MAX_RECORD_BYTES, pi::file_utils::Links::Follow);
-    return text ? gitprojects::parse(*text) : std::nullopt;
-}
 
 /// Where package files wait for a decision.
 QString downloadFolder() {
@@ -177,22 +158,8 @@ void GitClient::clearError() {
 }
 
 bool GitClient::change(const std::function<void(Record&)>& change) {
-    QDir().mkpath(recordFolder());
-    QLockFile lock(recordFolder() + u"/.git-projects.lock"_s);
-    if (!lock.tryLock(2000)) {
-        setError(tr("The list of projects could not be saved."));
-        return false;
-    }
-    auto record = readRecord();
-    if (!record) {
-        setError(tr("The list of projects in %1 is damaged. Repair or delete the file to go on.").arg(recordPath()));
-        return false;
-    }
-    change(*record);
-    const auto text = gitprojects::serialize(*record);
-    QSaveFile file(recordPath());
-    if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
-        setError(tr("The list of projects could not be saved."));
+    if (const auto saved = projectrecord::change(change); !saved) {
+        setError(saved.error());
         return false;
     }
     clearError();
@@ -238,7 +205,7 @@ void GitClient::checkUpdates(bool now) {
             questions << ReleaseChecker::Question{.source = *source, .preReleases = entry.preReleases};
         }
     };
-    const auto record = readRecord().value_or(Record());
+    const auto record = projectrecord::read().value_or(Record());
     std::ranges::for_each(record.projects, ask);
     for (const auto& package : record.packages) {
         if (std::ranges::contains(m_installed, package.name, &GitPackage::name)) {
@@ -249,9 +216,9 @@ void GitClient::checkUpdates(bool now) {
 }
 
 void GitClient::refresh() {
-    const auto record = readRecord();
+    const auto record = projectrecord::read();
     if (!record) {
-        setError(tr("The list of projects in %1 is damaged. Repair or delete the file to go on.").arg(recordPath()));
+        setError(projectrecord::damaged());
         return;
     }
     QList<GitProject> projects;
@@ -368,7 +335,7 @@ void GitClient::read(const QString& path, const QByteArray& sha256) {
     emit fetchChanged();  // not downloading any more
     // the package this is an update of, as far as it is one of this project
     QString ours;
-    const auto record = readRecord().value_or(Record());
+    const auto record = projectrecord::read().value_or(Record());
     for (const auto& package : record.packages) {
         if (package.variant == m_pending.variant && package.recipe == m_pending.recipe && gitprojects::sameProject(package.source, m_pending.source)
             && std::ranges::contains(m_installed, package.name, &GitPackage::name)) {
@@ -379,7 +346,7 @@ void GitClient::read(const QString& path, const QByteArray& sha256) {
 }
 
 void GitClient::fetchUpdate(const QString& name) {
-    const auto record = readRecord().value_or(Record());
+    const auto record = projectrecord::read().value_or(Record());
     const auto found  = std::ranges::find(record.packages, name, &Installed::name);
     const auto source = found != record.packages.end() ? appimage::sourceFromValue(found->source) : std::nullopt;
     if (!source) {

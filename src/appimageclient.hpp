@@ -106,6 +106,7 @@ struct AppImageOffer {
     Q_PROPERTY(bool preReleases MEMBER preReleases FINAL)
     Q_PROPERTY(QList<AppImageChoice> files MEMBER files FINAL)
     Q_PROPERTY(QList<AppImageChoice> packages MEMBER packages FINAL)
+    Q_PROPERTY(QList<AppImageChoice> programs MEMBER programs FINAL)
     Q_PROPERTY(int preferred MEMBER preferred FINAL)
     Q_PROPERTY(QString error MEMBER error FINAL)
 
@@ -115,6 +116,7 @@ struct AppImageOffer {
     bool preReleases = false;  ///< pre-releases counted when it was looked up
     QList<AppImageChoice> files;
     QList<AppImageChoice> packages;  ///< its Arch packages; the Git page has them
+    QList<AppImageChoice> programs;  ///< its plain programs and archives with some; the Git page has them
     int preferred = 0;  ///< the file the link named, else the first
     QString error;      ///< why there is nothing to add; `files` is empty then
 };
@@ -200,9 +202,10 @@ class AppImageClient : public QObject {
     int progress() const { return m_download.progress(); }
     bool lookingUp() const { return m_lookup != nullptr; }
     AppImageOffer offer() const { return m_offer; }
-    /// Where `offer` is from, and the packages it lists, in that order.
+    /// Where `offer` is from, and the packages and programs it lists, in that order.
     const appimage::Source& offeredSource() const { return m_offeredSource; }
     const QList<appimage::Asset>& offeredPackages() const { return m_offeredPackages; }
+    const QList<appimage::Asset>& offeredPrograms() const { return m_offeredPrograms; }
     /// The PKGBUILD among the files of the release.
     const std::optional<appimage::Asset>& offeredRecipe() const { return m_offeredRecipe; }
     bool checking() const { return m_checker.checking(); }
@@ -288,6 +291,7 @@ class AppImageClient : public QObject {
     appimage::Source m_offeredSource;
     QList<appimage::Asset> m_offeredAssets;
     QList<appimage::Asset> m_offeredPackages;
+    QList<appimage::Asset> m_offeredPrograms;
     std::optional<appimage::Asset> m_offeredRecipe;
     AssetDownload m_download;
     std::unique_ptr<Pending> m_pending;  ///< set while m_download runs
