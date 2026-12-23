@@ -53,6 +53,9 @@ class Backend : public QObject {
     Q_PROPERTY(TagStore* tags READ tags CONSTANT FINAL)
     Q_PROPERTY(AurClient* aur READ aur CONSTANT FINAL)
     Q_PROPERTY(Transaction* transaction READ transaction CONSTANT FINAL)
+    /// Programs of the user that are a second copy of what the transaction installs or
+    /// removes, each with what starts it. pacman leaves them as they are.
+    Q_PROPERTY(QStringList secondCopies READ secondCopies NOTIFY secondCopiesChanged FINAL)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged FINAL)
     Q_PROPERTY(QString error READ error NOTIFY loadingChanged FINAL)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged FINAL)
@@ -112,6 +115,7 @@ class Backend : public QObject {
     TagStore* tags() { return &m_tags; }
     AurClient* aur() { return &m_aur; }
     Transaction* transaction() { return &m_transaction; }
+    QStringList secondCopies() const { return m_secondCopies; }
     bool loading() const { return m_loading; }
     QString error() const { return m_error; }
     int revision() const { return m_revision; }
@@ -254,6 +258,7 @@ class Backend : public QObject {
     void revisionChanged();
     void curatedChanged();
     void checkingUpdatesChanged();
+    void secondCopiesChanged();
     void skippedUpdatesChanged();
     void skippedAurUpdatesChanged();
     void aurEnabledChanged();
@@ -272,6 +277,8 @@ class Backend : public QObject {
     void notice(const QString& text);
 
  private:
+    /// Follows the transaction for secondCopies().
+    void findSecondCopies();
     /// Takes off the Flatpak changes that have nothing left to do.
     void prunePendingFlatpak();
     /// Takes off the Python packages that are gone.
@@ -312,6 +319,8 @@ class Backend : public QObject {
     std::unique_ptr<QTemporaryDir> m_pythonScratch;
     QStringList m_flippedPythonUpdates;  ///< ticked or unticked by hand
     Transaction m_transaction;
+    QStringList m_secondCopies;
+    quint64 m_copiesGeneration = 0;
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;
     QSettings m_settings;

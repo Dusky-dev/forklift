@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
+#include "binaries.hpp"
+#include "strays.hpp"
 #include "pythonrules.hpp"
 #include "helper/shared.hpp"
 #include "iconprovider.hpp"
@@ -8,6 +10,7 @@
 #include "memory.hpp"
 #include "process.hpp"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
@@ -20,6 +23,34 @@
 using namespace Qt::StringLiterals;
 
 namespace {
+
+/// Runs on a thread of its own: it reads the databases and the user's folders.
+QStringList secondCopiesOf(const QStringList& packages) {
+    const auto home = QDir::homePath();
+    auto places     = strays::places();
+    places.removeIf([&home](const strays::Place& place) { return !place.folder.startsWith(home + u'/'); });
+    const auto shorten = [&home](const QString& path) { return path.startsWith(home + u'/') ? u'~' + path.sliced(home.size()) : path; };
+
+    QStringList lines;
+    for (const auto& package : packages) {
+        const auto found = alpmdb::relations(package);
+        auto files       = found.files;
+        if (files.isEmpty()) {
+            files = alpmdb::fileList(package).files;  // as `pacman -Fy` knows a package that is not installed
+        }
+        for (const auto& path : binaries::copies(binaries::commandNames(package, files, found.provides), binaries::folders())) {
+            QStringList starters;
+            for (const auto& file : strays::inspect(path, places, {}).usedBy) {
+                starters << QFileInfo(file).fileName();
+            }
+            lines << (starters.isEmpty() ? shorten(path)
+                                         : Backend::tr("%1 (started by %2)").arg(shorten(path), starters.join(", "_L1)));
+        }
+    }
+    lines.removeDuplicates();
+    return lines;
+}
+
 Backend* s_instance = nullptr;
 }  // namespace
 
@@ -36,6 +67,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_python.setCodeFolders(m_settings.value(u"python/codeFolders"_s).toStringList());
     m_paruAvailable  = !QStandardPaths::findExecutable(u"paru"_s).isEmpty();
 
+    connect(&m_transaction, &Transaction::stateChanged, this, &Backend::findSecondCopies);
     connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
         if (success && m_transaction.kind() == Transaction::InstallFile) {
             if (const auto built = m_git.installed(); !built.isEmpty()) {
@@ -337,6 +369,41 @@ void Backend::applyPendingFlatpak() {
         }
     }
     m_transaction.prepareFlatpakChanges(install, remove, runs, cleanups);
+}
+
+void Backend::findSecondCopies() {
+    const auto state = m_transaction.state();
+    const auto kind  = m_transaction.kind();
+    const bool about = kind == Transaction::Install || kind == Transaction::Remove || kind == Transaction::Apply
+        || kind == Transaction::AurInstall || kind == Transaction::InstallFile;
+    // the list from before the start stays; afterwards an install may have brought more names
+    const bool before = state == Transaction::Confirm;
+    const bool after  = state == Transaction::Finished && m_transaction.success();
+    if (state == Transaction::Idle || state == Transaction::Planning || (before && !about)) {
+        ++m_copiesGeneration;
+        if (!m_secondCopies.isEmpty()) {
+            m_secondCopies.clear();
+            emit secondCopiesChanged();
+        }
+        return;
+    }
+    if (!about || !(before || after)) {
+        return;
+    }
+    if (before) {
+        ++m_copiesGeneration;
+    }
+    QtConcurrent::run(secondCopiesOf, m_transaction.requested()).then(this, [this, generation = m_copiesGeneration](const QStringList& found) {
+        if (generation != m_copiesGeneration) {
+            return;
+        }
+        auto lines = m_secondCopies + found;
+        lines.removeDuplicates();
+        if (lines != m_secondCopies) {
+            m_secondCopies = lines;
+            emit secondCopiesChanged();
+        }
+    });
 }
 
 void Backend::prunePendingFlatpak() {

@@ -70,6 +70,15 @@ using OwnedOf = std::function<QSet<QString>(const QSet<QString>& paths)>;
 /// package's, as those are made when a package is installed.
 QList<Found> scanStrays(const QStringList& folders, const OwnedOf& ownedOf);
 
+/// What the package `name` puts on the PATH, going by its `files` ("/usr/bin/tool"). Without
+/// such files, as before it is installed, its name and what it `provides` stand in.
+QStringList commandNames(const QString& name, const QStringList& files, const QStringList& provides);
+
+/// The programs of the user called one of `names` that are not the system's: a package of
+/// that command is then a second copy. A link or a script that only starts the system's
+/// program is none.
+QStringList copies(const QStringList& names, const QStringList& folders);
+
 /// Changes whenever the file does; empty when there is none.
 QString stamp(const QString& path);
 

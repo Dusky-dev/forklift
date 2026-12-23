@@ -342,4 +342,50 @@ QString stamp(const QString& path) {
     return file.isFile() ? u"%1:%2"_s.arg(file.size()).arg(file.lastModified().toMSecsSinceEpoch()) : QString();
 }
 
+QStringList commandNames(const QString& name, const QStringList& files, const QStringList& provides) {
+    QStringList names;
+    for (const auto& path : files) {
+        // the database of installed packages gives whole paths, the list of `pacman -F` does not
+        const auto file = path.startsWith(u'/') ? path.sliced(1) : path;
+        for (const auto folder : {"usr/bin/"_L1, "usr/local/bin/"_L1}) {
+            if (file.startsWith(folder) && file.size() > folder.size() && !file.sliced(folder.size()).contains(u'/')) {
+                names << file.sliced(folder.size());
+            }
+        }
+    }
+    if (names.isEmpty()) {
+        static const QRegularExpression variant(u"-(?:bin|git|appimage|forklift)$"_s);
+        static const QRegularExpression version(u"[<>=].*$"_s);
+        names << name << QString(name).remove(variant);
+        for (auto provided : provides) {
+            names << provided.remove(version);
+        }
+    }
+    names.removeDuplicates();
+    return names;
+}
+
+QStringList copies(const QStringList& names, const QStringList& folders) {
+    QStringList found;
+    for (const auto& folder : distinct(folders)) {
+        for (const auto& name : names) {
+            const QFileInfo file(folder + u'/' + name);
+            if (name.contains(u'/') || !file.isFile() || !file.isExecutable()) {
+                continue;
+            }
+            const auto real = file.canonicalFilePath();
+            if (real.startsWith("/usr/"_L1) || real.startsWith("/opt/"_L1)) {
+                continue;
+            }
+            QFile script(real);
+            if (file.size() <= MAX_LAUNCHER_BYTES && script.open(QIODevice::ReadOnly) && script.peek(2) == "#!"
+                && script.readAll().contains("/usr/bin/" + name.toUtf8())) {
+                continue;
+            }
+            found << file.filePath();
+        }
+    }
+    return found;
+}
+
 }  // namespace binaries

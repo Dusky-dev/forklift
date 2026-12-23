@@ -232,6 +232,23 @@ class TestBinaries : public QObject {
         QCOMPARE(found, (QList<binaries::Found>{{bin + u"/A"_s, 1}, {bin + u"/b"_s, 1}}));
     }
 
+    void secondCopies() {
+        QCOMPARE(binaries::commandNames(u"hoard-bin"_s, {u"usr/bin/"_s, u"/usr/bin/hoard"_s, u"usr/bin/hoardd"_s, u"usr/share/x"_s}, {u"other"_s}),
+            (QStringList{u"hoard"_s, u"hoardd"_s}));
+        QCOMPARE(binaries::commandNames(u"hoard-bin"_s, {}, {u"hoard=1.0"_s}), (QStringList{u"hoard-bin"_s, u"hoard"_s}));
+
+        const QTemporaryDir folder;
+        const auto bin = folder.filePath(u"bin"_s);
+        QVERIFY(write(folder.filePath(u"src"_s), "x"));
+        QVERIFY(binaries::place(folder.filePath(u"src"_s), bin + u"/hoard"_s));
+        // only starts the system's program, or leads to it: no copy
+        QVERIFY(write(folder.filePath(u"src"_s), "#!/bin/sh\nexec /usr/bin/env \"$@\"\n"));
+        QVERIFY(binaries::place(folder.filePath(u"src"_s), bin + u"/env"_s));
+        QVERIFY(QFile::link(u"/usr/bin/env"_s, bin + u"/linked"_s));
+        QVERIFY(write(bin + u"/notes"_s, "not a program"));
+        QCOMPARE(binaries::copies({u"hoard"_s, u"env"_s, u"linked"_s, u"notes"_s, u"missing"_s}, {bin}), QStringList{bin + u"/hoard"_s});
+    }
+
     void straysOfTheSystem() {
         const QTemporaryDir folder;
         const auto root = QFileInfo(folder.path()).canonicalFilePath();

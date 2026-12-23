@@ -249,6 +249,7 @@ set(PI_QML_FILES
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/ScanNotice.qml
+    qml/SecondCopyNotice.qml
     qml/Toggle.qml
     qml/InfoItem.qml
     qml/WebLink.qml
