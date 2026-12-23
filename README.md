@@ -113,6 +113,14 @@ settings of its own, so both can be installed.
   that came from a project, AppImages included, and the Updates page points to it
   when there is something new. Projects, packages, programs and clones are recorded in
   `~/.local/share/forklift/git-projects.json`.
+- **Python** is opt-in and experimental. The page lists what pip, pipx and uv installed, where
+  each package came from (the package index, a git link, a folder, or pip run with sudo) and
+  whether it is still of use: installed by you, needed by another package, an optional part
+  of one, or a leftover that nothing needs. pip only notes what it was asked for by name, so
+  a leftover is a strong hint and not a fact: your own scripts may use it. The page also
+  warns about packages of a Python version that is gone and about copies used instead of
+  pacman's. It only reads the records of the packages, never starts Python and changes
+  nothing. Virtual environments in your projects and conda are left alone.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
 - **Appearance**: the settings page switches between colour themes (four of our
@@ -316,6 +324,8 @@ the package database, so they are only done in the app.
 | `src/sandbox.*` | what a build may see, and how it is shut off from the rest |
 | `src/binaryclient.*`, `src/binaries.*` | plain programs from projects, and the bin folders of the user |
 | `src/cloneclient.*`, `src/clones.*` | clones of projects in folders of the user: clone, check, update |
+| `src/pythonclient.*`, `src/pythonpackages.*` | the Python page: reads the records of installed packages and works out what needs what |
+| `src/pythonrules.*` | Python's rules for names, versions and dependencies (PEP 503, 440, 508) |
 | `src/projectrecord.*` | the file that projects, packages and programs are recorded in |
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/pkgscan.*` | static PKGBUILD and script check |

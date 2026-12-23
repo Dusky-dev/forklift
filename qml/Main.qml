@@ -6,7 +6,7 @@ import CachyOS.PackageInstaller
 ApplicationWindow {
     id: root
 
-    // "home", "browse", "installed", "updates", "pending", "aur", "flatpak", "appimage", "git" or "settings"
+    // "home", "browse", "installed", "updates", "pending", "aur", "flatpak", "appimage", "git", "python" or "settings"
     property string section: "home"
 
     // History for the back and forward buttons. Pages on top of a section live in the
@@ -59,6 +59,7 @@ ApplicationWindow {
         case "flatpak": return flatpakPage;
         case "appimage": return appImagePage;
         case "git": return gitPage;
+        case "python": return pythonPage;
         case "settings": return settingsPage;
         default: return homePage;
         }
@@ -66,7 +67,7 @@ ApplicationWindow {
 
     // Sections with a list that the search field filters.
     function searchable(name: string): bool {
-        return name === "browse" || name === "installed" || name === "aur" || name === "flatpak";
+        return name === "browse" || name === "installed" || name === "aur" || name === "flatpak" || name === "python";
     }
 
     // A source that is turned off in the settings has no tab.
@@ -76,6 +77,7 @@ ApplicationWindow {
         case "flatpak": return Backend.flatpakEnabled;
         case "appimage": return Backend.appImagesEnabled;
         case "git": return Backend.gitEnabled;
+        case "python": return Backend.pythonEnabled;
         default: return true;
         }
     }
@@ -93,6 +95,7 @@ ApplicationWindow {
         function onFlatpakEnabledChanged(): void { root.forgetHiddenSources(); }
         function onAppImagesEnabledChanged(): void { root.forgetHiddenSources(); }
         function onGitEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onPythonEnabledChanged(): void { root.forgetHiddenSources(); }
     }
 
     function badge(name: string): int {
@@ -399,6 +402,7 @@ ApplicationWindow {
                         ListElement { name: "flatpak"; label: qsTr("Flatpak"); glyph: "M4 8l8-4l8 4v8l-8 4l-8-4zM4 8l8 4l8-4M12 12v8M8 6l8 4" }
                         ListElement { name: "appimage"; label: qsTr("AppImage"); glyph: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 8v8M8 12h8" }
                         ListElement { name: "git"; label: qsTr("Git"); glyph: "M7 8.5v7M7 8.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM7 19.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM17 8.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM17 8.5c0 4-4 4-8.5 5" }
+                        ListElement { name: "python"; label: qsTr("Python"); glyph: "M8 5l-5 7l5 7M16 5l5 7l-5 7M13.5 4l-3 16" }
                     }
 
                     NavButton {
@@ -454,7 +458,8 @@ ApplicationWindow {
             anchors.verticalCenter: topBar.verticalCenter
             width: Math.min(topBar.width - 2 * Look.pagePadding, 520)
             placeholderText: root.section === "aur" ? qsTr("Search the AUR")
-                : root.section === "flatpak" ? qsTr("Search Flatpak apps") : qsTr("Search apps and packages")
+                : root.section === "flatpak" ? qsTr("Search Flatpak apps")
+                : root.section === "python" ? qsTr("Search Python packages") : qsTr("Search apps and packages")
             Accessible.name: placeholderText
 
             // the searchable pages bind their query to the text
@@ -609,6 +614,21 @@ ApplicationWindow {
 
         function onReviewReady(): void {
             root.openPage(gitRecipePage, {});
+        }
+    }
+    Component {
+        id: pythonPage
+        PythonPage {
+            query: search.text
+            onOpenSettings: root.showSources()
+            onOpenPackage: key => root.openPage(pythonDetailsPage, {"key": key})
+        }
+    }
+    Component {
+        id: pythonDetailsPage
+        PythonDetailsPage {
+            onBack: root.back()
+            onOpenPackage: key => root.openPage(pythonDetailsPage, {"key": key})
         }
     }
     Component {

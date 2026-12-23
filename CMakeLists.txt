@@ -162,6 +162,9 @@ qt_add_executable(${PROJECT_NAME}
     src/cloneclient.hpp src/cloneclient.cpp
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
+    src/pythonrules.hpp src/pythonrules.cpp
+    src/pythonpackages.hpp src/pythonpackages.cpp
+    src/pythonclient.hpp src/pythonclient.cpp
     src/sandbox.hpp src/sandbox.cpp
     src/filescanner.hpp src/filescanner.cpp
     src/cachefolder.hpp src/cachefolder.cpp
@@ -231,6 +234,9 @@ set(PI_QML_FILES
     qml/CloneStatus.qml
     qml/CloneDialog.qml
     qml/CloneRemoveDialog.qml
+    qml/PythonPage.qml
+    qml/PythonRow.qml
+    qml/PythonDetailsPage.qml
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/ScanNotice.qml
@@ -494,6 +500,13 @@ if(BUILD_TESTING)
     target_include_directories(test-clones PRIVATE src)
     target_link_libraries(test-clones PRIVATE pi-appimage pi::pi project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME clones COMMAND test-clones)
+
+    qt_add_executable(test-python tests/test_python.cpp
+        src/pythonrules.hpp src/pythonrules.cpp
+        src/pythonpackages.hpp src/pythonpackages.cpp)
+    target_include_directories(test-python PRIVATE src)
+    target_link_libraries(test-python PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
+    add_test(NAME python COMMAND test-python)
 
     qt_add_executable(test-themecatalog tests/test_themecatalog.cpp)
     add_theme_catalog(test-themecatalog)

@@ -1,0 +1,244 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import CachyOS.PackageInstaller
+
+ScrollPage {
+    id: root
+
+    inset: Look.pagePadding - 8
+
+    required property string key
+
+    signal back
+    signal openPackage(string key)
+
+    readonly property pythonPackage pkg: lookup(key, Backend.python.revision)
+    readonly property bool known: pkg.name.length > 0
+    readonly property var unmet: pkg.needs.filter(link => !link.fits && !link.optional)
+    readonly property bool ownEnvironment: pkg.origin === "pipx" || pkg.origin === "uv"
+
+    // `revision` only makes the binding look the package up again after a change.
+    function lookup(key: string, revision: int): pythonPackage {
+        return Backend.python.package(key)
+    }
+
+    component Links: Column {
+        id: links
+
+        property alias title: heading.text
+        property alias note: hint.text
+        property var model: []
+        property bool showWanted: false
+
+        visible: model.length > 0
+        width: root.width - 2 * Look.pagePadding
+        spacing: 10
+
+        SectionTitle {
+            id: heading
+        }
+
+        Muted {
+            id: hint
+            visible: text.length > 0
+            width: Math.min(links.width, Look.textMaxWidth)
+            wrapMode: Text.WordWrap
+        }
+
+        Flow {
+            width: links.width
+            spacing: 8
+
+            Repeater {
+                model: links.model
+
+                Chip {
+                    required property pythonLink modelData
+
+                    small: true
+                    // pacman's have their place on the Installed page
+                    enabled: modelData.key.length > 0
+                    text: [modelData.name + (links.showWanted && modelData.wanted.length > 0 ? " " + modelData.wanted : ""),
+                        modelData.packaged ? qsTr("from pacman") : "",
+                        modelData.optional ? qsTr("optional") : "",
+                        !links.showWanted || modelData.fits ? "" : modelData.version.length > 0 ? qsTr("%1 is installed").arg(modelData.version) : qsTr("missing")
+                    ].filter(part => part.length > 0).join(" · ")
+                    onClicked: root.openPackage(modelData.key)
+                }
+            }
+        }
+    }
+
+    Row {
+        spacing: 14
+
+        PillButton {
+            tone: "soft"
+            size: "small"
+            text: qsTr("‹  Back")
+            onClicked: root.back()
+        }
+    }
+
+    Muted {
+        visible: !root.known
+        text: qsTr("This package is not installed any more.")
+        font.pixelSize: Look.fontTitle
+    }
+
+    Column {
+        visible: root.known
+        width: parent.width
+        spacing: 6
+
+        PlainText {
+            width: parent.width
+            text: root.pkg.name
+            font.pixelSize: Look.fontHero
+            font.weight: Font.Bold
+            elide: Text.ElideRight
+        }
+
+        Muted {
+            visible: text.length > 0
+            width: parent.width
+            text: root.pkg.summary
+            font.pixelSize: Look.fontLead
+            wrapMode: Text.WordWrap
+        }
+
+        SourceBadge {
+            source: root.pkg.origin
+        }
+    }
+
+    Notice {
+        visible: root.known
+        width: parent.width
+        tone: root.pkg.status === "stranded" || root.pkg.status === "leftover" ? Notice.Warning : Notice.Info
+        text: {
+            switch (root.pkg.status) {
+            case "wanted": return root.ownEnvironment ? qsTr("You installed it. It has an environment of its own, so nothing else depends on it.")
+                : root.pkg.neededBy.length > 0 ? qsTr("You installed it, and other packages use it.") : qsTr("You installed it, and it has commands.");
+            case "needed": return qsTr("It came along with another package that still needs it.");
+            case "optional": return qsTr("It came along with something, and is an optional part of %1. pip does not note whether you asked for that part.").arg(root.pkg.neededBy[0]?.name ?? "");
+            case "unclear": return qsTr("Only you know if it is still needed. It was asked for by name, but has no commands and no installed package uses it. Scripts of your own might.");
+            case "leftover": return qsTr("Leftover: it came along with something, and no installed package needs it now. Scripts of your own still might.");
+            case "stranded": return qsTr("It does not work, because it was installed for Python %1, which is gone.").arg(root.pkg.python);
+            }
+            return "";
+        }
+    }
+
+    Notice {
+        visible: root.unmet.length > 0 && root.pkg.status !== "stranded"
+        width: parent.width
+        tone: Notice.Warning
+        text: qsTr("It may not work, because these are missing or have another version than it asks for: %1").arg(root.unmet.map(link => link.name).join(", "))
+    }
+
+    Notice {
+        visible: root.pkg.hidden.length > 0
+        width: parent.width
+        tone: Notice.Warning
+        text: qsTr("Programs you start use this copy instead of version %1 from pacman. Programs of the system can break on that.").arg(root.pkg.hidden)
+    }
+
+    Notice {
+        visible: root.pkg.origin === "sudo"
+        width: parent.width
+        tone: Notice.Warning
+        text: qsTr("It was installed with sudo into a folder that belongs to pacman, and can get in the way of system updates. To remove it: %1").arg("sudo pip uninstall --break-system-packages " + root.pkg.name)
+    }
+
+    FactsCard {
+        visible: root.known
+        width: parent.width
+
+        InfoItem {
+            label: qsTr("Version")
+            value: root.pkg.version
+        }
+        InfoItem {
+            label: qsTr("Installed by")
+            value: root.pkg.installer
+        }
+        InfoItem {
+            label: root.pkg.editable ? qsTr("Runs from") : qsTr("Installed from")
+            value: root.pkg.address
+        }
+        InfoItem {
+            label: qsTr("Commit")
+            value: root.pkg.commit.slice(0, 12)
+        }
+        InfoItem {
+            label: root.ownEnvironment ? qsTr("Size with everything it needs") : qsTr("Size")
+            value: Look.formatSize(root.pkg.size)
+        }
+        InfoItem {
+            label: qsTr("Python")
+            value: root.pkg.python
+        }
+        InfoItem {
+            label: qsTr("Folder")
+            value: root.pkg.location
+        }
+        InfoItem {
+            label: qsTr("Website")
+            value: root.pkg.homepage
+            link: true
+        }
+    }
+
+    Column {
+        visible: root.pkg.commands.length > 0
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: qsTr("Commands")
+        }
+
+        Flow {
+            width: parent.width
+            spacing: 8
+
+            Repeater {
+                model: root.pkg.commands
+
+                Pill {
+                    required property string modelData
+
+                    text: modelData
+                }
+            }
+        }
+    }
+
+    Links {
+        title: qsTr("Needed by")
+        model: root.pkg.neededBy
+    }
+
+    Column {
+        visible: root.pkg.alsoAffected.length > 0
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: qsTr("Needed by way of those")
+        }
+
+        Muted {
+            width: Math.min(parent.width, Look.textMaxWidth)
+            text: root.pkg.alsoAffected.join(", ")
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    Links {
+        title: qsTr("Needs")
+        showWanted: true
+        model: root.pkg.needs
+    }
+}

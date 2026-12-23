@@ -295,6 +295,14 @@ ScrollPage {
             active: Backend.gitEnabled
             onToggled: Backend.gitEnabled = !Backend.gitEnabled
         }
+
+        ToggleCard {
+            width: sources.width
+            title: qsTr("Python packages (experimental)")
+            description: qsTr("Shows what pip, pipx and uv installed, where each package came from and whether anything still needs it. For now it only looks and changes nothing.")
+            active: Backend.pythonEnabled
+            onToggled: Backend.pythonEnabled = !Backend.pythonEnabled
+        }
     }
 
     Section {

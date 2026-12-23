@@ -31,6 +31,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_flatpakEnabled = m_settings.value(u"flatpak/enabled"_s, false).toBool();
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
+    m_pythonEnabled = m_settings.value(u"python/enabled"_s, false).toBool();
     m_paruAvailable  = !QStandardPaths::findExecutable(u"paru"_s).isEmpty();
 
     connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
@@ -161,6 +162,17 @@ void Backend::setAppImagesEnabled(bool enabled) {
 void Backend::setGitEnabled(bool enabled) {
     if (store(m_gitEnabled, enabled, u"git/enabled"_s, &Backend::gitEnabledChanged) && enabled) {
         refreshProjects();
+    }
+}
+
+void Backend::setPythonEnabled(bool enabled) {
+    if (!store(m_pythonEnabled, enabled, u"python/enabled"_s, &Backend::pythonEnabledChanged)) {
+        return;
+    }
+    if (enabled) {
+        m_python.refresh();
+    } else {
+        m_python.clear();
     }
 }
 
@@ -450,6 +462,9 @@ void Backend::refreshSources() {
         m_flatpak.refresh();
     }
     refreshProjects();
+    if (m_pythonEnabled) {
+        m_python.refresh();  // pacman's packages depend on some, and an update may bring a new Python
+    }
     // only after the opt-in: the names of the installed packages are sent to the AUR
     if (m_aurEnabled) {
         m_aur.checkUpdates();

@@ -1,0 +1,155 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import CachyOS.PackageInstaller
+
+Item {
+    id: root
+
+    property string query
+    /// one of the kinds of PythonClient.list
+    property string kind: ""
+
+    readonly property PythonClient client: Backend.python
+    readonly property int stranded: countOf("stranded", client.revision)
+    readonly property int hiding: countOf("hiding", client.revision)
+
+    signal openPackage(string key)
+    signal openSettings
+
+    // pip leaves no message when it is run in a terminal
+    Component.onCompleted: if (Backend.pythonEnabled) client.refresh()
+
+    // `revision` only makes the bindings ask again after a change.
+    function countOf(kind: string, revision: int): int {
+        return client.countOf(kind)
+    }
+
+    function listed(kind: string, query: string, revision: int): list<pythonPackage> {
+        return client.list(kind, query)
+    }
+
+    function leftoverSize(revision: int): string {
+        return Look.formatSize(client.sizeOf("leftover"))
+    }
+
+    // the last one of a kind that has its own chip is gone
+    onStrandedChanged: if (stranded === 0 && kind === "stranded") kind = ""
+    onHidingChanged: if (hiding === 0 && kind === "hiding") kind = ""
+
+    EmptyState {
+        visible: !Backend.pythonEnabled
+        anchors.centerIn: root
+        title: qsTr("Python packages are turned off")
+        text: qsTr("Turn them on in the settings to see what pip, pipx and uv installed.")
+        action: qsTr("Open settings")
+        onTriggered: root.openSettings()
+    }
+
+    PageHeader {
+        id: pageHeader
+        visible: Backend.pythonEnabled
+        title: qsTr("Python")
+        subtitle: qsTr("What pip, pipx and uv installed. Experimental, and only for looking.")
+        actions: [
+            Muted {
+                anchors.verticalCenter: parent?.verticalCenter
+                text: qsTr("%n package(s)", "", list.count)
+            },
+            PillButton {
+                tone: "soft"
+                implicitHeight: 30
+                enabled: !root.client.loading
+                text: root.client.loading ? qsTr("Reading…") : qsTr("Read again")
+                onClicked: root.client.refresh()
+            }
+        ]
+
+        Notice {
+            visible: root.stranded > 0 && root.kind !== "stranded"
+            width: pageHeader.width - Look.gutter
+            tone: Notice.Warning
+            text: qsTr("%n package(s) no longer work, because the Python they were installed for is gone.", "", root.stranded)
+
+            PillButton {
+                size: "small"
+                tone: "soft"
+                text: qsTr("Show")
+                onClicked: root.kind = "stranded"
+            }
+        }
+
+        Notice {
+            visible: root.hiding > 0 && root.kind !== "hiding"
+            width: pageHeader.width - Look.gutter
+            tone: Notice.Warning
+            text: qsTr("%n package(s) are used instead of the copy from pacman. Programs of the system can break on that.", "", root.hiding)
+
+            PillButton {
+                size: "small"
+                tone: "soft"
+                text: qsTr("Show")
+                onClicked: root.kind = "hiding"
+            }
+        }
+
+        Flow {
+            width: pageHeader.width
+            spacing: 8
+
+            Repeater {
+                model: ListModel {
+                    ListElement { name: ""; label: qsTr("All"); always: true }
+                    ListElement { name: "apps"; label: qsTr("Apps"); always: true }
+                    ListElement { name: "libraries"; label: qsTr("Libraries"); always: true }
+                    ListElement { name: "leftover"; label: qsTr("Leftovers"); always: true }
+                    ListElement { name: "stranded"; label: qsTr("Not working"); always: false }
+                    ListElement { name: "hiding"; label: qsTr("In place of pacman's"); always: false }
+                }
+
+                Chip {
+                    required property string name
+                    required property string label
+                    required property bool always
+                    readonly property int total: name.length > 0 ? root.countOf(name, root.client.revision) : 0
+
+                    visible: always || total > 0
+                    text: total > 0 ? label + "  " + total : label
+                    current: root.kind === name
+                    onClicked: root.kind = name
+                }
+            }
+        }
+
+        Muted {
+            visible: root.kind === "leftover" && list.count > 0
+            width: pageHeader.width - Look.gutter
+            text: qsTr("These take up %1. They came along with something, and no installed package needs them now. Scripts of your own still might.").arg(root.leftoverSize(root.client.revision))
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    PageList {
+        id: list
+        visible: Backend.pythonEnabled
+        anchors.top: pageHeader.bottom
+        anchors.topMargin: 14
+        anchors.bottom: root.bottom
+        model: root.listed(root.kind, root.query, root.client.revision)
+
+        delegate: PythonRow {
+            width: list.rowWidth
+            onOpen: root.openPackage(modelData.key)
+        }
+    }
+
+    EmptyState {
+        visible: Backend.pythonEnabled && list.count === 0
+        anchors.centerIn: list
+        plain: true
+        busy: root.client.loading && root.client.count === 0
+        text: busy ? qsTr("Reading the installed packages…")
+            : root.client.count === 0 ? qsTr("Nothing here was installed with pip, pipx or uv.")
+            : root.query.trim().length > 0 ? qsTr("No Python packages match “%1”.").arg(root.query)
+            : root.kind === "leftover" ? qsTr("No leftovers.") : qsTr("None.")
+    }
+}

@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QHash>
+#include <QList>
+#include <QObject>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QtQml/qqmlregistration.h>
+
+#include <functional>
+
+/// A package on either end of a dependency.
+struct PythonLink {
+    Q_GADGET
+    QML_VALUE_TYPE(pythonLink)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString key MEMBER key FINAL)
+    Q_PROPERTY(QString wanted MEMBER wanted FINAL)
+    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_PROPERTY(bool packaged MEMBER packaged FINAL)
+    Q_PROPERTY(bool optional MEMBER optional FINAL)
+    Q_PROPERTY(bool fits MEMBER fits FINAL)
+
+ public:
+    QString name;
+    QString key;      ///< of the PythonPackage; empty when it is not in the list
+    QString wanted;   ///< the versions that are asked for; empty for any
+    QString version;  ///< the installed one; empty when it is missing
+    bool packaged = false;  ///< pacman installed it
+    bool optional = false;  ///< things work without it
+    bool fits     = true;   ///< the installed version is one of those that are asked for
+
+    bool operator==(const PythonLink&) const = default;
+};
+
+/// A Python package that pacman did not install, or an app with an environment of its own.
+struct PythonPackage {
+    Q_GADGET
+    QML_VALUE_TYPE(pythonPackage)
+    Q_PROPERTY(QString key MEMBER key FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_PROPERTY(QString summary MEMBER summary FINAL)
+    Q_PROPERTY(QString homepage MEMBER homepage FINAL)
+    Q_PROPERTY(QString origin MEMBER origin FINAL)
+    Q_PROPERTY(QString installer MEMBER installer FINAL)
+    Q_PROPERTY(QString address MEMBER address FINAL)
+    Q_PROPERTY(QString commit MEMBER commit FINAL)
+    Q_PROPERTY(QString location MEMBER location FINAL)
+    Q_PROPERTY(QString python MEMBER python FINAL)
+    Q_PROPERTY(QString status MEMBER status FINAL)
+    Q_PROPERTY(QString hidden MEMBER hidden FINAL)
+    Q_PROPERTY(QStringList commands MEMBER commands FINAL)
+    Q_PROPERTY(QList<PythonLink> needs MEMBER needs FINAL)
+    Q_PROPERTY(QList<PythonLink> neededBy MEMBER neededBy FINAL)
+    Q_PROPERTY(QStringList alsoAffected MEMBER alsoAffected FINAL)
+    Q_PROPERTY(qint64 size MEMBER size FINAL)
+    Q_PROPERTY(bool system MEMBER system FINAL)
+    Q_PROPERTY(bool editable MEMBER editable FINAL)
+
+ public:
+    QString key;        ///< where its record is, which tells copies of one package apart
+    QString name;
+    QString version;
+    QString summary;
+    QString homepage;
+    QString origin;     ///< "pip", "pipx", "uv", "git", "folder", "file" (or a link to one), "sudo" or "other"
+    QString installer;  ///< the program that installed it, as it calls itself
+    QString address;    ///< the link or the folder it was installed from; empty for the package index
+    QString commit;     ///< of a git link
+    QString location;   ///< the folder it is in
+    QString python;     ///< the Python it was installed for, such as "3.14"
+    /// Whether it is still of use:
+    /// "wanted": installed for itself, and has commands or something that needs it
+    /// "needed": came along with something that still needs it
+    /// "optional": an optional part of something that is installed uses it
+    /// "unclear": installed for itself, but nothing here shows what for
+    /// "leftover": came along with something, and nothing needs it now
+    /// "stranded": for a Python that is gone, so it does not work
+    QString status;
+    QString hidden;  ///< version of pacman's copy that this one is used instead of; empty for the same or none
+    QStringList commands;
+    QList<PythonLink> needs;
+    QList<PythonLink> neededBy;
+    QStringList alsoAffected;  ///< what needs it through one of `neededBy`
+    qint64 size   = 0;
+    bool system   = false;  ///< in a folder of the system, where changing it needs root
+    bool editable = false;  ///< runs from the folder in `address`
+
+    bool operator==(const PythonPackage&) const = default;
+};
+
+namespace python {
+
+/// The folders to look in.
+struct Places {
+    QString user;           ///< with the packages of the user in lib/python3.X/site-packages, usually ~/.local
+    QString system;         ///< the same for everyone, /usr
+    QStringList pipx;       ///< each with one environment per app
+    QStringList systemPipx; ///< the same for everyone
+    QStringList uv;         ///< the same, made by uv
+};
+
+/// Those of this computer, and of the user's settings.
+Places places();
+
+/// Which of some files belong to pacman packages.
+using OwnedOf = std::function<QSet<QString>(const QSet<QString>&)>;
+
+/// Everything in `places`, sorted by name. Only reads files: starting Python could run code of
+/// the packages. Not for the GUI thread.
+QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf);
+
+}  // namespace python
