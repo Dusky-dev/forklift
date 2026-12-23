@@ -24,7 +24,8 @@ constexpr std::array HELPER_KINDS{Transaction::Install, Transaction::Remove, Tra
     Transaction::Apply, Transaction::InstallNeeded};
 /// Nothing is installed or removed, so there is no plan to work out.
 constexpr std::array MARK_KINDS{Transaction::MarkExplicit, Transaction::MarkDependency};
-constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup};
+constexpr std::array FLATPAK_KINDS{Transaction::FlatpakInstall, Transaction::FlatpakRemove, Transaction::FlatpakUpdate, Transaction::FlatpakSetup,
+    Transaction::FlatpakApply};
 
 /// What the helper is asked to do. No default: a new kind has to be named here.
 QString helperVerb(Transaction::Kind kind) {
@@ -44,7 +45,8 @@ QString helperVerb(Transaction::Kind kind) {
     case Transaction::FlatpakInstall:
     case Transaction::FlatpakRemove:
     case Transaction::FlatpakUpdate:
-    case Transaction::FlatpakSetup: break;
+    case Transaction::FlatpakSetup:
+    case Transaction::FlatpakApply: break;
     }
     return {};
 }
@@ -99,6 +101,7 @@ QString Transaction::title() const {
     case Upgrade: return m_targets.isEmpty() ? tr("Update the system") : tr("Update the selected packages");
     case FlatpakUpdate: return tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
+    case FlatpakApply: return tr("Apply the pending Flatpak changes");
     case RateMirrors: return tr("Rank the mirrors");
     case RefreshFiles: return tr("Download file lists");
     case Apply: return tr("Apply the pending changes");
@@ -118,6 +121,17 @@ QString Transaction::summary() const {
         return tr("The app will be removed, and with it the runtimes that no other app needs. Its data in your home directory is kept.");
     case FlatpakUpdate: return tr("Every installed Flatpak app and runtime will be updated.");
     case FlatpakSetup: return tr("Flathub will be added as an app source for all users.");
+    case FlatpakApply: {
+        QStringList lines;
+        if (!m_targets.isEmpty()) {
+            lines << tr("Install: %1.").arg(m_targets.join(", "_L1));
+        }
+        if (!m_removals.isEmpty()) {
+            lines << tr("Remove: %1. Runtimes that no other app needs go with them, and app data in your home directory is kept.").arg(m_removals.join(", "_L1));
+        }
+        lines << tr("Flatpak asks for permission itself if that is required.");
+        return lines.join("\n\n"_L1);
+    }
     case Upgrade:
         return m_targets.isEmpty()
             ? tr("The package databases will be refreshed and every available update installed.")
@@ -169,6 +183,7 @@ QString Transaction::confirmLabel() const {
     case Upgrade:
     case FlatpakUpdate: return tr("Update");
     case FlatpakSetup: return tr("Add");
+    case FlatpakApply: return tr("Apply");
     case RateMirrors: return tr("Rank");
     case RefreshFiles: return tr("Download");
     case MarkExplicit:
@@ -308,6 +323,23 @@ void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStr
     if (!cleanup.isEmpty()) {
         // Removing unused Flatpak runtimes is best effort.
         m_followUps = {{cleanup, {}, true}};
+    }
+}
+
+void Transaction::prepareFlatpakChanges(const QStringList& install, const QStringList& remove, const QList<QStringList>& runs,
+    const QList<QStringList>& cleanups) {
+    if (m_state != Idle || runs.isEmpty()) {
+        return;
+    }
+    m_program          = u"flatpak"_s;
+    m_args             = runs.first();
+    m_workingDirectory = u"/"_s;
+    begin(FlatpakApply, install, remove);
+    for (const auto& run : runs.sliced(1)) {
+        m_followUps.append({run, tr("Some of the Flatpak changes were made, but not all of them.")});
+    }
+    for (const auto& cleanup : cleanups) {
+        m_followUps.append({cleanup, {}, true});
     }
 }
 

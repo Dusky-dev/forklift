@@ -79,6 +79,7 @@ class Backend : public QObject {
     Q_PROPERTY(QStringList pendingRemove READ pendingRemove NOTIFY pendingChanged FINAL)
     /// AUR packages to build; each one is reviewed before it is built.
     Q_PROPERTY(QList<AurPackage> pendingAur READ pendingAur NOTIFY pendingChanged FINAL)
+    Q_PROPERTY(QList<PendingFlatpak> pendingFlatpak READ pendingFlatpak NOTIFY pendingChanged FINAL)
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY pendingChanged FINAL)
     /// Installed packages ticked to do something with all of them. Nothing happens to them yet.
     Q_PROPERTY(QStringList marked READ marked NOTIFY markedChanged FINAL)
@@ -141,6 +142,7 @@ class Backend : public QObject {
     QStringList pendingInstall() const { return m_pending.install; }
     QStringList pendingRemove() const { return m_pending.remove; }
     QList<AurPackage> pendingAur() const { return m_pending.aur; }
+    QList<PendingFlatpak> pendingFlatpak() const { return m_pending.flatpak; }
     int pendingCount() const { return m_pending.count(); }
     Q_INVOKABLE bool isPending(const QString& name) const;
     Q_INVOKABLE void togglePending(const QString& name);
@@ -148,6 +150,11 @@ class Backend : public QObject {
     Q_INVOKABLE bool isAurPending(const QString& name) const;
     Q_INVOKABLE void toggleAurPending(const AurPackage& pkg);
     /// Adds many at once: the installed ones for removal, or the others for installing.
+    /// `copy` is the installed copy to remove; without it the app `id` is to be installed.
+    Q_INVOKABLE bool isFlatpakPending(const QString& id, const QString& copy) const;
+    Q_INVOKABLE void toggleFlatpakPending(const QString& id, const QString& copy);
+    /// Prepares every pending Flatpak change as one operation.
+    Q_INVOKABLE void applyPendingFlatpak();
     Q_INVOKABLE void queueMany(const QStringList& names, bool installed);
     Q_INVOKABLE void clearPending();
     /// Prepares every pending change of the repositories as one operation. The AUR packages are
@@ -195,9 +202,6 @@ class Backend : public QObject {
     /// Builds several reviewed AUR packages in one paru run.
     Q_INVOKABLE void installManyFromAur(const QStringList& names);
 
-    Q_INVOKABLE void installFlatpak(const QString& id);
-    /// Removes one installed copy, named by its `key`.
-    Q_INVOKABLE void removeFlatpak(const QString& key);
     /// Updates every installed Flatpak app and runtime.
     Q_INVOKABLE void updateFlatpaks();
     /// Sets up Flathub as a system-wide remote.
@@ -222,6 +226,8 @@ class Backend : public QObject {
     void notice(const QString& text);
 
  private:
+    /// Takes off the Flatpak changes that have nothing left to do.
+    void prunePendingFlatpak();
     void onLoaded(std::expected<catalog::LoadResult, QString> result);
     /// Leads from one step of a source build to the next.
     void connectSource();

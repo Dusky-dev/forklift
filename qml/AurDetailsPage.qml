@@ -34,6 +34,10 @@ ScrollPage {
     // that is enough, the rest is what was trusted before.
     readonly property bool changesOnly: Backend.aur.changes.length > 0
     readonly property bool pending: Backend.pendingCount > 0 && Backend.isAurPending(info.name)
+    /// Opened to build what it was given, from the queue or the updates, and not just to look.
+    property bool applying: false
+    /// Looking at a package that is not installed: nothing is built from here.
+    readonly property bool browsing: !applying && !info.installed
 
     PackageRelations {
         id: relations
@@ -80,7 +84,8 @@ ScrollPage {
     spacing: 20
 
     Component.onCompleted: {
-        if (queue.length === 0) {
+        applying = queue.length > 0
+        if (!applying) {
             queue = [item]
         }
         singleRequest = queue.length === 1
@@ -198,22 +203,29 @@ ScrollPage {
         }
 
         PillButton {
-            visible: root.info.installed && !root.queued
+            visible: root.info.installed && !root.applying
             implicitWidth: 150
             tone: "danger"
-            text: qsTr("Remove")
-            onClicked: Backend.remove(root.info.name)
+            text: root.pending ? qsTr("Will be removed") : qsTr("Remove")
+            onClicked: Backend.toggleAurPending(root.info)
         }
 
         PillButton {
-            visible: !root.info.inRepos && root.singleRequest && root.position === 0
+            visible: root.browsing && !root.info.inRepos
             implicitWidth: 150
-            tone: root.pending && root.info.installed ? "danger" : "soft"
-            text: root.info.installed
-                ? (root.pending ? qsTr("In removal") : qsTr("Add to removal"))
-                : (root.pending ? qsTr("Will be installed") : qsTr("Add to install"))
+            size: "large"
+            tone: root.pending ? "soft" : "primary"
+            text: root.pending ? qsTr("Will be installed") : qsTr("Install")
             onClicked: Backend.toggleAurPending(root.info)
         }
+    }
+
+    Muted {
+        visible: root.browsing && !root.info.inRepos
+        width: parent.width
+        text: qsTr("Install puts the package in the queue. You confirm that you trust its files when you apply the queue.")
+        font.pixelSize: Look.fontBody
+        wrapMode: Text.WordWrap
     }
 
     Notice {
@@ -383,6 +395,7 @@ ScrollPage {
         // after the whole recipe, or under the changes when they are all there is to read
         Column {
             id: confirmation
+            visible: !root.browsing
             parent: root.changesOnly ? earlyConfirm : review
             width: review.width
             spacing: 10

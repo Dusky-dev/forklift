@@ -11,6 +11,7 @@ Item {
 
     signal openPackage(string name)
     signal openAur(item: aurPackage)
+    signal openFlatpak(string appId, string copy)
     signal apply
 
     PageHeader {
@@ -45,6 +46,7 @@ Item {
         // in the order it is done
         model: Backend.pendingInstall.map(name => ({"name": name, "kind": "install"}))
             .concat(Backend.pendingRemove.map(name => ({"name": name, "kind": "remove"})))
+            .concat(Backend.pendingFlatpak.map(app => ({"name": app.title, "kind": "flatpak", "app": app})))
             .concat(Backend.pendingAur.map(item => ({"name": item.name, "kind": "aur", "item": item})))
 
         delegate: PackageRow {
@@ -52,25 +54,30 @@ Item {
 
             required property var modelData
             readonly property bool fromAur: modelData.kind === "aur"
-            readonly property packageInfo pkg: Backend.package(modelData.name)
+            readonly property bool fromFlatpak: modelData.kind === "flatpak"
+            readonly property packageInfo pkg: Backend.package(fromFlatpak ? "" : modelData.name)
 
             width: list.rowWidth
-            pkgName: modelData.name
+            pkgName: fromFlatpak ? "flatpak/" + modelData.app.id : modelData.name
             title: pkg.title.length > 0 ? pkg.title : modelData.name
-            summary: fromAur ? modelData.item.description : pkg.summary
-            source: fromAur ? "aur" : pkg.source
+            summary: fromAur ? modelData.item.description : fromFlatpak ? modelData.app.id : pkg.summary
+            source: fromAur ? "aur" : fromFlatpak ? "flatpak" : pkg.source
             queueable: true
             queued: true
-            forRemoval: modelData.kind === "remove"
+            forRemoval: modelData.kind === "remove" || (fromFlatpak && modelData.app.removal)
             onToggleQueued: {
                 if (fromAur)
                     Backend.toggleAurPending(modelData.item);
+                else if (fromFlatpak)
+                    Backend.toggleFlatpakPending(modelData.app.id, modelData.app.key);
                 else
                     Backend.togglePending(modelData.name);
             }
             onClicked: {
                 if (fromAur)
                     root.openAur(modelData.item);
+                else if (fromFlatpak)
+                    root.openFlatpak(modelData.app.id, modelData.app.key);
                 else
                     root.openPackage(modelData.name);
             }
@@ -82,6 +89,6 @@ Item {
         visible: Backend.pendingCount === 0
         glyph: "M4 6h11M4 12h11M4 18h7M18 14v6M15 17h6"
         title: qsTr("Nothing is pending")
-        text: qsTr("Click the install or remove icon of an app to collect it here, then apply everything in one go.")
+        text: qsTr("Press Install or Remove on an app to collect it here, then apply everything in one go.")
     }
 }
