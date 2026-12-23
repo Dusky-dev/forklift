@@ -74,7 +74,7 @@ Item {
         // these are not part of a system update
         Notice {
             width: pageHeader.width
-            text: Backend.gitUpdateCount > 0 ? qsTr("%n project(s) on the Git page have a newer release.", "", Backend.gitUpdateCount) : ""
+            text: Backend.gitUpdateCount > 0 ? qsTr("%n project(s) on the Git page have something new.", "", Backend.gitUpdateCount) : ""
 
             PillButton {
                 size: "small"
