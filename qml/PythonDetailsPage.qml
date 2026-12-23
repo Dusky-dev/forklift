@@ -171,6 +171,7 @@ ScrollPage {
             case "wanted": return root.ownEnvironment ? qsTr("You installed it. It has an environment of its own, so nothing else depends on it.")
                 : root.pkg.neededBy.length > 0 ? qsTr("You installed it, and other packages use it.") : qsTr("You installed it, and it has commands.");
             case "needed": return qsTr("It came along with another package that still needs it.");
+            case "used": return qsTr("Your own code imports it.");
             case "optional": return qsTr("It came along with something, and is an optional part of %1. pip does not note whether you asked for that part.").arg(root.pkg.neededBy[0]?.name ?? "");
             case "unclear": return qsTr("Only you know if it is still needed. It was asked for by name, but has no commands and no installed package uses it. Scripts of your own might.");
             case "leftover": return qsTr("Leftover: it came along with something, and no installed package needs it now. Scripts of your own still might.");
@@ -291,6 +292,10 @@ ScrollPage {
             text: root.removal.commands.length > 0 ? qsTr("These commands disappear: %1").arg(root.removal.commands.join(", ")) : ""
         }
         Effect {
+            color: Look.danger
+            text: root.removal.usedBy.length > 0 ? qsTr("%n file(s) of your own can't import it any more.", "", root.removal.usedBy.length) : ""
+        }
+        Effect {
             text: root.pkg.fallback.length > 0 ? qsTr("Version %1 in the system's folder is used from then on.").arg(root.pkg.fallback) : ""
         }
         Effect {
@@ -309,6 +314,49 @@ ScrollPage {
                 Backend.setPythonPending(all && root.action.length === 0 ? [root.key, ...root.removal.leftovers] : root.removal.leftovers, all ? "remove" : "");
             }
         }
+    }
+
+    component Files: Column {
+        id: files
+
+        property alias title: filesHeading.text
+        property alias note: filesNote.text
+        property list<string> paths
+        readonly property int shown: 12
+
+        visible: paths.length > 0
+        width: root.width - 2 * Look.pagePadding
+        spacing: 10
+
+        SectionTitle {
+            id: filesHeading
+        }
+
+        Muted {
+            id: filesNote
+            visible: text.length > 0
+            width: Math.min(files.width, Look.textMaxWidth)
+            wrapMode: Text.WordWrap
+        }
+
+        PlainText {
+            width: files.width
+            text: Backend.python.shortPaths(files.paths.slice(0, files.shown)).join("\n")
+                + (files.paths.length > files.shown ? "\n" + qsTr("and %n more", "", files.paths.length - files.shown) : "")
+            lineHeight: 1.25
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+        }
+    }
+
+    Files {
+        title: qsTr("Used by your code")
+        paths: root.pkg.usedBy
+    }
+
+    Files {
+        title: qsTr("Also imported by")
+        note: qsTr("These belong to projects with an environment of their own, so they probably use another copy.")
+        paths: root.pkg.usedApart
     }
 
     Links {

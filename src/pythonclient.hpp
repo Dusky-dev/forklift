@@ -11,7 +11,10 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 #include <QtQml/qqmlregistration.h>
+
+#include <atomic>
 
 /// The Python packages that pacman did not install, and what could be done with them. Changes nothing itself.
 class PythonClient : public QObject {
@@ -29,6 +32,12 @@ class PythonClient : public QObject {
     Q_PROPERTY(QStringList updateFailures READ updateFailures NOTIFY checkingUpdatesChanged FINAL)
     /// New apps are installed with uv.
     Q_PROPERTY(bool uvAvailable READ uvAvailable NOTIFY uvAvailableChanged FINAL)
+    /// Where the user's own code is, which is looked through for what it imports.
+    Q_PROPERTY(QStringList codeFolders READ codeFolders NOTIFY codeFoldersChanged FINAL)
+    /// How many files with Python code are in those.
+    Q_PROPERTY(int codeCount READ codeCount NOTIFY codeChanged FINAL)
+    /// False when there was too much to look through all of it.
+    Q_PROPERTY(bool codeComplete READ codeComplete NOTIFY codeChanged FINAL)
     Q_PROPERTY(PythonIndex* index READ index CONSTANT FINAL)
 
  public:
@@ -46,6 +55,15 @@ class PythonClient : public QObject {
     QStringList updateFailures() const { return m_checker.failed(); }
     const python::Latest& latest() const { return m_checker.latest(); }
     bool uvAvailable() const { return m_uvAvailable; }
+    QStringList codeFolders() const { return m_codeFolders; }
+    int codeCount() const { return m_codeCount; }
+    bool codeComplete() const { return m_code.complete; }
+    /// The folders that were chosen before, without reading anything yet.
+    void setCodeFolders(const QStringList& folders);
+    Q_INVOKABLE void addCodeFolder(const QUrl& folder);
+    Q_INVOKABLE void removeCodeFolder(const QString& folder);
+    /// Paths as people write them, with ~ for the home folder.
+    Q_INVOKABLE QStringList shortPaths(const QStringList& paths) const;
     PythonIndex* index() { return &m_index; }
 
     /// Asks for newer versions once the packages are read, unless that was done in the last hour.
@@ -89,13 +107,25 @@ class PythonClient : public QObject {
     void updatesChanged();
     void checkingUpdatesChanged();
     void uvAvailableChanged();
+    void codeFoldersChanged();
+    void codeChanged();
 
  private:
     void startCheck();
     void collectUpdates();
+    void changeCodeFolders(const QStringList& folders);
     void setPackages(const QList<PythonPackage>& packages);
 
-    QFutureWatcher<QList<PythonPackage>> m_scanning;
+    struct Scanned {
+        QList<PythonPackage> packages;
+        python::Code code;
+    };
+
+    QFutureWatcher<Scanned> m_scanning;
+    std::atomic<bool> m_stopping = false;
+    QStringList m_codeFolders;
+    python::Code m_code;  ///< kept, so that only what changed is read again
+    int m_codeCount = 0;
     PythonUpdates m_checker;
     PythonIndex m_index;
     QList<PythonUpdate> m_updates;

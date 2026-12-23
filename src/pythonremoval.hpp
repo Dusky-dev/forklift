@@ -17,6 +17,7 @@ struct PythonRemoval {
     Q_PROPERTY(QList<PythonLink> breaks MEMBER breaks FINAL)
     Q_PROPERTY(QStringList alsoBreaks MEMBER alsoBreaks FINAL)
     Q_PROPERTY(QStringList commands MEMBER commands FINAL)
+    Q_PROPERTY(QStringList usedBy MEMBER usedBy FINAL)
     Q_PROPERTY(QStringList leftovers MEMBER leftovers FINAL)
     Q_PROPERTY(QStringList leftoverNames MEMBER leftoverNames FINAL)
     Q_PROPERTY(qint64 leftoverSize MEMBER leftoverSize FINAL)
@@ -26,6 +27,7 @@ struct PythonRemoval {
     QList<PythonLink> breaks;   ///< what stays and needs one of them
     QStringList alsoBreaks;     ///< what needs one of `breaks`, by name
     QStringList commands;       ///< that are gone afterwards
+    QStringList usedBy;         ///< files of the user's own code that can't import one of them any more
     QStringList leftovers;      ///< keys of what nothing needs any more afterwards
     QStringList leftoverNames;
     qint64 leftoverSize = 0;
