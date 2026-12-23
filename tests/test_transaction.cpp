@@ -172,7 +172,7 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
 
     // What a build needs is installed as a dependency, the packages asked for included.
     tx.prepare(Transaction::InstallNeeded, {u"bonus"_s});
-    REQUIRE(changed.wait());
+    REQUIRE(planned());
     REQUIRE(tx.planError().isEmpty());
     tx.confirm();
     REQUIRE(done.wait());
