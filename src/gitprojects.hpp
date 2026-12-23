@@ -9,7 +9,7 @@
 #include <optional>
 
 /// The projects whose releases the user follows without installing anything from them, the
-/// packages and programs that came from one, and the text both are kept as. Nothing is read, written or fetched here.
+/// packages and programs that came from one, the folders with a clone of one, and the text both are kept as. Nothing is read, written or fetched here.
 namespace gitprojects {
 
 /// No record larger than this is read.
@@ -51,10 +51,20 @@ struct Binary {
     bool operator==(const Binary&) const = default;
 };
 
+/// A folder with a clone of a project, see CloneClient. How it stands is read from the clone.
+struct Clone {
+    QString path;
+    QString url;        ///< where it is from
+    bool made = false;  ///< Forklift cloned it; the user did not add a folder they had
+
+    bool operator==(const Clone&) const = default;
+};
+
 struct Record {
     QList<Project> projects;
     QList<Package> packages;
     QList<Binary> binaries{};
+    QList<Clone> clones{};
 
     bool operator==(const Record&) const = default;
 };
