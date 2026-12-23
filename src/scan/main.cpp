@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
         const QDir old(parser.value(since));
         const auto before = pkgscan::readText(old.filePath(u"PKGBUILD"_s));
         if (!before) {
-            err << "cachyos-pi-scan: cannot read " << old.filePath(u"PKGBUILD"_s) << '\n';
+            err << "forklift-scan: cannot read " << old.filePath(u"PKGBUILD"_s) << '\n';
             return EXIT_UNREADABLE;
         }
         const auto changes = pkgscan::compareRecipes(
