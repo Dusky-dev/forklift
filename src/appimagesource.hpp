@@ -106,6 +106,7 @@ qsizetype choose(const QList<Asset>& assets, const QString& variant, bool guesse
 const Asset* newerAsset(const Release& release, const Tracking& tracked);
 /// The same for the packages of the release.
 const Asset* newerPackage(const Release& release, const Tracking& tracked);
+/// For a program in a bin folder: from the AppImages if it is tracked as one.
 const Asset* newerProgram(const Release& release, const Tracking& tracked);
 
 }  // namespace appimage

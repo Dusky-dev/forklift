@@ -257,6 +257,7 @@ void BinaryClient::list() {
                 .release  = {},
                 .update   = {},
                 .system   = isSystem(found.path),
+                .appImage = appimage::isAppImage(found.path),
             };
         }
     }

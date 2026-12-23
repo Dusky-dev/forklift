@@ -349,7 +349,9 @@ const Asset* newerPackage(const Release& release, const Tracking& tracked) {
 }
 
 const Asset* newerProgram(const Release& release, const Tracking& tracked) {
-    return newer(release.programs, release.tag, tracked);
+    // an AppImage kept as a program, under whatever name, is continued by the next AppImage
+    const bool bundle = tracked.variant.endsWith(".appimage"_L1);
+    return newer(bundle ? release.assets : release.programs, release.tag, tracked);
 }
 
 }  // namespace appimage

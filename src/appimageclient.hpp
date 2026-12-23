@@ -214,6 +214,7 @@ class AppImageClient : public QObject {
     /// Where `offer` is from, and the packages and programs it lists, in that order.
     const appimage::Source& offeredSource() const { return m_offeredSource; }
     const QList<appimage::Asset>& offeredPackages() const { return m_offeredPackages; }
+    const QList<appimage::Asset>& offeredAppImages() const { return m_offeredAssets; }
     const QList<appimage::Asset>& offeredPrograms() const { return m_offeredPrograms; }
     /// The PKGBUILD among the files of the release.
     const std::optional<appimage::Asset>& offeredRecipe() const { return m_offeredRecipe; }

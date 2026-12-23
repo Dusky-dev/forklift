@@ -29,6 +29,22 @@ class TestAppImage : public QObject {
     Q_OBJECT
 
  private slots:
+    void programThatIsAnAppImage() {
+        const auto file = [](qint64 id, const QString& name) {
+            return appimage::Asset{.id = id, .name = name, .url = QUrl(u"https://github.com/o/r/releases/download/v2/"_s + name), .size = 1, .sha256 = {}};
+        };
+        const appimage::Release release{.tag = u"v2"_s,
+            .assets   = {file(1, u"tool-desktop-2-linux-x86_64.AppImage"_s)},
+            .packages = {},
+            .programs = {file(2, u"tool-2-linux-x86_64.tar.gz"_s)}};
+        appimage::Tracking tracked{.source = u"github:o/r"_s, .asset = 9, .variant = appimage::variant(u"tool-desktop-1-linux-x86_64.AppImage"_s), .release = u"v1"_s};
+        const auto* newer = appimage::newerProgram(release, tracked);
+        QVERIFY(newer != nullptr);
+        QCOMPARE(newer->id, 1);
+        tracked.variant = appimage::variant(u"tool-1-linux-x86_64.tar.gz"_s);
+        QCOMPARE(appimage::newerProgram(release, tracked)->id, 2);
+    }
+
     void packagesOfRelease() {
         const auto release = appimage::parseRelease(releaseJson(u"v2.0"_s, {
             file(1, u"app-2.0-1-x86_64.pkg.tar.zst"_s), file(2, u"app-debug-2.0-1-x86_64.pkg.tar.zst"_s),

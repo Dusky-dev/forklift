@@ -30,6 +30,7 @@ struct BinaryItem {
     Q_PROPERTY(QString release MEMBER release FINAL)
     Q_PROPERTY(QString update MEMBER update FINAL)
     Q_PROPERTY(bool system MEMBER system FINAL)
+    Q_PROPERTY(bool appImage MEMBER appImage FINAL)
 
  public:
     QString path;
@@ -41,6 +42,7 @@ struct BinaryItem {
     QString release;   ///< the installed one; empty when it is not known
     QString update;    ///< the release that can be installed; empty when there is none known
     bool system = false;  ///< in a folder of the system, where changing it needs root
+    bool appImage = false;  ///< the file is an AppImage, saved under any name
 
     bool operator==(const BinaryItem&) const = default;
 };
