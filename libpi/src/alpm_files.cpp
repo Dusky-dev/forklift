@@ -80,6 +80,39 @@ auto read_file_list(const std::string& path, const std::string& name) -> FileLis
     return result;
 }
 
+auto find_owners(const std::string& path, std::span<const std::string> paths) -> std::vector<Owner> {
+    const std::unique_ptr<archive, decltype(&archive_read_free)> reader{archive_read_new(), &archive_read_free};
+    archive_read_support_filter_all(reader.get());
+    archive_read_support_format_all(reader.get());
+    if (archive_read_open_filename(reader.get(), path.c_str(), 65536) != ARCHIVE_OK) {
+        return {};
+    }
+    std::vector<Owner> owners;
+    archive_entry* entry{};
+    while (archive_read_next_header(reader.get(), &entry) == ARCHIVE_OK) {
+        const std::string_view member = archive_entry_pathname(entry);
+        const auto slash              = member.find('/');
+        if (slash == std::string_view::npos || member.substr(slash + 1) != "files") {
+            continue;
+        }
+        const auto directory = member.substr(0, slash);
+        const auto release   = directory.rfind('-');
+        const auto version   = release == std::string_view::npos || release == 0 ? release : directory.rfind('-', release - 1);
+        if (version == std::string_view::npos) {
+            continue;
+        }
+        const std::string name{directory.substr(0, version)};
+        const auto text = read_data(reader.get());
+        for (const auto& wanted : paths) {
+            // the lists have no leading slash, and a line for each file
+            if (text.contains('\n' + wanted.substr(1) + '\n')) {
+                owners.emplace_back(wanted, name);
+            }
+        }
+    }
+    return owners;
+}
+
 auto read_member(const std::string& path, std::string_view name) -> Result<std::string> {
     constexpr la_int64_t kMaxSize = 1024 * 1024;
 

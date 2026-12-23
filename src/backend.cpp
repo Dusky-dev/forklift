@@ -39,6 +39,9 @@ Backend::Backend(IconProvider* icons, QObject* parent)
                 m_source.installed(built);
             }
         }
+        if (success && !m_transaction.strays().isEmpty() && (m_transaction.kind() == Transaction::InstallFile || m_transaction.kind() == Transaction::RemoveFile)) {
+            m_binaries.forget(m_transaction.strays());
+        }
         // a Flatpak operation leaves the pacman databases alone
         if (m_transaction.isFlatpak()) {
             if (success && m_transaction.kind() == Transaction::FlatpakApply) {
@@ -46,8 +49,8 @@ Backend::Backend(IconProvider* icons, QObject* parent)
                 emit pendingChanged();
             }
             m_flatpak.refresh();
-        } else if (m_transaction.kind() != Transaction::RateMirrors) {
-            // ranking the mirrors changes no package
+        } else if (m_transaction.kind() != Transaction::RateMirrors && m_transaction.kind() != Transaction::RemoveFile) {
+            // ranking the mirrors, or deleting a file that is of none, changes no package
             reload();
         }
     });
@@ -180,6 +183,13 @@ void Backend::fetchProgram(int file) {
     }
 }
 
+void Backend::removeStray(const QString& path) {
+    if (m_transaction.state() == Transaction::Idle) {
+        m_transaction.prepareFileRemoval(path);
+        m_transaction.confirm();
+    }
+}
+
 void Backend::linkProgram(const QString& path, int file) {
     const auto& programs = m_appImages.offeredPrograms();
     const auto offer     = m_appImages.offer();
@@ -217,7 +227,10 @@ void Backend::connectSource() {
             m_transaction.prepareBuild(name, m_source.startBuild());
         }
     });
-    connect(&m_source, &SourceClient::packaged, &m_git, &GitClient::reviewBuilt);
+    connect(&m_source, &SourceClient::packaged, &m_git,
+        [this](const QString& path, const QByteArray& sha256, const gitprojects::Package& package) { m_git.reviewBuilt(path, sha256, package); });
+    connect(&m_binaries, &BinaryClient::packaged, &m_git, &GitClient::reviewBuilt);
+    connect(&m_git, &GitClient::updateOfPrograms, &m_binaries, &BinaryClient::fetchPackage);
     // the next step comes by itself; only a failure is left on screen
     connect(
         &m_transaction, &Transaction::finished, this,
@@ -236,9 +249,9 @@ void Backend::connectSource() {
         Qt::QueuedConnection);
 }
 
-void Backend::installReviewed() {
+void Backend::installReviewed(const QStringList& strays) {
     if (const auto review = m_git.review(); !review.name.isEmpty() && review.problem.isEmpty()) {
-        m_transaction.prepareFile(review.name, m_git.reviewedPath(), m_git.reviewedSum());
+        m_transaction.prepareFile(review.name, m_git.reviewedPath(), m_git.reviewedSum(), strays);
     }
 }
 

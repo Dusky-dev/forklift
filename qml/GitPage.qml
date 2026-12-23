@@ -160,7 +160,7 @@ Item {
         Notice {
             width: pageHeader.width
             tone: Notice.Warning
-            text: root.binaries.outsidePath && root.binaries.tracked.length > 0
+            text: root.binaries.outsidePath && root.binaries.tracked.some(program => !program.system)
                 ? qsTr("Your shell does not look for programs in %1. Add the folder to PATH to start them by name.").arg(root.binaries.folder) : ""
         }
     }
@@ -419,7 +419,7 @@ Item {
 
             Muted {
                 width: others.width
-                text: qsTr("These are in your bin folders or the system’s, and Forklift knows no project or package they are from. Link one to its project to hear of new releases. Forklift does not change files in /usr/bin and /usr/local/bin.")
+                text: qsTr("These are in your bin folders or the system’s, and Forklift knows no project or package they are from. Link one to its project to get updates for it. In /usr/bin and /usr/local/bin, an update is a package that takes the place of the file.")
                 wrapMode: Text.WordWrap
             }
 
@@ -430,6 +430,7 @@ Item {
                     width: others.width
                     busy: root.fetchingAny
                     onLink: linkDialog.openToLink(modelData)
+                    onRemove: programRemoveDialog.openFor(modelData)
                 }
             }
         }

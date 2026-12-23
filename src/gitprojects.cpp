@@ -48,6 +48,10 @@ std::optional<Record> parse(const QByteArray& text) {
             .variant     = entry["variant"_L1].toString(),
             .recipe      = entry["recipe"_L1].toString(),
         };
+        const auto programs = entry["programs"_L1].toArray();
+        for (const auto& program : programs) {
+            package.programs << Package::Program{.name = program["name"_L1].toString(), .program = program["program"_L1].toString()};
+        }
         if (!package.name.isEmpty() && !package.version.isEmpty() && appimage::sourceFromValue(package.source)
             && !std::ranges::contains(record.packages, package.name, &Package::name)) {
             record.packages << std::move(package);
@@ -90,6 +94,13 @@ QByteArray serialize(const Record& record) {
             {u"preReleases"_s, package.preReleases}, {u"release"_s, package.release}, {u"asset"_s, package.asset}, {u"variant"_s, package.variant}};
         if (!package.recipe.isEmpty()) {
             entry.insert(u"recipe"_s, package.recipe);
+        }
+        if (!package.programs.isEmpty()) {
+            QJsonArray programs;
+            for (const auto& program : package.programs) {
+                programs << QJsonObject{{u"name"_s, program.name}, {u"program"_s, program.program}};
+            }
+            entry.insert(u"programs"_s, programs);
         }
         packages << entry;
     }

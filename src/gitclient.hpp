@@ -82,6 +82,8 @@ struct PackageReview {
     Q_PROPERTY(QString page MEMBER page FINAL)
     Q_PROPERTY(QString release MEMBER release FINAL)
     Q_PROPERTY(bool fromSource MEMBER fromSource FINAL)
+    Q_PROPERTY(bool wrapped MEMBER wrapped FINAL)
+    Q_PROPERTY(QStringList strays MEMBER strays FINAL)
     Q_PROPERTY(QString problem MEMBER problem FINAL)
     Q_PROPERTY(QStringList warnings MEMBER warnings FINAL)
     Q_PROPERTY(QStringList exposures MEMBER exposures FINAL)
@@ -104,6 +106,8 @@ struct PackageReview {
     QString page;     ///< "github.com/owner/repo"
     QString release;
     bool fromSource = false;  ///< it was built on this computer
+    bool wrapped    = false;  ///< Forklift made it around programs of the release
+    QStringList strays;       ///< files without a package that have to go for it, or would be started in its place
     QString problem;  ///< why it cannot be installed; empty when it can
     QStringList warnings;
     QStringList exposures;  ///< what acts on its own, a sentence each
@@ -165,8 +169,8 @@ class GitClient : public QObject {
     QString reviewedPath() const { return m_path; }
     QByteArray reviewedSum() const { return m_sha256; }
     /// Shows a package that was built from source, see SourceClient, for a review. The file is
-    /// deleted when that ends.
-    void reviewBuilt(const QString& path, const QByteArray& sha256, const gitprojects::Package& package);
+    /// deleted when that ends. `verified` says that what it was made from had the listed checksum.
+    void reviewBuilt(const QString& path, const QByteArray& sha256, const gitprojects::Package& package, bool verified = true);
     /// Records the reviewed package as installed and ends the review. The name of the package
     /// if it was built from source.
     QString installed();
@@ -200,6 +204,8 @@ class GitClient : public QObject {
     void reviewReady();
     /// `package` was built from source: the update is `release`, of which SourceClient takes care.
     void updateFromSource(const gitprojects::Package& package, const appimage::Source& source, const appimage::Release& release);
+    /// `package` was made around programs: BinaryClient makes the one for `asset` of the release `tag`.
+    void updateOfPrograms(const gitprojects::Package& package, const appimage::Source& source, const appimage::Asset& asset, const QString& tag);
 
  private:
     void setError(const QString& error);

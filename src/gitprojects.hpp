@@ -25,6 +25,14 @@ struct Project {
 
 /// A package of the system that was installed from a file of a project.
 struct Package {
+    /// A program of the release that Forklift made the package around, see wrapper.
+    struct Program {
+        QString name;     ///< in /usr/bin
+        QString program;  ///< in the download
+
+        bool operator==(const Program&) const = default;
+    };
+
     QString name;              ///< of the package
     QString version;           ///< as installed; with another one the package is from elsewhere by now
     QString source;            ///< as appimage::sourceValue() writes it
@@ -33,6 +41,7 @@ struct Package {
     qint64 asset = 0;          ///< the upload
     QString variant;           ///< which file of a release it is, see appimage::variant()
     QString recipe{};          ///< the PKGBUILD it was built with, see SourceClient; empty when it was a file of the release
+    QList<Program> programs{};  ///< empty when the project released a package or a recipe
 
     bool operator==(const Package&) const = default;
 };

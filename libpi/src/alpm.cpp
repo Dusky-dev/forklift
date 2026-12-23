@@ -455,6 +455,18 @@ auto file_list(const pacman_conf::Config& config, const std::string& name) -> Fi
     return detail::read_file_list(path.native(), name);
 }
 
+auto repository_owners(const pacman_conf::Config& config, std::span<const std::string> paths) -> std::vector<Owner> {
+    std::vector<Owner> owners;
+    for (const auto& repo : config.repos) {
+        const auto path = std::filesystem::path{config.db_path} / "sync" / (repo + ".files");
+        std::error_code ec{};
+        if (!paths.empty() && std::filesystem::exists(path, ec)) {
+            owners.append_range(detail::find_owners(path.native(), paths));
+        }
+    }
+    return owners;
+}
+
 auto vercmp(const char* lhs, const char* rhs) noexcept -> std::int32_t {
     return alpm_pkg_vercmp(lhs, rhs);
 }

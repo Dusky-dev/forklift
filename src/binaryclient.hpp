@@ -14,6 +14,7 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
+#include <expected>
 #include <functional>
 
 /// One program in a bin folder, of the user or of the system.
@@ -62,6 +63,20 @@ struct BinaryChoice {
     bool operator==(const BinaryChoice&) const = default;
 };
 
+/// What to know about a program of the system before it is deleted.
+struct StrayFacts {
+    Q_GADGET
+    QML_VALUE_TYPE(strayFacts)
+    Q_PROPERTY(QString target MEMBER target FINAL)
+    Q_PROPERTY(bool rootRights MEMBER rootRights FINAL)
+    Q_PROPERTY(QStringList usedBy MEMBER usedBy FINAL)
+
+ public:
+    QString target;           ///< what it is a link to; empty when it is a file
+    bool rootRights = false;  ///< it runs as root, whoever starts it
+    QStringList usedBy;       ///< files that name it
+};
+
 /// What a download holds, before anything of it is installed.
 struct BinaryReview {
     Q_GADGET
@@ -89,7 +104,10 @@ struct BinaryReview {
 /// the file since: that shows by the stamp kept with it.
 ///
 /// Of the system's bin folders, only what no installed package owns is listed. Such a program
-/// can be linked to its project too, but the file is never written or deleted.
+/// can be linked to its project too, and is then updated by a package that takes its place.
+///
+/// The user can ask for such a package right away, to have a program installed for everyone.
+/// It is made around the program, see wrapper; GitClient shows it and keeps track of it.
 class BinaryClient : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -137,8 +155,16 @@ class BinaryClient : public QObject {
     /// Notes that the untracked program at `path` is the one in files like `asset`.
     void link(const QString& path, const appimage::Source& source, const appimage::Asset& asset, const QString& tag, bool preReleases);
 
-    /// Installs the programs of the review that `names` lists, and ends it.
-    Q_INVOKABLE void install(const QStringList& names);
+    /// Downloads `asset` of the release `tag` and makes the next version of `package` from it.
+    void fetchPackage(const gitprojects::Package& package, const appimage::Source& source, const appimage::Asset& asset, const QString& tag);
+    /// The files are gone or belong to a package now.
+    void forget(const QStringList& paths);
+
+    /// Installs the programs of the review that `names` lists, and ends it. `everyone` makes a
+    /// package of them, which has a review of its own.
+    Q_INVOKABLE void install(const QStringList& names, bool everyone = false);
+    /// What deleting a program of the system would mean.
+    Q_INVOKABLE static StrayFacts strayFacts(const QString& path);
     Q_INVOKABLE void endReview();
     /// Replaces a program, and those that came in the same file with it, by the newest release.
     Q_INVOKABLE void update(const QString& path);
@@ -161,6 +187,8 @@ class BinaryClient : public QObject {
     void reviewChanged();
     /// `review` has new programs for the user to pick from.
     void reviewReady();
+    /// The file `path` is a package to be reviewed. The receiver deletes it.
+    void packaged(const QString& path, const QByteArray& sha256, const gitprojects::Package& package, bool verified);
     void checkingChanged();
     void errorChanged();
 
@@ -177,6 +205,8 @@ class BinaryClient : public QObject {
     void onUnpacked(const binaries::Contents& contents);
     /// Puts programs in place and records them. The files that are replaced stay if it fails.
     void put(const QList<std::pair<QString, gitprojects::Binary>>& files);
+    /// Makes a package of the programs. `files` are where they are now and what they are called.
+    void wrap(const QList<std::pair<QString, gitprojects::Package::Program>>& files);
     /// The newest release of the project `binary` is from, as far as it is known.
     const appimage::Release* newest(const gitprojects::Binary& binary) const;
     void discard();
@@ -186,6 +216,9 @@ class BinaryClient : public QObject {
     FileScanner m_scan;
     CacheFolder m_cache{QStringLiteral("binaries")};
     QFutureWatcher<binaries::Contents> m_reading;
+    QFutureWatcher<std::expected<QByteArray, QString>> m_wrapping;
+    gitprojects::Package m_package;  ///< the one that is made or updated; without a name when none is
+    QString m_packagePath;
     QList<BinaryItem> m_tracked;
     QList<BinaryItem> m_untracked;
     QFutureWatcher<QList<binaries::Found>> m_scanning;

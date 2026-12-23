@@ -143,12 +143,15 @@ class Backend : public QObject {
     Q_INVOKABLE void fetchOffered(int file);
     /// Downloads program number `file` of what a link led to, for a review.
     Q_INVOKABLE void fetchProgram(int file);
+    /// Deletes a program of the system that no package owns, right after the password: the user
+    /// has seen which one, see BinaryClient::strayFacts().
+    Q_INVOKABLE void removeStray(const QString& path);
     /// The program at `path` is from what a link led to, in files like program number `file`.
     Q_INVOKABLE void linkProgram(const QString& path, int file);
     /// Downloads the source code of what a link led to, for a review of its recipe.
     Q_INVOKABLE void fetchSource();
     /// Installs the package that was reviewed, after one more confirmation.
-    Q_INVOKABLE void installReviewed();
+    Q_INVOKABLE void installReviewed(const QStringList& strays = {});
     int gitUpdateCount() const { return m_gitEnabled ? m_git.newsCount() + m_binaries.updateCount() + m_clones.updateCount() + m_appImages.updateCount() : 0; }
     bool hasStartupFile() const { return !m_startupFile.isEmpty(); }
     void setStartupFile(const QUrl& file) { m_startupFile = file; }

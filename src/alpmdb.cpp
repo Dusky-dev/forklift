@@ -151,13 +151,34 @@ auto inspect(const QString& path) -> std::expected<PackageFile, QString> {
         .installedScript  = {},
         .exposures        = {},
         .claims           = qt_utils::to_qstring_list(found->claims),
+        .programs         = qt_utils::to_qstring_list(found->programs),
+        .taken            = {},
+        .offered          = {},
     };
+    auto places = found->programs;
+    for (const auto& program : found->programs) {
+        places.push_back("/usr/local/bin" + program.substr(program.rfind('/')));
+    }
+    for (const auto& owner : handle->owners(places)) {
+        result.taken << PackageFile::Owner{qt_utils::to_qstring(owner.path), qt_utils::to_qstring(owner.package)};
+    }
     for (const auto& exposure : found->exposures) {
         result.exposures << PackageFile::Exposure{exposure.kind, qt_utils::to_qstring(exposure.path)};
     }
     if (const auto installed = handle->installed(found->name)) {
         result.installedVersion = qt_utils::to_qstring(installed->version);
         result.installedScript  = qt_utils::to_qstring(installed->install_script);
+    } else if (const auto config = pi::pacman_conf::read_checked()) {
+        for (const auto& owner : pi::alpm::repository_owners(*config, found->programs)) {
+            result.offered << PackageFile::Owner{qt_utils::to_qstring(owner.path), qt_utils::to_qstring(owner.package)};
+        }
+        // the lists of files may never have been downloaded, but the name says much too
+        for (const auto& program : found->programs) {
+            const auto name = program.substr(program.rfind('/') + 1);
+            if (!handle->sync_repo(name).empty() && std::ranges::none_of(result.offered, [&](const auto& owner) { return owner.path == qt_utils::to_qstring(program); })) {
+                result.offered << PackageFile::Owner{qt_utils::to_qstring(program), qt_utils::to_qstring(name)};
+            }
+        }
     }
     return result;
 }

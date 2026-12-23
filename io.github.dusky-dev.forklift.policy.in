@@ -127,6 +127,33 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">install-file</annotate>
   </action>
 
+  <!-- asked for every time: a deleted file does not come back -->
+  <action id="io.github.dusky-dev.forklift.replace-file">
+    <description>Install a package file over files without a package</description>
+    <message>Authentication is required to install a package file and replace files that belong to no package</message>
+    <icon_name>forklift</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">replace-file</annotate>
+  </action>
+
+  <action id="io.github.dusky-dev.forklift.remove-file">
+    <description>Delete a program that belongs to no package</description>
+    <message>Authentication is required to delete a program that belongs to no package</message>
+    <icon_name>forklift</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remove-file</annotate>
+  </action>
+
   <!-- what paru calls to install the packages it built -->
   <action id="io.github.dusky-dev.forklift.install-built">
     <description>Install packages that were built on this computer</description>
