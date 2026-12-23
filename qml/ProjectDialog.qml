@@ -11,17 +11,27 @@ Sheet {
 
     // Arch packages, and following a project without installing anything, are offered too
     property bool everything: false
-    // which file of the release is taken: the AppImages first, then the packages; the number
+    // the program in a bin folder that a project is looked for, instead of adding anything
+    property binaryItem program
+    readonly property bool linking: program.path.length > 0
+    // which file of the release is taken: the AppImages first, then the packages and the programs; the number
     // after the last one is for none of them, and the one after that for the source code
     property int picked: 0
 
-    readonly property int appImageCount: client.offer.files.length
-    readonly property int packageCount: everything ? client.offer.packages.length : 0
-    readonly property int fileCount: appImageCount + packageCount
-    readonly property bool followable: everything && client.offer.release.length > 0
+    readonly property int appImageCount: linking ? 0 : client.offer.files.length
+    readonly property int packageCount: everything && !linking ? client.offer.packages.length : 0
+    readonly property int programCount: everything || linking ? client.offer.programs.length : 0
+    readonly property int fileCount: appImageCount + packageCount + programCount
+    readonly property bool followable: everything && !linking && client.offer.release.length > 0
     readonly property bool following: followable && picked === fileCount
     readonly property bool building: followable && picked === fileCount + 1
-    readonly property bool packaged: packageCount > 0 && picked >= appImageCount && picked < fileCount
+    readonly property bool packaged: packageCount > 0 && picked >= appImageCount && picked < appImageCount + packageCount
+    readonly property bool plain: programCount > 0 && picked >= appImageCount + packageCount && picked < fileCount
+
+    function openToLink(item: binaryItem): void {
+        program = item;
+        open();
+    }
 
     component Choice: AbstractButton {
         id: choice
@@ -68,7 +78,7 @@ Sheet {
         target: root.client
 
         function onOfferChanged(): void {
-            root.picked = root.client.offer.preferred;
+            root.picked = root.linking ? 0 : root.client.offer.preferred;
         }
     }
 
@@ -78,13 +88,15 @@ Sheet {
 
         Heading {
             width: projectBody.width
-            text: root.everything ? qsTr("Add a project") : qsTr("Add an AppImage from a project")
+            text: root.linking ? qsTr("Link %1 to a project").arg(root.program.name) : root.everything ? qsTr("Add a project") : qsTr("Add an AppImage from a project")
         }
 
         Muted {
             width: projectBody.width
-            text: root.everything
-                ? qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage or an Arch package of its newest release, build it from source if it has a recipe for that, or only be told about new releases.")
+            text: root.linking
+                ? qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. Nothing is changed until you update it.").arg(root.program.location)
+                : root.everything
+                ? qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage, an Arch package or a plain program of its newest release, build it from source if it has a recipe for that, or only be told about new releases.")
                 : qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com that publishes AppImage files. The file of its newest release is downloaded, and newer releases are offered on this page as updates.")
             font.pixelSize: Look.fontBody
             lineHeight: 1.25
@@ -137,9 +149,10 @@ Sheet {
         }
 
         PlainText {
-            visible: text.length > 0 && root.packageCount === 0
+            visible: text.length > 0 && root.packageCount + root.programCount === 0
             width: projectBody.width
-            text: root.client.offer.error
+            text: !root.linking || root.client.offer.release.length === 0 ? root.client.offer.error
+                : qsTr("The newest release of %1 (%2) has no program for this computer.").arg(root.client.offer.source).arg(root.client.offer.release)
             color: root.followable ? Look.textMuted : Look.danger
             wrapMode: Text.WordWrap
         }
@@ -163,7 +176,7 @@ Sheet {
                 spacing: 8
 
                 Repeater {
-                    model: root.client.offer.files
+                    model: root.linking ? [] : root.client.offer.files
 
                     Choice {
                         required property appImageChoice modelData
@@ -191,6 +204,22 @@ Sheet {
                         onClicked: root.picked = index + root.appImageCount
                     }
                 }
+
+                Repeater {
+                    model: root.programCount > 0 ? root.client.offer.programs : []
+
+                    Choice {
+                        required property appImageChoice modelData
+                        required property int index
+                        readonly property int number: index + root.appImageCount + root.packageCount
+
+                        width: projectBody.width
+                        text: modelData.name
+                        detail: [qsTr("Program"), modelData.size].filter(part => part.length > 0).join(" · ")
+                        chosen: number === root.picked
+                        onClicked: root.picked = number
+                    }
+                }
             }
 
             Choice {
@@ -212,10 +241,11 @@ Sheet {
             }
 
             Muted {
-                visible: !root.following
+                visible: !root.following && !root.linking
                 width: projectBody.width
                 text: root.building ? qsTr("The source code is downloaded and its recipe shown to you before anything runs. The build runs in a sandbox without access to your home folder.")
                     : root.packaged ? qsTr("The package is downloaded and shown to you before anything is installed. It does not come from the repositories, so only go on with projects you trust.")
+                    : root.plain ? qsTr("The file is downloaded and its programs shown to you before any is copied to %1. Nobody has checked them and they are not sandboxed, so only go on with projects you trust.").arg(Backend.binaries.folder)
                     : qsTr("The file is saved in %1 and added to your menu. To read its name and icon the file itself is run right away, so only add projects you trust: nobody has checked this program and it is not sandboxed.").arg(root.client.directory)
                 font.pixelSize: Look.fontBody
                 lineHeight: 1.25
@@ -225,7 +255,7 @@ Sheet {
             Notice {
                 width: projectBody.width
                 tone: Notice.Warning
-                text: root.building || root.packaged || (root.client.offer.files[root.picked]?.verifiable ?? true) ? ""
+                text: root.building || root.packaged || root.plain || (root.client.offer.files[root.picked]?.verifiable ?? true) ? ""
                     : qsTr("No checksum is listed for this file, so a damaged or exchanged download would not be noticed.")
             }
         }
@@ -241,11 +271,16 @@ Sheet {
             }
 
             PillButton {
-                enabled: root.following || (root.building ? Backend.source.subject.length === 0 && !Backend.source.checking : root.packaged ? Backend.git.subject.length === 0 : root.appImageCount > 0 && !root.client.busy)
-                text: root.following ? qsTr("Follow") : root.building ? qsTr("Download and review") : root.packaged ? qsTr("Download and review") : qsTr("Download and add")
+                enabled: root.following || (root.plain ? root.linking || Backend.binaries.subject.length === 0 : root.building ? Backend.source.subject.length === 0 && !Backend.source.checking : root.packaged ? Backend.git.subject.length === 0 : root.appImageCount > 0 && !root.client.busy)
+                text: root.linking ? qsTr("Link") : root.following ? qsTr("Follow") : root.building || root.plain || root.packaged ? qsTr("Download and review") : qsTr("Download and add")
                 onClicked: {
                     const offer = root.client.offer;
-                    if (root.following)
+                    const program = root.picked - root.appImageCount - root.packageCount;
+                    if (root.linking)
+                        Backend.linkProgram(root.program.path, program);
+                    else if (root.plain)
+                        Backend.fetchProgram(program);
+                    else if (root.following)
                         Backend.git.follow(offer.source, offer.preReleases, offer.release);
                     else if (root.building)
                         Backend.fetchSource();

@@ -136,9 +136,10 @@ add_library(pi-appimage STATIC src/appimagedesktop.hpp src/appimagedesktop.cpp
     src/appimagesource.hpp src/appimagesource.cpp
     src/appimageimport.hpp src/appimageimport.cpp
     src/launcher.hpp src/launcher.cpp
+    src/binaries.hpp src/binaries.cpp
     src/gitprojects.hpp src/gitprojects.cpp)
 target_include_directories(pi-appimage PUBLIC src)
-target_link_libraries(pi-appimage PUBLIC Qt6::Core PRIVATE project_options project_warnings)
+target_link_libraries(pi-appimage PUBLIC Qt6::Core PRIVATE PkgConfig::LIBARCHIVE project_options project_warnings)
 
 ##
 ## GUI
@@ -155,6 +156,8 @@ qt_add_executable(${PROJECT_NAME}
     src/flatpakclient.hpp src/flatpakclient.cpp
     src/appimageclient.hpp src/appimageclient.cpp
     src/gitclient.hpp src/gitclient.cpp
+    src/projectrecord.hpp src/projectrecord.cpp
+    src/binaryclient.hpp src/binaryclient.cpp
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
     src/sandbox.hpp src/sandbox.cpp
@@ -217,6 +220,9 @@ set(PI_QML_FILES
     qml/GitPage.qml
     qml/GitPackagePage.qml
     qml/GitRecipePage.qml
+    qml/ProgramRow.qml
+    qml/ProgramDialog.qml
+    qml/ProgramRemoveDialog.qml
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/Toggle.qml
@@ -456,6 +462,10 @@ if(BUILD_TESTING)
     qt_add_executable(test-gitprojects tests/test_gitprojects.cpp)
     target_link_libraries(test-gitprojects PRIVATE pi-appimage project_options Qt6::Test)
     add_test(NAME gitprojects COMMAND test-gitprojects)
+
+    qt_add_executable(test-binaries tests/test_binaries.cpp)
+    target_link_libraries(test-binaries PRIVATE pi-appimage project_options Qt6::Test PkgConfig::LIBARCHIVE)
+    add_test(NAME binaries COMMAND test-binaries)
 
     qt_add_executable(test-themecatalog tests/test_themecatalog.cpp)
     add_theme_catalog(test-themecatalog)

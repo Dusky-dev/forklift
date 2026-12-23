@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "appimagesource.hpp"
 #include "appimagedesktop.hpp"
+#include "binaries.hpp"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -237,7 +238,9 @@ std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
         }
         const bool package = isPackage(asset.name);
         const bool recipe  = asset.name == "PKGBUILD"_L1;
-        const bool named   = (package || recipe || asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive)) && asset.name == safeName(asset.name);
+        const bool bundle  = asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive);
+        const bool program = !package && !recipe && !bundle && binaries::isProgram(asset.name);
+        const bool named   = (package || recipe || bundle || program) && asset.name == safeName(asset.name);
         const bool sized = gitlab ? asset.size == 0 : asset.size > 0;  // GitLab lists none
         if (asset.id <= 0 || !named || !located(forge, asset.url) || !sized || asset.size > MAX_DOWNLOAD_BYTES || foreign(asset.name)) {
             continue;
@@ -255,7 +258,7 @@ std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
         if (recipe) {
             release.recipe = asset;
         } else {
-            (package ? release.packages : release.assets) << asset;
+            (package ? release.packages : program ? release.programs : release.assets) << asset;
         }
     }
     return release;
@@ -343,6 +346,10 @@ const Asset* newerAsset(const Release& release, const Tracking& tracked) {
 
 const Asset* newerPackage(const Release& release, const Tracking& tracked) {
     return newer(release.packages, release.tag, tracked);
+}
+
+const Asset* newerProgram(const Release& release, const Tracking& tracked) {
+    return newer(release.programs, release.tag, tracked);
 }
 
 }  // namespace appimage

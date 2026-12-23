@@ -73,12 +73,12 @@ struct Release {
     QList<Asset> assets;    ///< the AppImage files for this kind of computer only
     QList<Asset> packages;  ///< the built Arch packages for it
     std::optional<Asset> recipe{};  ///< the PKGBUILD, if it is one of the files
+    QList<Asset> programs{};        ///< what may be a program for it or an archive with one, see binaries::isProgram()
 };
 
 /// Reads the answer for one release, or the newest one of a list, drafts and announced ones
-/// aside. Files that are neither an AppImage nor an Arch package, are built for another
-/// processor or have a name or address that is not usable are left out, so both lists may
-/// be empty. Nothing when the answer does not describe a release.
+/// aside. Files that are of no use here, are built for another processor or have a name or
+/// address that is not usable are left out, so all lists may be empty. Nothing when the answer does not describe a release.
 std::optional<Release> parseRelease(const QByteArray& answer, Forge forge = Forge::GitHub);
 
 /// How the release `installed` stands to `offered` when both are named by a version:
@@ -106,5 +106,6 @@ qsizetype choose(const QList<Asset>& assets, const QString& variant, bool guesse
 const Asset* newerAsset(const Release& release, const Tracking& tracked);
 /// The same for the packages of the release.
 const Asset* newerPackage(const Release& release, const Tracking& tracked);
+const Asset* newerProgram(const Release& release, const Tracking& tracked);
 
 }  // namespace appimage

@@ -17,7 +17,8 @@ std::optional<Record> parse(const QByteArray& text) {
     const auto listed = object.value("projects"_L1);
     // a record from before packages were kept has none
     const auto kept = object.value("packages"_L1);
-    if (!listed.isArray() || (!kept.isUndefined() && !kept.isArray())) {
+    const auto placed = object.value("binaries"_L1);
+    if (!listed.isArray() || (!kept.isUndefined() && !kept.isArray()) || (!placed.isUndefined() && !placed.isArray())) {
         return std::nullopt;
     }
     Record record;
@@ -50,6 +51,22 @@ std::optional<Record> parse(const QByteArray& text) {
             record.packages << std::move(package);
         }
     }
+    const auto binaries = placed.toArray();
+    for (const auto& entry : binaries) {
+        Binary binary{
+            .path        = entry["path"_L1].toString(),
+            .program     = entry["program"_L1].toString(),
+            .source      = entry["source"_L1].toString(),
+            .preReleases = entry["preReleases"_L1].toBool(),
+            .release     = entry["release"_L1].toString(),
+            .asset       = entry["asset"_L1].toInteger(),
+            .variant     = entry["variant"_L1].toString(),
+            .stamp       = entry["stamp"_L1].toString(),
+        };
+        if (binary.path.startsWith(u'/') && appimage::sourceFromValue(binary.source) && !std::ranges::contains(record.binaries, binary.path, &Binary::path)) {
+            record.binaries << std::move(binary);
+        }
+    }
     return record;
 }
 
@@ -67,7 +84,12 @@ QByteArray serialize(const Record& record) {
         }
         packages << entry;
     }
-    return QJsonDocument(QJsonObject{{u"projects"_s, projects}, {u"packages"_s, packages}}).toJson();
+    QJsonArray binaries;
+    for (const auto& binary : record.binaries) {
+        binaries << QJsonObject{{u"path"_s, binary.path}, {u"program"_s, binary.program}, {u"source"_s, binary.source}, {u"preReleases"_s, binary.preReleases},
+            {u"release"_s, binary.release}, {u"asset"_s, binary.asset}, {u"variant"_s, binary.variant}, {u"stamp"_s, binary.stamp}};
+    }
+    return QJsonDocument(QJsonObject{{u"projects"_s, projects}, {u"packages"_s, packages}, {u"binaries"_s, binaries}}).toJson();
 }
 
 bool sameProject(QStringView one, QStringView other) {

@@ -20,6 +20,8 @@ class TestGitProjects : public QObject {
                 .asset = 9007199254740993, .variant = u"app-#-#-x86_64.pkg.tar.zst"_s},
             {.name = u"built"_s, .version = u"1-1"_s, .source = u"github:owner/built"_s, .preReleases = false, .release = u"v1"_s,
                 .asset = 0, .variant = {}, .recipe = u"arch/PKGBUILD"_s}},
+            .binaries = {{.path = u"/home/u/.local/bin/tool"_s, .program = u"tool"_s, .source = u"github:owner/tool"_s, .preReleases = true, .release = u"v3"_s,
+                .asset = 7, .variant = u"tool-linux"_s, .stamp = u"1:2"_s}},
         };
         QCOMPARE(gitprojects::parse(gitprojects::serialize(record)), record);
         QCOMPARE(gitprojects::parse(gitprojects::serialize({})), Record());
@@ -49,6 +51,16 @@ class TestGitProjects : public QObject {
         QVERIFY(record.has_value());
         QCOMPARE(record->packages.size(), 1);
         QCOMPARE(record->packages.constFirst().version, u"1-1"_s);
+    }
+
+    void unusableBinaries() {
+        const auto record = gitprojects::parse("{\"projects\": [], \"binaries\": [{\"path\": \"/b/a\", \"source\": \"github:o/r\"},"
+                                               "{\"path\": \"/b/a\", \"source\": \"github:o/other\"}, {\"path\": \"b\", \"source\": \"github:o/r\"},"
+                                               "{\"path\": \"/b/c\"}, 3]}");
+        QVERIFY(record.has_value());
+        QCOMPARE(record->binaries.size(), 1);
+        QCOMPARE(record->binaries.constFirst().source, u"github:o/r"_s);
+        QVERIFY(!gitprojects::parse("{\"projects\": [], \"binaries\": {}}").has_value());
     }
 
     void unusableEntries() {
