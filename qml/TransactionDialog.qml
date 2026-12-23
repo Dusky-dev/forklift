@@ -463,6 +463,13 @@ Dialog {
             }
 
             PillButton {
+                visible: root.phase === Transaction.Finished && root.tx.scanHits.length > 0
+                tone: "danger"
+                text: qsTr("Install anyway")
+                onClicked: root.tx.installAnyway()
+            }
+
+            PillButton {
                 visible: root.phase === Transaction.Finished
                 text: qsTr("Close")
                 onClicked: root.tx.dismiss()

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "filescanner.hpp"
 #include "assetdownload.hpp"
 #include "gitoutput.hpp"
 #include "gitprojects.hpp"
@@ -137,6 +138,8 @@ class GitClient : public QObject {
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged FINAL)
     /// The package that waits for a decision; without a name when there is none.
     Q_PROPERTY(PackageReview review READ review NOTIFY reviewChanged FINAL)
+    /// The malware scan of the package under review.
+    Q_PROPERTY(FileScanner* scan READ scan CONSTANT FINAL)
     /// How many projects have a release the user has not seen, and packages an update.
     Q_PROPERTY(int newsCount READ newsCount NOTIFY projectsChanged FINAL)
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged FINAL)
@@ -153,6 +156,7 @@ class GitClient : public QObject {
     bool downloading() const { return m_download.running(); }
     int progress() const { return m_download.progress(); }
     PackageReview review() const { return m_review; }
+    FileScanner* scan() { return &m_scan; }
     int newsCount() const;
 
     /// Downloads the package file `asset` of the release `tag` for a review.
@@ -212,6 +216,7 @@ class GitClient : public QObject {
     AssetDownload m_download;
     /// Finishes with the review, or with why there is none in `problem` and no name.
     QFutureWatcher<PackageReview> m_reading;
+    FileScanner m_scan;
     QString m_subject;
     PackageReview m_review;
     gitprojects::Package m_pending;  ///< what is recorded once the package of the review is installed

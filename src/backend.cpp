@@ -105,6 +105,13 @@ Backend* Backend::create(QQmlEngine* /*qmlEngine*/, QJSEngine* /*jsEngine*/) {
     return s_instance;
 }
 
+void Backend::setScanFiles(bool enabled) {
+    if (enabled != filescan::enabled()) {
+        filescan::setEnabled(enabled);
+        emit scanFilesChanged();
+    }
+}
+
 bool Backend::store(bool& member, bool value, const QString& key, void (Backend::*changed)()) {
     if (member == value) {
         return false;
@@ -726,6 +733,6 @@ void Backend::installManyFromAur(const QStringList& names) {
             emit notice(directories.error());
             return;
         }
-        m_transaction.prepareAur(names, *directories, m_aur.buildWorkingDirectory());
+        m_transaction.prepareAur(names, *directories, m_aur.buildWorkingDirectory(), filescan::enabled() && filescan::available());
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "filescanner.hpp"
 #include "appimagedesktop.hpp"
 #include "appimagesource.hpp"
 #include "assetdownload.hpp"
@@ -161,6 +162,10 @@ class AppImageClient : public QObject {
     Q_PROPERTY(QString subject READ subject NOTIFY busyChanged FINAL)
     /// The file is still being downloaded.
     Q_PROPERTY(bool downloading READ downloading NOTIFY busyChanged FINAL)
+    /// The malware scan of the file that is being added.
+    Q_PROPERTY(FileScanner* scan READ scan CONSTANT FINAL)
+    /// The scan recognised something: the file waits for decide().
+    Q_PROPERTY(bool undecided READ undecided NOTIFY busyChanged FINAL)
     /// How much of the download is there, in percent; -1 when its size is not known.
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged FINAL)
     /// The link of a project is being looked up.
@@ -200,6 +205,10 @@ class AppImageClient : public QObject {
     QString subject() const { return m_subject; }
     bool downloading() const { return m_download.running(); }
     int progress() const { return m_download.progress(); }
+    FileScanner* scan() { return &m_scan; }
+    bool undecided() const { return m_undecided; }
+    /// Adds the file in which the scan recognised something, or does not.
+    Q_INVOKABLE void decide(bool add);
     bool lookingUp() const { return m_lookup != nullptr; }
     AppImageOffer offer() const { return m_offer; }
     /// Where `offer` is from, and the packages and programs it lists, in that order.
@@ -273,6 +282,9 @@ class AppImageClient : public QObject {
     /// Writes other update options into the menu entry of an app.
     void changeTracking(const QString& id, const std::function<void(appimage::Tracking&)>& change);
     void onDownloaded(const QString& path, const QString& error);
+    /// Adds `m_path` after a scan. The file's own extractor runs then, so not before.
+    void scanAndAdd(const QString& path, std::unique_ptr<Pending> pending);
+    void addScanned();
 
     QFutureWatcher<AppImageResult> m_watcher;
     std::shared_ptr<std::atomic_bool> m_cancel;  ///< set at shutdown to stop the worker
@@ -294,7 +306,10 @@ class AppImageClient : public QObject {
     QList<appimage::Asset> m_offeredPrograms;
     std::optional<appimage::Asset> m_offeredRecipe;
     AssetDownload m_download;
-    std::unique_ptr<Pending> m_pending;  ///< set while m_download runs
+    std::unique_ptr<Pending> m_pending;  ///< until the file is added
+    FileScanner m_scan;
+    QString m_path;            ///< the file that is scanned, with m_pending
+    bool m_undecided     = false;
     bool m_busy          = false;
     bool m_fuseAvailable = false;
 };

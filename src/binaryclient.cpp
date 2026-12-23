@@ -262,6 +262,7 @@ void BinaryClient::checkUpdates(bool now) {
 }
 
 void BinaryClient::discard() {
+    m_scan.reset();
     if (!m_work.isEmpty()) {
         CacheFolder::remove(std::exchange(m_work, {}));
     }
@@ -331,7 +332,16 @@ void BinaryClient::onUnpacked(const binaries::Contents& contents) {
             entry.program = program->name;
             files.emplace_back(program->path, entry);
         }
-        put(files);
+        // there is no review to show what it finds, so it comes first
+        m_scan.start(m_work, [this, files, file] {
+            if (const auto hits = m_scan.hits(); !hits.isEmpty()) {
+                discard();
+                setError(tr("The malware scan recognised %1 in %2, so nothing was updated. If you are sure that it is a false alarm, install it again from the link of the project.")
+                             .arg(hits.join(u", "_s), file));
+                return;
+            }
+            put(files);
+        });
         return;
     }
     m_contents = contents;
@@ -360,6 +370,7 @@ void BinaryClient::onUnpacked(const binaries::Contents& contents) {
     setSubject({});
     emit reviewChanged();
     emit reviewReady();
+    m_scan.start(m_work);
 }
 
 void BinaryClient::install(const QStringList& names) {
