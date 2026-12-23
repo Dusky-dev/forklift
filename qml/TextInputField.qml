@@ -14,6 +14,9 @@ TextField {
     selectionColor: Look.accent
     selectedTextColor: Look.accentInk
     selectByMouse: true
+    ContextMenu.menu: TextMenu {
+        editor: root
+    }
 
     background: Rectangle {
         radius: height / 2

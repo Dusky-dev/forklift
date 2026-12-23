@@ -263,6 +263,7 @@ set(PI_QML_FILES
     qml/TagDialog.qml
     qml/TagManager.qml
     qml/TextInputField.qml
+    qml/TextMenu.qml
     qml/ToggleCard.qml
     qml/SettingCard.qml
 )
