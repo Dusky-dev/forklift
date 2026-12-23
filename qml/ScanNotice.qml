@@ -7,7 +7,8 @@ Column {
 
     required property FileScanner scan
 
-    visible: result.visible || remark.visible
+    // not by what the notices show: they are hidden for as long as this is
+    visible: result.text.length > 0 || remark.text.length > 0
     spacing: 10
 
     Notice {
