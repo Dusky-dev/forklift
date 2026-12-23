@@ -69,6 +69,32 @@ ApplicationWindow {
         return name === "browse" || name === "installed" || name === "aur" || name === "flatpak";
     }
 
+    // A source that is turned off in the settings has no tab.
+    function sourceOn(name: string): bool {
+        switch (name) {
+        case "aur": return Backend.aurEnabled;
+        case "flatpak": return Backend.flatpakEnabled;
+        case "appimage": return Backend.appImagesEnabled;
+        case "git": return Backend.gitEnabled;
+        default: return true;
+        }
+    }
+
+    // Back and forward must not lead to a tab that is gone.
+    function forgetHiddenSources(): void {
+        const kept = visited.filter(name => sourceOn(name));
+        visited = kept.filter((name, i) => name !== (i + 1 < kept.length ? kept[i + 1] : section));
+        undone = [];
+    }
+
+    Connections {
+        target: Backend
+        function onAurEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onFlatpakEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onAppImagesEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onGitEnabledChanged(): void { root.forgetHiddenSources(); }
+    }
+
     function badge(name: string): int {
         switch (name) {
         case "updates": return Backend.updateCount + Backend.aur.updateCount;
@@ -381,6 +407,8 @@ ApplicationWindow {
                         required glyph
 
                         width: nav.width
+                        // an AppImage opened with the program shows its page even when it is off
+                        visible: root.sourceOn(name) || current
                         text: label
                         current: root.section === name
                         badge: root.badge(name)
