@@ -110,10 +110,11 @@ its settings folder are still called `cachyos-pi`.
   To see the desktop through the window, turn on **Transparent background**
   under **Settings → Appearance** and restart the app. Adjust the opacity
   from 30% to 100%. Your compositor controls whether the background blurs.
-  The window has its own title bar in the colours of the theme; **System title bar**
+  The window has its own title bar in the colours of the theme, on Plasma with the
+  buttons of your window decoration; **System title bar**
   in the same place brings back the one of your desktop after a restart.
   **Follow system appearance** keeps the bar but takes the colours of the desktop, and on
-  Plasma the background and buttons of your window decoration.
+  Plasma the background of your window decoration too.
 - **Privileges**: the GUI runs as the user. Package operations go through
   `cachyos-pi-helper`, a tiny pkexec helper that only accepts
   `install`, `remove`, `replace`, `upgrade`, `mark-dependencies`, `mark-explicit`, `install-file`, `rate-mirrors` (which runs
