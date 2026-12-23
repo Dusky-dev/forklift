@@ -58,6 +58,8 @@ class Backend : public QObject {
     Q_PROPERTY(int updateCount READ updateCount NOTIFY revisionChanged FINAL)
     /// Updates that upgradeAll() leaves out. Empty after a start: updates are wanted unless said otherwise.
     Q_PROPERTY(QStringList skippedUpdates READ skippedUpdates NOTIFY skippedUpdatesChanged FINAL)
+    /// AUR updates that are left unticked on the Updates page. Empty after a start, like skippedUpdates.
+    Q_PROPERTY(QStringList skippedAurUpdates READ skippedAurUpdates NOTIFY skippedAurUpdatesChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
@@ -108,6 +110,9 @@ class Backend : public QObject {
     /// Leaves an update out, or takes it back in.
     Q_INVOKABLE void toggleUpdate(const QString& name);
     Q_INVOKABLE void skipUpdates(const QStringList& names);
+    QStringList skippedAurUpdates() const { return m_skippedAurUpdates; }
+    Q_INVOKABLE void toggleAurUpdate(const QString& name);
+    Q_INVOKABLE void skipAurUpdates(const QStringList& names);
     bool checkingUpdates() const { return m_checkingUpdates; }
     bool aurEnabled() const { return m_aurEnabled; }
     void setAurEnabled(bool enabled);
@@ -216,6 +221,7 @@ class Backend : public QObject {
     void curatedChanged();
     void checkingUpdatesChanged();
     void skippedUpdatesChanged();
+    void skippedAurUpdatesChanged();
     void aurEnabledChanged();
     void paruAvailableChanged();
     void flatpakEnabledChanged();
@@ -270,6 +276,7 @@ class Backend : public QObject {
     catalog::CuratedList m_curatedList;
     QList<CuratedSection> m_curated;
     QStringList m_skippedUpdates;
+    QStringList m_skippedAurUpdates;
     QHash<QString, QString> m_newVersions;  ///< name and new version, as checkupdates last listed them
     QString m_error;
     int m_revision         = 0;

@@ -71,7 +71,7 @@ ApplicationWindow {
 
     function badge(name: string): int {
         switch (name) {
-        case "updates": return Backend.updateCount;
+        case "updates": return Backend.updateCount + Backend.aur.updateCount;
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
         case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
@@ -97,6 +97,8 @@ ApplicationWindow {
     readonly property bool canApply: Backend.error.length === 0
         && (Backend.pendingCount > Backend.pendingAur.length || !hasAurReview)
     property list<string> steps
+    // What was ticked of the AUR on the Updates page, reviewed after the system update.
+    property list<aurPackage> aurToUpdate
 
     function applyPending(): void {
         const todo = [];
@@ -110,10 +112,26 @@ ApplicationWindow {
         nextStep();
     }
 
+    // The repositories first, then what was ticked of the AUR, one review after the other.
+    function updateSelected(repositories: bool, items: list<aurPackage>): void {
+        const todo = [];
+        if (repositories)
+            todo.push("upgrade");
+        if (items.length > 0 && !hasAurReview)
+            todo.push("aurUpdates");
+        aurToUpdate = items;
+        steps = todo;
+        nextStep();
+    }
+
     function nextStep(): void {
         const step = steps.shift();
         if (step === "repositories")
             Backend.applyPending();
+        else if (step === "upgrade")
+            Backend.upgradeAll();
+        else if (step === "aurUpdates")
+            openPage(aurDetailsPage, {"item": aurToUpdate[0], "queue": aurToUpdate, "updates": true});
         else if (step === "flatpak")
             Backend.applyPendingFlatpak();
         else if (step === "aur")
@@ -484,6 +502,9 @@ ApplicationWindow {
     Component {
         id: updatesPage
         UpdatesPage {
+            canReviewAur: !root.hasAurReview
+            onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
+            onUpdateSelected: (repositories, items) => root.updateSelected(repositories, items)
             onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)
         }
