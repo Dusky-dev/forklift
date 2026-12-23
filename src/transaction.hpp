@@ -99,7 +99,9 @@ class Transaction : public QObject {
         Apply,
 
         InstallNeeded,
-        BuildSource };
+        BuildSource,
+        /// The pending Flatpak changes, one run each.
+        FlatpakApply };
     Q_ENUM(Kind)
 
     explicit Transaction(QObject* parent = nullptr);
@@ -144,6 +146,10 @@ class Transaction : public QObject {
     /// Runs `flatpak` with `arguments`; `names` is what the dialog calls the operation.
     /// `cleanup` is a second run that follows a successful first one and may fail.
     void prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup = {});
+    /// Runs `flatpak` once for each of `runs`, stopping at the first that fails, and then for
+    /// each of `cleanups`, which may fail. `install` and `remove` name the apps in the dialog.
+    void prepareFlatpakChanges(const QStringList& install, const QStringList& remove, const QList<QStringList>& runs,
+        const QList<QStringList>& cleanups);
     Q_INVOKABLE void confirm();
     /// Aborts planning/confirmation, or interrupts a cancellable running operation.
     Q_INVOKABLE void cancel();

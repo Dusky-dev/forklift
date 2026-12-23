@@ -13,7 +13,10 @@ Item {
 
     required property ApplicationWindow window
 
-    readonly property int titleBarHeight: visible && window.visibility !== Window.FullScreen ? (system.decorated ? Math.ceil(system.implicitHeight) : 32) : 0
+    // a theme's bar keeps its height, unless the buttons of the decoration need more
+    readonly property int titleBarHeight: !visible || window.visibility === Window.FullScreen ? 0
+        : !system.decorated ? 32
+        : Math.max(system.follow ? 0 : 32, Math.ceil(system.implicitHeight))
     /// a maximised or fullscreen window has no edges to drag
     readonly property bool framed: window.visibility === Window.Windowed
 
@@ -137,12 +140,18 @@ Item {
             }
         }
 
-        // With the setting for it, this covers the bar with the one of the system.
+        // On Plasma this has the buttons of the window decoration. With the setting for it,
+        // it also covers the bar with the one of the system.
         SystemTitleBar {
             id: system
             objectName: "systemTitleBar"
             anchors.fill: titleBar
-            follow: root.visible && Look.settings.titleBarFollowsSystem
+            wanted: root.visible
+            follow: Look.settings.titleBarFollowsSystem
+            themeBar: Qt.tint(Look.window, Look.sidebar)
+            themeText: Look.text
+            themeInactiveText: Look.textMuted
+            themeWarning: Look.danger
             active: root.window.active
             maximized: root.window.visibility === Window.Maximized
             onMinimizeRequested: root.window.showMinimized()

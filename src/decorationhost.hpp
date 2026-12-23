@@ -38,7 +38,7 @@ struct DecorationConfig {
 
 /// Runs a KDecoration3 plugin to have it draw our title bar. The interface for
 /// that is private and changes with Plasma, so only an optional module (src/kdecoration) links
-/// to it. Where that is missing or no longer loads, the title bar only takes the colours of the system.
+/// to it. Where that is missing or no longer loads, the title bar has buttons of its own.
 class DecorationHost {
  public:
     DecorationHost()                                 = default;
@@ -60,6 +60,8 @@ class DecorationHost {
     [[nodiscard]] virtual QRectF rightButtons() const = 0;
     /// Paints the title bar with its buttons but without a title.
     virtual void paint(QPainter& painter) = 0;
+    /// Paints the buttons alone, for a bar with a background of its own.
+    virtual void paintButtons(QPainter& painter) = 0;
     /// Hands a hover or mouse event to the buttons.
     virtual void sendEvent(QEvent& event) = 0;
 
@@ -81,5 +83,5 @@ class DecorationHostFactory {
 };
 
 // Raise the number with each change of the classes above.
-#define DecorationHostFactory_iid "org.cachyos.cachyos-pi.DecorationHostFactory/1"
+#define DecorationHostFactory_iid "org.cachyos.cachyos-pi.DecorationHostFactory/2"
 Q_DECLARE_INTERFACE(DecorationHostFactory, DecorationHostFactory_iid)

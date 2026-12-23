@@ -66,11 +66,12 @@ ScrollPage {
         onBack: root.back()
 
         PillButton {
-            visible: !root.pkg.installed
+            visible: root.known && !root.pkg.installed && !root.pkg.foreign
             implicitWidth: 164
             size: "large"
-            text: qsTr("Install")
-            onClicked: Backend.install(root.pkgName)
+            tone: root.pending ? "soft" : "primary"
+            text: root.pending ? qsTr("Will be installed") : qsTr("Install")
+            onClicked: Backend.togglePending(root.pkgName)
         }
 
         PillButton {
@@ -93,17 +94,7 @@ ScrollPage {
             visible: root.pkg.installed
             implicitWidth: 164
             tone: "danger"
-            text: qsTr("Remove")
-            onClicked: Backend.remove(root.pkgName)
-        }
-
-        PillButton {
-            visible: root.known && (root.pkg.installed || !root.pkg.foreign)
-            implicitWidth: 164
-            tone: root.pending && root.pkg.installed ? "danger" : "soft"
-            text: root.pkg.installed
-                ? (root.pending ? qsTr("In removal") : qsTr("Add to removal"))
-                : (root.pending ? qsTr("Will be installed") : qsTr("Add to install"))
+            text: root.pending ? qsTr("Will be removed") : qsTr("Remove")
             onClicked: Backend.togglePending(root.pkgName)
         }
     }
