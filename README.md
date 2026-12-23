@@ -97,7 +97,9 @@ its settings folder are still called `cachyos-pi`.
   Plain programs, single files or in an archive, are copied to `~/.local/bin` after you
   picked them, and updated from there. Only the programs are taken out of an archive,
   not the libraries or data next to them. Other programs in `~/.local/bin` and `~/bin`
-  are listed as untracked; link one to its project to get updates for it. The page lists everything
+  are listed as untracked; link one to its project to get updates for it. Links and short
+  scripts that only start another program, such as the commands pip installs, are left out
+  of that list. The page lists everything
   that came from a project, AppImages included, and the Updates page points to it
   when there is something new. Projects, packages and programs are recorded in
   `~/.local/share/cachyos-pi/git-projects.json`.

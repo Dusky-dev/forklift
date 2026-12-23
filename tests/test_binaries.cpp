@@ -221,10 +221,41 @@ class TestBinaries : public QObject {
             QVERIFY(binaries::place(folder.filePath(u"src"_s), bin + name));
         }
         QVERIFY(write(bin + u"/notes"_s, "text"));
+        // a link belongs to whatever made it, and can't be linked to a project
         QVERIFY(QFile::link(bin + u"/A"_s, bin + u"/c"_s) && QFile::link(u"/nowhere"_s, bin + u"/dangling"_s));
         QVERIFY(QFile::link(bin, folder.filePath(u"same"_s)));
         const auto found = binaries::scan({bin, folder.filePath(u"same"_s), folder.filePath(u"missing"_s)});
-        QCOMPARE(found, (QList<binaries::Found>{{bin + u"/A"_s, 1, {}}, {bin + u"/b"_s, 1, {}}, {bin + u"/c"_s, 1, bin + u"/A"_s}}));
+        QCOMPARE(found, (QList<binaries::Found>{{bin + u"/A"_s, 1}, {bin + u"/b"_s, 1}}));
+    }
+
+    void launchers_data() {
+        QTest::addColumn<QByteArray>("contents");
+        QTest::addColumn<bool>("listed");
+        const auto row = [](const char* name, const QByteArray& contents, bool listed) { QTest::newRow(name) << contents << listed; };
+        row("its own home folder", "#!/bin/sh\n\nREAL_HOME=\"$HOME\"\nmkdir -p \"$REAL_HOME/.config/steam\"\n\nexec env \\\n  HOME=\"$REAL_HOME/.config/steam\" \\\n  /usr/bin/steam \"$@\"\n", false);
+        row("pip", "#!/home/u/venv/bin/python3\n# -*- coding: utf-8 -*-\nimport sys\nfrom accelerate.commands.accelerate_cli import main\nif __name__ == '__main__':\n    sys.exit(main())\n", false);
+        row("pip, a class", "#!/usr/bin/python\nfrom tool.cli import App\nsys.exit(App.run())\n", false);
+        row("a python script of its own", "#!/usr/bin/env python3\nimport sys\nfrom pathlib import Path\ndef main():\n    print(Path.home())\nsys.exit(main())\n", true);
+        row("exec a system program", "#!/bin/sh\nexec /usr/bin/steam \"$@\"\n", false);
+        row("exec by name", "#!/usr/bin/env bash\n# steam\nexport GDK_SCALE=2\n  exec steam \"$@\"\n", false);
+        row("flatpak", "#!/bin/sh\nflatpak run com.valvesoftware.Steam \"$@\"\n", false);
+        row("absolute path", "#!/bin/bash\n/usr/lib/steam/steam -silent \"$@\"\n", false);
+        row("variables first", "#!/bin/sh\nSDL_VIDEODRIVER=x11 /opt/game/run \"$@\"\n", false);
+        row("home path", "#!/bin/sh\n\"$HOME/Games/steam/steam.sh\" \"$@\"\n", false);
+        row("a script of its own", "#!/bin/sh\necho hello\n", true);
+        row("redirecting its output", "#!/bin/sh\nexec 2>/dev/null\necho hello\n", true);
+        row("a long script", "#!/bin/sh\n" + QByteArray("echo hello\n").repeated(500) + "exec /usr/bin/true\n", true);
+        row("not a script", "\x7f" "ELF\nexec /usr/bin/steam\n", true);
+    }
+
+    void launchers() {
+        QFETCH(const QByteArray, contents);
+        QFETCH(const bool, listed);
+        const QTemporaryDir folder;
+        const auto path = folder.filePath(u"tool"_s);
+        QVERIFY(write(path, contents));
+        QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        QCOMPARE(!binaries::scan({folder.path()}).isEmpty(), listed);
     }
 
     void stamps() {

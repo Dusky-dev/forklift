@@ -27,6 +27,7 @@ constexpr qint64 MAX_UNPACKED_BYTES = 4LL * 1024 * 1024 * 1024;  ///< of all ent
 constexpr int MAX_ENTRIES           = 200'000;
 constexpr qsizetype MAX_PROGRAMS    = 64;
 constexpr std::size_t BLOCK         = 256 * 1024;
+constexpr qint64 MAX_LAUNCHER_BYTES = 4096;
 
 const QRegularExpression& archiveSuffix() {
     static const QRegularExpression pattern(u"\\.(?:tar(?:\\.(?:gz|xz|zst|bz2|lz4))?|tgz|txz|tzst|tbz2?|zip|gz|xz|zst|bz2)$"_s, QRegularExpression::CaseInsensitiveOption);
@@ -37,6 +38,29 @@ enum class Kind { Other,
     Program,
     Script,
     Foreign };
+
+/// Whether the file is a short script that only starts something installed elsewhere:
+/// a wrapper around a program, or what pip writes for each command of a package. No
+/// project's release is behind one.
+bool isLauncher(const QFileInfo& info) {
+    // a line that hands over to another program: exec (not only redirecting), flatpak, or a path
+    static const QRegularExpression handOver(
+        uR"(^[ \t]*(?:env[ \t]+)?(?:[A-Za-z_]\w*=(?:"[^"\n]*"|'[^'\n]*'|\S*)[ \t]+)*(?:exec[ \t]+(?![0-9]*[<>&])|flatpak[ \t]+run[ \t]|["']?(?:/|~/|\$\{?HOME\b\}?/)))"_s,
+        QRegularExpression::MultilineOption);
+    // pip: imports one thing from an installed package and exits with what it returns
+    static const QRegularExpression entryPoint(uR"(^from[ \t]+[\w.]+[ \t]+import[ \t]+(\w+)[ \t]*$[\s\S]*\bsys\.exit\(\1(?:\.\w+)*\(\)\))"_s,
+        QRegularExpression::MultilineOption);
+    QFile file(info.filePath());
+    if (info.size() > MAX_LAUNCHER_BYTES || !file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const auto contents = file.readAll();
+    if (!contents.startsWith("#!")) {
+        return false;
+    }
+    const auto text = QString::fromUtf8(contents);
+    return handOver.match(text).hasMatch() || entryPoint.match(text).hasMatch();
+}
 
 /// What a file is, by how it starts.
 Kind kindOf(std::span<const char> head) {
@@ -245,8 +269,9 @@ QList<Found> scan(const QStringList& folders) {
         }
         seen << real;
         for (const auto& file : QDir(folder).entryInfoList(QDir::Files)) {
-            if (file.isExecutable()) {
-                found << Found{.path = file.filePath(), .size = file.size(), .target = file.isSymLink() ? file.symLinkTarget() : QString()};
+            // a link belongs to whatever made it
+            if (file.isExecutable() && !file.isSymLink() && !isLauncher(file)) {
+                found << Found{.path = file.filePath(), .size = file.size()};
             }
         }
     }
