@@ -751,6 +751,7 @@ void AurClient::checkUpdates() {
 
     const int generation = ++m_updatesGeneration;
     if (names.isEmpty()) {
+        setUpdateCheckFailed(false);
         setInstalled({});
         return;
     }
@@ -759,9 +760,12 @@ void AurClient::checkUpdates() {
     }
     fetchInfo(names, [this, generation](QList<AurPackage> found, bool failed) {
         // a check that could not reach the AUR keeps the previous list
-        if (generation == m_updatesGeneration && !failed) {
-            setInstalled(std::move(found));
-            checkSources(m_installed, generation);
+        if (generation == m_updatesGeneration) {
+            setUpdateCheckFailed(failed);
+            if (!failed) {
+                setInstalled(std::move(found));
+                checkSources(m_installed, generation);
+            }
         }
         if (--m_updateChecks == 0) {
             emit checkingUpdatesChanged();
@@ -965,7 +969,15 @@ QList<AurPackage> AurClient::updates() const {
 
 void AurClient::clearUpdates() {
     ++m_updatesGeneration;
+    setUpdateCheckFailed(false);
     setInstalled({});
+}
+
+void AurClient::setUpdateCheckFailed(bool failed) {
+    if (m_updateCheckFailed != failed) {
+        m_updateCheckFailed = failed;
+        emit updateCheckFailedChanged();
+    }
 }
 
 void AurClient::refreshInstalled() {

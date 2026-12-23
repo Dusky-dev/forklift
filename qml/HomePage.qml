@@ -95,17 +95,18 @@ ScrollPage {
 
     Rectangle {
         id: updatesStrip
-        visible: Backend.updateCount > 0
+        visible: updatesBanner.count > 0
         width: parent.width
         height: 60
         radius: Look.radius
         color: Look.accentSoft
 
         UpdatesBanner {
+            id: updatesBanner
             x: 20
             width: updatesStrip.width - 34
             anchors.verticalCenter: updatesStrip.verticalCenter
-            count: Backend.updateCount
+            count: Backend.updateCount + Backend.aur.updateCount
             action: qsTr("Review updates")
             onTriggered: root.showUpdates()
         }

@@ -138,6 +138,8 @@ class AurClient : public QObject {
     Q_PROPERTY(QList<AurPackage> updates READ updates NOTIFY updatesChanged FINAL)
     Q_PROPERTY(int updateCount READ updateCount NOTIFY updatesChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
+    /// The last check did not reach the AUR, so updates may be missing.
+    Q_PROPERTY(bool updateCheckFailed READ updateCheckFailed NOTIFY updateCheckFailedChanged FINAL)
     /// For an update: what changed in its recipe since the installed version, in the form of
     /// git::readableDiff(). Empty when nothing did or it is not known.
     Q_PROPERTY(QString changes READ changes NOTIFY changesChanged FINAL)
@@ -175,6 +177,7 @@ class AurClient : public QObject {
     QList<AurPackage> updates() const;
     int updateCount() const { return static_cast<int>(std::ranges::count_if(m_installed, &AurPackage::offered)); }
     bool checkingUpdates() const { return m_updateChecks > 0; }
+    bool updateCheckFailed() const { return m_updateCheckFailed; }
     QString changes() const { return m_changes.text; }
     QList<git::DiffRun> changeRuns() const { return m_changes.runs; }
     QString changesNote() const { return m_changesNote; }
@@ -222,6 +225,7 @@ class AurClient : public QObject {
     void planChanged();
     void updatesChanged();
     void checkingUpdatesChanged();
+    void updateCheckFailedChanged();
     void changesChanged();
 
  private:
@@ -231,6 +235,7 @@ class AurClient : public QObject {
     /// Takes the answer of an update check, or the same list after a reload: brings it up
     /// to date with the local database, sorts it and derives the updates.
     void setInstalled(QList<AurPackage> installed);
+    void setUpdateCheckFailed(bool failed);
     /// Asks the AUR about `names` in batches and passes every record to `done` once all replies are in.
     void fetchInfo(const QStringList& names, std::function<void(QList<AurPackage> found, bool failed)> done);
     /// Runs git in isolation from the user's and the system's configuration.
@@ -338,5 +343,6 @@ class AurClient : public QObject {
     };
     QHash<QString, BehindBuild> m_behindSource;  ///< package name -> installed build older than its source
     int m_updateChecks      = 0;  ///< checks still running, including superseded ones
+    bool m_updateCheckFailed = false;
     int m_updatesGeneration = 0;
 };

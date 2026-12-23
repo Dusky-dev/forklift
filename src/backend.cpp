@@ -27,6 +27,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
+    connect(&m_aur, &AurClient::updatesChanged, this, [this] { skipAurUpdates(m_skippedAurUpdates); });
     m_flatpakEnabled = m_settings.value(u"flatpak/enabled"_s, false).toBool();
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
@@ -617,6 +618,25 @@ void Backend::skipUpdates(const QStringList& names) {
     if (auto skipped = m_list.upgradable(names); skipped != m_skippedUpdates) {
         m_skippedUpdates = std::move(skipped);
         emit skippedUpdatesChanged();
+    }
+}
+
+void Backend::toggleAurUpdate(const QString& name) {
+    auto names = m_skippedAurUpdates;
+    if (!names.removeOne(name)) {
+        names << name;
+    }
+    skipAurUpdates(names);
+}
+
+void Backend::skipAurUpdates(const QStringList& names) {
+    // as above: only what is an update now can be left out
+    const auto updates = m_aur.updates();
+    auto skipped = names;
+    skipped.removeIf([&updates](const QString& name) { return !std::ranges::contains(updates, name, &AurPackage::name); });
+    if (skipped != m_skippedAurUpdates) {
+        m_skippedAurUpdates = std::move(skipped);
+        emit skippedAurUpdatesChanged();
     }
 }
 

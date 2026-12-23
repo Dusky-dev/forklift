@@ -71,7 +71,7 @@ ApplicationWindow {
 
     function badge(name: string): int {
         switch (name) {
-        case "updates": return Backend.updateCount;
+        case "updates": return Backend.updateCount + Backend.aur.updateCount;
         case "pending": return Backend.pendingCount;
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
@@ -97,11 +97,12 @@ ApplicationWindow {
     // their review, once that has worked out.
     readonly property bool canApply: Backend.error.length === 0
         && (Backend.pendingCount > Backend.pendingAur.length || !hasAurReview)
-    property bool aurFollows: false
+    // The AUR review to open once the running operation has worked out.
+    property var aurFollows: null
 
     function applyPending(): void {
         if (Backend.pendingCount > Backend.pendingAur.length) {
-            aurFollows = Backend.pendingAur.length > 0 && !hasAurReview;
+            aurFollows = Backend.pendingAur.length > 0 && !hasAurReview ? () => root.reviewPendingAur() : null;
             Backend.applyPending();
         } else {
             reviewPendingAur();
@@ -114,17 +115,30 @@ ApplicationWindow {
             openPage(aurDetailsPage, {"item": items[0], "queue": items});
     }
 
+    // The repositories first, then what was ticked of the AUR, one review after the other.
+    function updateSelected(repositories: bool, items: list<aurPackage>): void {
+        const review = items.length > 0 && !hasAurReview
+            ? () => root.openPage(aurDetailsPage, {"item": items[0], "queue": items, "updates": true}) : null;
+        if (repositories) {
+            aurFollows = review;
+            Backend.upgradeAll();
+        } else if (review) {
+            review();
+        }
+    }
+
     Connections {
         target: Backend.transaction
         function onStateChanged(): void {
             const tx = Backend.transaction;
             if (tx.state === Transaction.Finished && !tx.success) {
-                root.aurFollows = false;
+                root.aurFollows = null;
             } else if (tx.state === Transaction.Idle && root.aurFollows) {
-                root.aurFollows = false;
+                const review = root.aurFollows;
+                root.aurFollows = null;
                 // Idle without a result: it was cancelled in the review
                 if (tx.success)
-                    root.reviewPendingAur();
+                    review();
             }
         }
     }
@@ -472,6 +486,9 @@ ApplicationWindow {
     Component {
         id: updatesPage
         UpdatesPage {
+            canReviewAur: !root.hasAurReview
+            onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
+            onUpdateSelected: (repositories, items) => root.updateSelected(repositories, items)
             onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)
         }
