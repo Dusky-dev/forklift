@@ -203,6 +203,8 @@ class AppImageClient : public QObject {
     /// Where `offer` is from, and the packages it lists, in that order.
     const appimage::Source& offeredSource() const { return m_offeredSource; }
     const QList<appimage::Asset>& offeredPackages() const { return m_offeredPackages; }
+    /// The PKGBUILD among the files of the release.
+    const std::optional<appimage::Asset>& offeredRecipe() const { return m_offeredRecipe; }
     bool checking() const { return m_checker.checking(); }
     bool tracking() const;
     int updateCount() const;
@@ -286,6 +288,7 @@ class AppImageClient : public QObject {
     appimage::Source m_offeredSource;
     QList<appimage::Asset> m_offeredAssets;
     QList<appimage::Asset> m_offeredPackages;
+    std::optional<appimage::Asset> m_offeredRecipe;
     AssetDownload m_download;
     std::unique_ptr<Pending> m_pending;  ///< set while m_download runs
     bool m_busy          = false;

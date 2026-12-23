@@ -955,6 +955,7 @@ void AppImageClient::lookUp(const QString& link, bool preReleases) {
             m_offer.release = release->tag;
             m_offeredAssets   = release->assets;
             m_offeredPackages = release->packages;
+            m_offeredRecipe   = release->recipe;
             const auto choice = [](const appimage::Asset& asset) {
                 return AppImageChoice{.name = asset.name,
                     .size       = asset.size > 0 ? QLocale().formattedDataSize(asset.size, 1, QLocale::DataSizeIecFormat) : QString(),
@@ -986,6 +987,7 @@ void AppImageClient::clearOffer() {
     m_offer = {};
     m_offeredAssets.clear();
     m_offeredPackages.clear();
+    m_offeredRecipe.reset();
     emit offerChanged();
 }
 

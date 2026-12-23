@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "aurclient.hpp"
+#include "gitrun.hpp"
 #include "gitoutput.hpp"
 #include "memory.hpp"
 #include "packagelist.hpp"
@@ -71,20 +72,6 @@ bool buildsNewestSource(QStringView pkgbase) {
 /// Said when the history of a checkout cannot be read; the page shows the full files instead.
 QString unreadableHistory() {
     return AurClient::tr("The changes since the installed version could not be read from the history of this package. Read the full files below.");
-}
-
-/// Commit a checkout is at, read from the repository itself.
-QString headCommit(const QString& directory) {
-    const auto read = [&](const QString& name) {
-        QFile file(directory + u"/.git/"_s + name);
-        return file.open(QIODevice::ReadOnly) ? QString::fromLatin1(file.read(256)).trimmed() : QString();
-    };
-    auto head = read(u"HEAD"_s);
-    static const QRegularExpression reference(u"^ref: (refs/heads/[A-Za-z0-9._-]+)$"_s);
-    if (const auto match = reference.match(head); match.hasMatch()) {
-        head = read(match.captured(1));
-    }
-    return isObjectName(head) ? head : QString();
 }
 
 struct TreeDigests {
@@ -167,37 +154,13 @@ QUrl infoUrl(const QStringList& names) {
 
 }  // namespace
 
-AurClient::AurClient(const PackageList* packages, QObject* parent) : QObject(parent), m_packages(packages) {
-    // Checkouts only live as long as the window they were reviewed in. Each window has a
-    // directory of its own and holds a lock for it, so that a second window does not delete
-    // what the first one is building; whatever no running window holds is left over.
-    const auto base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/aur"_s;
-    QDir().mkpath(base);
-    for (const auto& entry : QDir(base).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        const auto path = base + u'/' + entry;
-        QLockFile lock(path + u".lock"_s);
-        lock.setStaleLockTime(0);  // only a lock whose process is gone counts as stale
-        if (lock.tryLock(0)) {
-            QDir(path).removeRecursively();
-            lock.unlock();
-        }
-    }
-    m_cacheRoot = base + u'/' + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    m_cacheLock = std::make_unique<QLockFile>(m_cacheRoot + u".lock"_s);
-    m_cacheLock->setStaleLockTime(0);
-    m_cacheLock->tryLock(0);
-    QDir().mkpath(m_cacheRoot);
-}
+AurClient::AurClient(const PackageList* packages, QObject* parent) : QObject(parent), m_packages(packages) {}
 
-AurClient::~AurClient() {
-    if (!m_keepCheckouts) {
-        QDir(m_cacheRoot).removeRecursively();
-    }
-}
+AurClient::~AurClient() = default;
 
 bool AurClient::intact(const Checkout& checkout, bool verifyContents) {
     const auto& expected = verifyContents ? checkout.digest : checkout.stamp;
-    if (checkout.commit.isEmpty() || expected.isEmpty() || headCommit(checkout.directory) != checkout.commit) {
+    if (checkout.commit.isEmpty() || expected.isEmpty() || git::headCommit(checkout.directory) != checkout.commit) {
         return false;
     }
     const auto tree = treeDigests(checkout.directory, verifyContents);
@@ -295,24 +258,7 @@ void AurClient::git(const QStringList& arguments, std::function<void(bool)> done
 }
 
 void AurClient::gitRead(const QStringList& arguments, qsizetype maxSize, std::function<void(GitOutput)> done, int timeout) {
-    static const auto environment = [] {
-        auto env = plainEnvironment();
-        for (const auto& [key, value] : std::to_array<std::pair<QString, QString>>({{u"GIT_CONFIG_NOSYSTEM"_s, u"1"_s},
-                 {u"GIT_CONFIG_GLOBAL"_s, u"/dev/null"_s}, {u"GIT_TERMINAL_PROMPT"_s, u"0"_s},
-                 {u"GIT_HTTP_LOW_SPEED_LIMIT"_s, u"1000"_s}, {u"GIT_HTTP_LOW_SPEED_TIME"_s, u"30"_s}})) {
-            env.insert(key, value);
-        }
-        // a source that is gone or private answers with a request for a password, which the
-        // desktop's askpass program would show in a window at every check
-        env.remove(u"GIT_ASKPASS"_s);
-        env.remove(u"SSH_ASKPASS"_s);
-        return env;
-    }();
-    // the .gitattributes of a package must not hide its changes, for example as binary
-    readOutput(this, u"git"_s,
-        QStringList{u"-c"_s, u"core.hooksPath=/dev/null"_s, u"-c"_s, u"core.quotePath=false"_s, u"--attr-source=%1"_s.arg(git::EMPTY_TREE)}
-            + arguments,
-        environment, maxSize, std::move(done), timeout);
+    git::read(this, arguments, maxSize, std::move(done), timeout);
 }
 
 QList<AurPackage> AurClient::sorted(QList<AurPackage> packages, Order order, bool reversed) {
@@ -437,7 +383,7 @@ void AurClient::loadDetails(const QString& name, const QString& pkgbase, bool up
     m_checkouts.remove(pkgbase);
     m_accepted.removeIf([&](const auto& entry) { return m_pkgbaseOf.value(entry.key()) == pkgbase; });
 
-    const auto directory = u"%1/%2/%3"_s.arg(m_cacheRoot).arg(++m_cloneCount).arg(pkgbase);
+    const auto directory = u"%1/%2/%3"_s.arg(m_cache.path()).arg(++m_cloneCount).arg(pkgbase);
     QDir().mkpath(QFileInfo(directory).path());
 
     const auto fail = [directory, finishOne] {
@@ -456,7 +402,7 @@ void AurClient::loadDetails(const QString& name, const QString& pkgbase, bool up
             }
             // nothing may move the checkout to another commit between the last check and the build
             git({u"-C"_s, directory, u"remote"_s, u"remove"_s, u"origin"_s}, [this, installed, pkgbase, directory, generation, finishOne, fail](bool detached) {
-                const auto commit = headCommit(directory);
+                const auto commit = git::headCommit(directory);
                 auto tree         = treeDigests(directory, true);
                 if (!detached || generation != m_detailsGeneration || commit.isEmpty() || tree.digest.isEmpty()) {
                     fail();
@@ -765,7 +711,7 @@ std::expected<QStringList, QString> AurClient::buildDirectories(const QStringLis
 }
 
 QString AurClient::buildWorkingDirectory() const {
-    const auto directory = m_cacheRoot + u"/empty"_s;
+    const auto directory = m_cache.path() + u"/empty"_s;
     QDir(directory).removeRecursively();
     QDir().mkpath(directory);
     return directory;

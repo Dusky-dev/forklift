@@ -17,7 +17,9 @@ class TestGitProjects : public QObject {
             .projects = {{.source = u"github:owner/repo"_s, .preReleases = true, .seen = u"v1.0-\"é\""_s},
                 {.source = u"gitlab:group/sub/repo"_s, .preReleases = false, .seen = {}}},
             .packages = {{.name = u"app"_s, .version = u"1:2.0-1"_s, .source = u"github:owner/repo"_s, .preReleases = true, .release = u"v2.0"_s,
-                .asset = 9007199254740993, .variant = u"app-#-#-x86_64.pkg.tar.zst"_s}},
+                .asset = 9007199254740993, .variant = u"app-#-#-x86_64.pkg.tar.zst"_s},
+            {.name = u"built"_s, .version = u"1-1"_s, .source = u"github:owner/built"_s, .preReleases = false, .release = u"v1"_s,
+                .asset = 0, .variant = {}, .recipe = u"arch/PKGBUILD"_s}},
         };
         QCOMPARE(gitprojects::parse(gitprojects::serialize(record)), record);
         QCOMPARE(gitprojects::parse(gitprojects::serialize({})), Record());

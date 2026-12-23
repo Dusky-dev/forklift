@@ -48,9 +48,9 @@ enum class OutputFailure : std::uint8_t {
 /// Starts `program` without waiting for it, with nothing on its standard input. Once it ended, `done` gets what it printed, unless it did not start, did not end
 /// with 0, or printed more than `maxSize` bytes; it is stopped then. What it writes to
 /// standard error is dropped. A `timeout` in milliseconds stops it after that long as well,
-/// together with every process it started.
+/// together with every process it started. `setUp` may change the process before it starts.
 inline void readOutput(QObject* context, const QString& program, const QStringList& arguments, const QProcessEnvironment& env,
-    qsizetype maxSize, std::function<void(std::expected<QByteArray, OutputFailure>)> done, int timeout = 0) {
+    qsizetype maxSize, std::function<void(std::expected<QByteArray, OutputFailure>)> done, int timeout = 0, void (*setUp)(QProcess&) = nullptr) {
     struct Run {
         QByteArray output;
         bool tooLarge = false;
@@ -100,6 +100,9 @@ inline void readOutput(QObject* context, const QString& program, const QStringLi
                 ::kill(-static_cast<pid_t>(pid), SIGKILL);
             }
         });
+    }
+    if (setUp != nullptr) {
+        setUp(*process);
     }
     process->start(program, arguments);
 }

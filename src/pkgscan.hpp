@@ -80,6 +80,8 @@ struct ScriptFile {
  public:
     QString name;
     QString text;
+
+    bool operator==(const ScriptFile&) const = default;
 };
 
 struct LocalFiles {

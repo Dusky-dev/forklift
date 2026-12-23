@@ -32,6 +32,7 @@ struct Package {
     QString release;           ///< the release the file was in
     qint64 asset = 0;          ///< the upload
     QString variant;           ///< which file of a release it is, see appimage::variant()
+    QString recipe{};          ///< the PKGBUILD it was built with, see SourceClient; empty when it was a file of the release
 
     bool operator==(const Package&) const = default;
 };

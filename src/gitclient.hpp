@@ -51,6 +51,7 @@ struct GitPackage {
     Q_PROPERTY(QString summary MEMBER summary FINAL)
     Q_PROPERTY(QString page MEMBER page FINAL)
     Q_PROPERTY(QString update MEMBER update FINAL)
+    Q_PROPERTY(bool fromSource MEMBER fromSource FINAL)
 
  public:
     QString name;
@@ -58,6 +59,7 @@ struct GitPackage {
     QString summary;
     QString page;    ///< "github.com/owner/repo"
     QString update;  ///< the newer release that can be reviewed; empty when there is none known
+    bool fromSource = false;  ///< it was built on this computer
 
     bool operator==(const GitPackage&) const = default;
 };
@@ -78,6 +80,7 @@ struct PackageReview {
     Q_PROPERTY(QString file MEMBER file FINAL)
     Q_PROPERTY(QString page MEMBER page FINAL)
     Q_PROPERTY(QString release MEMBER release FINAL)
+    Q_PROPERTY(bool fromSource MEMBER fromSource FINAL)
     Q_PROPERTY(QString problem MEMBER problem FINAL)
     Q_PROPERTY(QStringList warnings MEMBER warnings FINAL)
     Q_PROPERTY(QStringList exposures MEMBER exposures FINAL)
@@ -99,6 +102,7 @@ struct PackageReview {
     QString file;     ///< its name in the release
     QString page;     ///< "github.com/owner/repo"
     QString release;
+    bool fromSource = false;  ///< it was built on this computer
     QString problem;  ///< why it cannot be installed; empty when it can
     QStringList warnings;
     QStringList exposures;  ///< what acts on its own, a sentence each
@@ -156,8 +160,12 @@ class GitClient : public QObject {
     /// The file of the review and its checksum.
     QString reviewedPath() const { return m_path; }
     QByteArray reviewedSum() const { return m_sha256; }
-    /// Records the reviewed package as installed and ends the review.
-    void installed();
+    /// Shows a package that was built from source, see SourceClient, for a review. The file is
+    /// deleted when that ends.
+    void reviewBuilt(const QString& path, const QByteArray& sha256, const gitprojects::Package& package);
+    /// Records the reviewed package as installed and ends the review. The name of the package
+    /// if it was built from source.
+    QString installed();
     bool checking() const { return m_checker.checking(); }
     QString error() const { return m_error; }
 
@@ -186,12 +194,15 @@ class GitClient : public QObject {
     void reviewChanged();
     /// `review` has a new package for the user to read.
     void reviewReady();
+    /// `package` was built from source: the update is `release`, of which SourceClient takes care.
+    void updateFromSource(const gitprojects::Package& package, const appimage::Source& source, const appimage::Release& release);
 
  private:
     void setError(const QString& error);
     /// Applies `change` to the record on disk.
     bool change(const std::function<void(gitprojects::Record&)>& change);
     void onDownloaded(const QString& path, const QByteArray& sha256, const QString& error);
+    void read(const QString& path, const QByteArray& sha256);
     void setSubject(const QString& subject);
 
     ReleaseChecker m_checker;

@@ -72,6 +72,7 @@ struct Release {
     QString tag;
     QList<Asset> assets;    ///< the AppImage files for this kind of computer only
     QList<Asset> packages;  ///< the built Arch packages for it
+    std::optional<Asset> recipe{};  ///< the PKGBUILD, if it is one of the files
 };
 
 /// Reads the answer for one release, or the newest one of a list, drafts and announced ones

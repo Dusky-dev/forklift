@@ -34,7 +34,9 @@ Backend::Backend(IconProvider* icons, QObject* parent)
 
     connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
         if (success && m_transaction.kind() == Transaction::InstallFile) {
-            m_git.installed();
+            if (const auto built = m_git.installed(); !built.isEmpty()) {
+                m_source.installed(built);
+            }
         }
         // a Flatpak operation leaves the pacman databases alone
         if (m_transaction.isFlatpak()) {
@@ -57,6 +59,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         emit gitUpdateCountChanged();
     });
     connect(this, &Backend::gitEnabledChanged, this, &Backend::gitUpdateCountChanged);
+    connectSource();
     m_checkUpdates.setProcessEnvironment(plainEnvironment());
     connect(&m_checkUpdates, &QProcess::finished, this, &Backend::onUpdatesChecked);
 
@@ -148,6 +151,54 @@ void Backend::fetchOffered(int file) {
     if (m_gitEnabled && file >= 0 && file < packages.size()) {
         m_git.fetch(m_appImages.offeredSource(), packages.at(file), offer.release, offer.preReleases);
     }
+}
+
+void Backend::fetchSource() {
+    if (const auto offer = m_appImages.offer(); m_gitEnabled && !offer.release.isEmpty()) {
+        m_source.fetch({.source  = m_appImages.offeredSource(),
+            .release             = offer.release,
+            .preReleases         = offer.preReleases,
+            .asset               = m_appImages.offeredRecipe(),
+            .recipe              = {},
+            .package             = {},
+            .version             = {}});
+    }
+}
+
+void Backend::connectSource() {
+    connect(&m_git, &GitClient::updateFromSource, this,
+        [this](const gitprojects::Package& package, const appimage::Source& source, const appimage::Release& release) {
+            m_source.fetch({.source  = source,
+                .release             = release.tag,
+                .preReleases         = package.preReleases,
+                .asset               = release.recipe,
+                .recipe              = package.recipe,
+                .package             = package.name,
+                .version             = package.version});
+        });
+    connect(&m_source, &SourceClient::needsPackages, this, [this](const QStringList& names) { m_transaction.prepare(Transaction::InstallNeeded, names); });
+    connect(&m_source, &SourceClient::readyToBuild, this, [this](const QString& name) {
+        if (m_transaction.state() == Transaction::Idle) {
+            m_transaction.prepareBuild(name, m_source.startBuild());
+        }
+    });
+    connect(&m_source, &SourceClient::packaged, &m_git, &GitClient::reviewBuilt);
+    // the next step comes by itself; only a failure is left on screen
+    connect(
+        &m_transaction, &Transaction::finished, this,
+        [this](bool success) {
+            const auto kind = m_transaction.kind();
+            if (!success || (kind != Transaction::InstallNeeded && kind != Transaction::BuildSource)) {
+                return;
+            }
+            m_transaction.dismiss();
+            if (kind == Transaction::InstallNeeded) {
+                m_source.resume();
+            } else {
+                m_source.collect();
+            }
+        },
+        Qt::QueuedConnection);
 }
 
 void Backend::installReviewed() {

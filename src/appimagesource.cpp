@@ -236,7 +236,8 @@ std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
             asset.name = asset.url.fileName();
         }
         const bool package = isPackage(asset.name);
-        const bool named   = (package || asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive)) && asset.name == safeName(asset.name);
+        const bool recipe  = asset.name == "PKGBUILD"_L1;
+        const bool named   = (package || recipe || asset.name.endsWith(".appimage"_L1, Qt::CaseInsensitive)) && asset.name == safeName(asset.name);
         const bool sized = gitlab ? asset.size == 0 : asset.size > 0;  // GitLab lists none
         if (asset.id <= 0 || !named || !located(forge, asset.url) || !sized || asset.size > MAX_DOWNLOAD_BYTES || foreign(asset.name)) {
             continue;
@@ -251,7 +252,11 @@ std::optional<Release> parseRelease(const QByteArray& answer, Forge forge) {
             }
             asset.sha256 = QByteArray::fromHex(match.captured(1).toLatin1());
         }
-        (package ? release.packages : release.assets) << asset;
+        if (recipe) {
+            release.recipe = asset;
+        } else {
+            (package ? release.packages : release.assets) << asset;
+        }
     }
     return release;
 }

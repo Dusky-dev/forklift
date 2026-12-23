@@ -170,6 +170,17 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK((tx.lastLine().endsWith(u"replace upgrade legacy -- new codec --"_s) || tx.lastLine().endsWith(u"replace upgrade legacy -- codec new --"_s)));
     tx.dismiss();
 
+    // What a build needs is installed as a dependency, the packages asked for included.
+    tx.prepare(Transaction::InstallNeeded, {u"bonus"_s});
+    REQUIRE(changed.wait());
+    REQUIRE(tx.planError().isEmpty());
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.success());
+    CHECK(tx.log()->index(1, 0).data().toString().endsWith(u" install bonus"_s));
+    CHECK(tx.lastLine().endsWith(u" mark-dependencies bonus"_s));
+    tx.dismiss();
+
     // A package file goes to the helper with its checksum and the names the preview showed.
     REQUIRE(pi::file_utils::write_file((root / ".PKGINFO").native(), "pkgname = filed\npkgver = 1-1\narch = any\ndepend = bonus\n"));
     const auto file = (root / "filed.pkg.tar").native();

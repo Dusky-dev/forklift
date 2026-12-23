@@ -72,10 +72,11 @@ ScrollPage {
             value: root.update ? root.info.installedVersion + "  →  " + root.info.version : root.info.version
         }
         InfoItem {
-            label: qsTr("Downloaded from")
+            label: root.info.fromSource ? qsTr("Built from") : qsTr("Downloaded from")
             value: qsTr("%1, release %2").arg(root.info.page).arg(root.info.release)
         }
         InfoItem {
+            visible: !root.info.fromSource
             label: qsTr("Built by")
             value: root.info.packager
         }
@@ -110,7 +111,8 @@ ScrollPage {
 
         Paragraph {
             width: powers.width
-            text: qsTr("Installing a package writes to the system as root. Nobody at CachyOS or Arch has checked this one, and who built it is only what the file says.")
+            text: root.info.fromSource ? qsTr("Installing a package writes to the system as root. It was built on this computer, but nobody at CachyOS or Arch has checked the source code.")
+                : qsTr("Installing a package writes to the system as root. Nobody at CachyOS or Arch has checked this one, and who built it is only what the file says.")
         }
 
         Repeater {
