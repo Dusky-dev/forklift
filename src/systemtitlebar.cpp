@@ -50,11 +50,22 @@ SystemTitleBar::SystemTitleBar(QQuickItem* parent) : QQuickPaintedItem(parent) {
     setAcceptHoverEvents(true);
     connect(this, &SystemTitleBar::windowStateChanged, this, &SystemTitleBar::updateWindow);
     connect(this, &SystemTitleBar::windowStateChanged, this, &SystemTitleBar::colorsChanged);
+    connect(this, &SystemTitleBar::themeChanged, this, &SystemTitleBar::reloadColors);
 }
 
 void SystemTitleBar::componentComplete() {
     QQuickPaintedItem::componentComplete();
     load();
+}
+
+void SystemTitleBar::setWanted(bool wanted) {
+    if (wanted != m_wanted) {
+        m_wanted = wanted;
+        if (isComponentComplete()) {
+            load();
+        }
+        emit wantedChanged();
+    }
 }
 
 void SystemTitleBar::setFollow(bool follow) {
@@ -68,10 +79,19 @@ void SystemTitleBar::setFollow(bool follow) {
 }
 
 void SystemTitleBar::reloadColors() {
-    if (!m_follow) {
-        return;
+    if (m_follow) {
+        m_colors = kwinconfig::colors(kwinconfig::isPlasma() ? kwinconfig::files(u"kdeglobals"_s) : QStringList(), QGuiApplication::palette());
+    } else {
+        m_colors = {
+            .activeBar     = m_themeBar,
+            .activeText    = m_themeText,
+            .activeFrame   = m_themeBar,
+            .inactiveBar   = m_themeBar,
+            .inactiveText  = m_themeInactiveText,
+            .inactiveFrame = m_themeBar,
+            .warning       = m_themeWarning,
+        };
     }
-    m_colors = kwinconfig::colors(kwinconfig::isPlasma() ? kwinconfig::files(u"kdeglobals"_s) : QStringList(), QGuiApplication::palette());
     if (m_host) {
         m_host->setColors(m_colors);
         repaint();
@@ -91,7 +111,7 @@ void SystemTitleBar::load() {
     m_titleBackground = QColor(Qt::transparent);
     m_config          = {};
     m_cornerRadius    = defaultRadius;
-    const bool plasma = m_follow && kwinconfig::isPlasma();
+    const bool plasma = m_wanted && kwinconfig::isPlasma();
     if (plasma) {
         m_config = kwinconfig::decoration(kwinconfig::files(u"kwinrc"_s));
     } else {
@@ -100,8 +120,9 @@ void SystemTitleBar::load() {
     reloadColors();
     if (auto host = plasma ? createHost() : nullptr;
         host && host->load(m_config, m_colors, QFontDatabase::systemFont(QFontDatabase::TitleFont), true)) {
-        m_host                  = std::move(host);
-        m_cornerRadius          = m_host->cornerRadius();
+        m_host = std::move(host);
+        // the corners of a theme's bar stay as they are
+        m_cornerRadius          = m_follow ? m_host->cornerRadius() : defaultRadius;
         m_host->repaintNeeded   = [this] { repaint(); };
         m_host->geometryChanged = [this] {
             setImplicitHeight(m_host->height());
@@ -190,7 +211,11 @@ void SystemTitleBar::updatePolish() {
             painter.setClipPath(shape);
         }
         painter.translate(0, top());
-        m_host->paint(painter);
+        if (m_follow) {
+            m_host->paint(painter);
+        } else {
+            m_host->paintButtons(painter);
+        }
     }
     m_image = image;
 
