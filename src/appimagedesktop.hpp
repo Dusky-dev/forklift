@@ -8,6 +8,7 @@
 /// Text handling for AppImage integration: no file system access apart from isAppImage().
 namespace appimage {
 
+/// The keys carry the name of the original, which manages the same AppImages when both are installed.
 /// Key naming the managed AppImage file in a desktop entry written by integrate().
 inline constexpr QLatin1StringView PATH_KEY{"X-CachyOS-PI-AppImage"};
 /// Keys of a file that came from the releases of a repository, see appimagesource.hpp.

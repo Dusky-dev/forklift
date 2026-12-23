@@ -9,6 +9,6 @@ inline constexpr char kRateMirrors[] = "/usr/bin/cachyos-rate-mirrors";
 
 /// Printed immediately before attempting to start a command. Its absence on
 /// exit 126 or 127 distinguishes refused authorization from a command failure.
-inline constexpr char kStarted[] = "cachyos-pi-helper: running ";
+inline constexpr char kStarted[] = "forklift-helper: running ";
 
 }  // namespace helper

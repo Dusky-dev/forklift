@@ -16,11 +16,11 @@ mkdir AppDir
 bsdtar -xf "$package" -C AppDir usr
 # Not the helper and its polkit actions, and not the title bar plugin, which
 # belongs to the Plasma of the computer it runs on.
-rm -r AppDir/usr/lib/cachyos-pi AppDir/usr/share/polkit-1
+rm -r AppDir/usr/lib/forklift AppDir/usr/share/polkit-1
 # the themes are looked for next to the program
-mkdir AppDir/usr/bin/cachyos-pi-data
-cp -r AppDir/usr/share/cachyos-pi/themes AppDir/usr/bin/cachyos-pi-data/
-sed -i 's|^Exec=/usr/bin/|Exec=|' AppDir/usr/share/applications/cachyos-pi.desktop
+mkdir AppDir/usr/bin/forklift-data
+cp -r AppDir/usr/share/forklift/themes AppDir/usr/bin/forklift-data/
+sed -i 's|^Exec=/usr/bin/|Exec=|' AppDir/usr/share/applications/forklift.desktop
 
 # releases that do not change, checked before they run
 fetch() {
@@ -39,4 +39,4 @@ export EXTRA_QT_PLUGINS="wayland-decoration-client;wayland-graphics-integration-
 export LINUXDEPLOY_OUTPUT_VERSION=$version
 export LDAI_OUTPUT="$out/forklift-$version-x86_64.AppImage"
 ./linuxdeploy.AppImage --appdir AppDir --plugin qt --output appimage \
-  --desktop-file AppDir/usr/share/applications/cachyos-pi.desktop
+  --desktop-file AppDir/usr/share/applications/forklift.desktop

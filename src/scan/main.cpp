@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// cachyos-pi-scan: prints what a reviewer should look at in an AUR package.
+// forklift-scan: prints what a reviewer should look at in an AUR package.
 // Reads files only, nothing from the package is executed.
 #include "pkgscan.hpp"
 
@@ -26,7 +26,7 @@ constexpr int EXIT_UNREADABLE = 3;
 int main(int argc, char** argv) {
     const backward::SignalHandling signalHandling;
     const QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationName(u"cachyos-pi-scan"_s);
+    QCoreApplication::setApplicationName(u"forklift-scan"_s);
     QCoreApplication::setApplicationVersion(u"" PI_VERSION ""_s);
 
     QCommandLineParser parser;
@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
     const auto srcinfoPath = parser.isSet(srcinfoOption) ? parser.value(srcinfoOption) : target.absoluteDir().filePath(u".SRCINFO"_s);
     const auto srcinfo  = pkgscan::readText(srcinfoPath);
     if (!pkgbuild || (!srcinfo && parser.isSet(srcinfoOption))) {
-        err << "cachyos-pi-scan: cannot read " << (pkgbuild ? srcinfoPath : target.filePath()) << '\n';
+        err << "forklift-scan: cannot read " << (pkgbuild ? srcinfoPath : target.filePath()) << '\n';
         return EXIT_UNREADABLE;
     }
 
@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
         const QDir old(parser.value(since));
         const auto before = pkgscan::readText(old.filePath(u"PKGBUILD"_s));
         if (!before) {
-            err << "cachyos-pi-scan: cannot read " << old.filePath(u"PKGBUILD"_s) << '\n';
+            err << "forklift-scan: cannot read " << old.filePath(u"PKGBUILD"_s) << '\n';
             return EXIT_UNREADABLE;
         }
         const auto changes = pkgscan::compareRecipes(

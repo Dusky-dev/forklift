@@ -83,5 +83,5 @@ class DecorationHostFactory {
 };
 
 // Raise the number with each change of the classes above.
-#define DecorationHostFactory_iid "org.cachyos.cachyos-pi.DecorationHostFactory/2"
+#define DecorationHostFactory_iid "io.github.dusky-dev.forklift.DecorationHostFactory/2"
 Q_DECLARE_INTERFACE(DecorationHostFactory, DecorationHostFactory_iid)

@@ -3,141 +3,141 @@
 "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
 <policyconfig>
 
-  <vendor>CachyOS</vendor>
-  <vendor_url>https://github.com/CachyOS/packageinstaller</vendor_url>
+  <vendor>Forklift</vendor>
+  <vendor_url>https://github.com/Dusky-dev/forklift</vendor_url>
 
   <!-- One action per verb of the helper, matched by its first argument: an
        authentication for one of them does not cover another. -->
 
-  <action id="org.cachyos.cachyos-pi.install">
+  <action id="io.github.dusky-dev.forklift.install">
     <description>Install packages from the repositories</description>
     <message>Authentication is required to install packages from the repositories</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
   </action>
 
-  <action id="org.cachyos.cachyos-pi.replace">
+  <action id="io.github.dusky-dev.forklift.replace">
     <description>Replace conflicting packages</description>
     <message>Authentication is required to remove conflicting packages during installation or a system update</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">replace</annotate>
   </action>
 
-  <action id="org.cachyos.cachyos-pi.mark-dependencies">
+  <action id="io.github.dusky-dev.forklift.mark-dependencies">
     <description>Mark packages as dependencies</description>
     <message>Authentication is required to mark installed packages as dependencies for automatic cleanup</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">mark-dependencies</annotate>
   </action>
 
-  <action id="org.cachyos.cachyos-pi.mark-explicit">
+  <action id="io.github.dusky-dev.forklift.mark-explicit">
     <description>Mark packages as explicitly installed</description>
     <message>Authentication is required to mark installed packages as explicitly installed</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">mark-explicit</annotate>
   </action>
 
-  <action id="org.cachyos.cachyos-pi.remove">
+  <action id="io.github.dusky-dev.forklift.remove">
     <description>Remove packages</description>
     <message>Authentication is required to remove packages</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
   </action>
 
-  <action id="org.cachyos.cachyos-pi.upgrade">
+  <action id="io.github.dusky-dev.forklift.upgrade">
     <description>Update the system</description>
     <message>Authentication is required to update the system</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">upgrade</annotate>
   </action>
 
-  <action id="org.cachyos.cachyos-pi.refresh-files">
+  <action id="io.github.dusky-dev.forklift.refresh-files">
     <description>Download the package file lists</description>
     <message>Authentication is required to download the package file lists</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">refresh-files</annotate>
   </action>
 
-  <action id="org.cachyos.cachyos-pi.rate-mirrors">
+  <action id="io.github.dusky-dev.forklift.rate-mirrors">
     <description>Rank the mirrors</description>
     <message>Authentication is required to rank the mirrors</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">rate-mirrors</annotate>
   </action>
 
   <!-- asked for every time: the packages come from outside the repositories -->
-  <action id="org.cachyos.cachyos-pi.install-file">
+  <action id="io.github.dusky-dev.forklift.install-file">
     <description>Install a package file</description>
     <message>Authentication is required to install a package file that is not from the repositories</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">install-file</annotate>
   </action>
 
   <!-- what paru calls to install the packages it built -->
-  <action id="org.cachyos.cachyos-pi.install-built">
+  <action id="io.github.dusky-dev.forklift.install-built">
     <description>Install packages that were built on this computer</description>
     <message>Authentication is required to install packages that were built on this computer</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>forklift</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/cachyos-pi-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">@PI_HELPER_DIR@/forklift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">pacman</annotate>
   </action>
 

@@ -28,7 +28,7 @@ std::unique_ptr<DecorationHost> createHost() {
         return nullptr;
     }
     for (const auto& dir : {QCoreApplication::applicationDirPath(), QStringLiteral(PI_MODULE_DIR)}) {
-        const auto path = QDir(dir).filePath(u"cachyos-pi-kdecoration.so"_s);
+        const auto path = QDir(dir).filePath(u"forklift-kdecoration.so"_s);
         if (!QFileInfo::exists(path)) {
             continue;
         }

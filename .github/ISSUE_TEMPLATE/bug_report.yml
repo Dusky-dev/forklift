@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or regression in CachyOS Package Installer
+description: Report a bug or regression in Forklift
 title: "[BUG] "
 labels: ["bug"]
 body:
@@ -10,14 +10,14 @@ body:
       options:
         - label: I searched existing issues and found no duplicate.
           required: true
-        - label: I can reproduce the issue with the latest available version of Package Installer.
+        - label: I can reproduce the issue with the latest available version of Forklift.
           required: true
 
   - type: input
     id: version
     attributes:
-      label: Package Installer version
-      description: Run `pacman -Qo /usr/bin/cachyos-pi` or check the version below Settings in the sidebar. For a local build, include the Git commit.
+      label: Forklift version
+      description: Run `pacman -Qo /usr/bin/forklift` or check the version below Settings in the sidebar. For a local build, include the Git commit.
     validations:
       required: true
 
@@ -73,7 +73,7 @@ body:
       label: Logs
       description: |
         For a failed transaction, select **Show details** and then **Copy log**.
-        For a startup issue or crash, run `cachyos-pi` in a terminal and paste the output.
+        For a startup issue or crash, run `forklift` in a terminal and paste the output.
         Remove any private information before posting.
       render: text
 

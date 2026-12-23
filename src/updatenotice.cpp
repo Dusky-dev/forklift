@@ -13,7 +13,7 @@ constexpr auto NOTICE_URL = "https://iso-stats.cachyos.org/api/v2/last_update_no
 
 QUrl noticeUrl() {
     // another server can be named for testing
-    const auto custom = qEnvironmentVariable("CACHYOS_PI_UPDATE_NOTICE_URL");
+    const auto custom = qEnvironmentVariable("FORKLIFT_UPDATE_NOTICE_URL");
     return QUrl(custom.isEmpty() ? QString(NOTICE_URL) : custom);
 }
 
@@ -42,7 +42,7 @@ void UpdateNotice::check(std::chrono::seconds maxAge) {
         return;
     }
     QNetworkRequest request(noticeUrl());
-    request.setHeader(QNetworkRequest::UserAgentHeader, u"cachyos-pi/" PI_VERSION ""_s);
+    request.setHeader(QNetworkRequest::UserAgentHeader, u"forklift/" PI_VERSION ""_s);
     m_reply = m_network.get(request);
     connect(m_reply, &QNetworkReply::readyRead, this, [this] {
         if (m_reply->bytesAvailable() > MAX_ANSWER) {

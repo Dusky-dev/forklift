@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-project(cachyos-pi
+project(forklift
         VERSION 2.1.0
         LANGUAGES CXX)
 
@@ -89,18 +89,18 @@ enable_sanitizers(project_options)
 add_library(project_warnings INTERFACE)
 set_project_warnings(project_warnings)
 
-set(PI_HELPER_DIR "${CMAKE_INSTALL_FULL_LIBDIR}/cachyos-pi")
+set(PI_HELPER_DIR "${CMAKE_INSTALL_FULL_LIBDIR}/forklift")
 
 # Keep the Settings order independent of the filesystem.
 set(PI_THEME_IDS classic midnight graphite aurora nord dracula catppuccin
     catppuccinmacchiato catppuccinfrappe tokyonight solarized gruvbox rosepine everforest)
 foreach(id IN LISTS PI_THEME_IDS)
     list(APPEND PI_THEME_FILES "themes/${id}.json")
-    configure_file("themes/${id}.json" "cachyos-pi-data/themes/${id}.json" COPYONLY)
+    configure_file("themes/${id}.json" "forklift-data/themes/${id}.json" COPYONLY)
 endforeach()
 list(JOIN PI_THEME_IDS " " PI_THEME_ORDER)
 set_property(SOURCE src/themecatalog.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    PI_THEME_DIR="${CMAKE_INSTALL_FULL_DATADIR}/cachyos-pi/themes"
+    PI_THEME_DIR="${CMAKE_INSTALL_FULL_DATADIR}/forklift/themes"
     PI_THEME_ORDER="${PI_THEME_ORDER}")
 
 function(add_theme_catalog target)
@@ -125,9 +125,9 @@ target_link_libraries(pi-scan PUBLIC Qt6::Core PRIVATE pi::pi project_options pr
 # the GUI registers Finding, ScriptFile and DiffRun for QML
 qt_extract_metatypes(pi-scan)
 
-add_executable(cachyos-pi-scan src/scan/main.cpp)
-target_compile_definitions(cachyos-pi-scan PRIVATE PI_VERSION="${PROJECT_VERSION}")
-target_link_libraries(cachyos-pi-scan PRIVATE pi-scan project_options project_warnings backward)
+add_executable(forklift-scan src/scan/main.cpp)
+target_compile_definitions(forklift-scan PRIVATE PI_VERSION="${PROJECT_VERSION}")
+target_link_libraries(forklift-scan PRIVATE pi-scan project_options project_warnings backward)
 
 ##
 ## Menu entries and followed projects, shared by the GUI and the tests.
@@ -166,6 +166,7 @@ qt_add_executable(${PROJECT_NAME}
     src/cachefolder.hpp src/cachefolder.cpp
     src/assetdownload.hpp src/assetdownload.cpp
     src/releasechecker.hpp src/releasechecker.cpp
+    src/originaldata.hpp src/originaldata.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
@@ -281,22 +282,23 @@ qt_add_qml_module(${PROJECT_NAME}
     QML_FILES ${PI_QML_FILES}
     RESOURCES
         pkglist.yaml
+        icons/forklift.png
         icons/cachyos-pi.png
         icons/cachyos-kernel.png
         icons/cachyos-logo.png)
 
 # glob over all translations in the folder
-file(GLOB PI_TS_FILES CONFIGURE_DEPENDS i18n/cachyos-pi_*.ts)
-list(REMOVE_ITEM PI_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/i18n/cachyos-pi_en.ts)
+file(GLOB PI_TS_FILES CONFIGURE_DEPENDS i18n/forklift_*.ts)
+list(REMOVE_ITEM PI_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/i18n/forklift_en.ts)
 # lupdate cannot discover the IDs constructed by Look.themeText().
 qt_add_translations(TARGETS ${PROJECT_NAME} SOURCE_TARGETS ${PROJECT_NAME} pi-scan
     SOURCES i18n/theme-ids.ts
-    TS_FILES ${PI_TS_FILES} PLURALS_TS_FILE i18n/cachyos-pi_en.ts)
+    TS_FILES ${PI_TS_FILES} PLURALS_TS_FILE i18n/forklift_en.ts)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PI_VERSION="${PROJECT_VERSION}"
     PI_MODULE_DIR="${PI_HELPER_DIR}"
-    PI_HELPER_PATH="${PI_HELPER_DIR}/cachyos-pi-helper")
+    PI_HELPER_PATH="${PI_HELPER_DIR}/forklift-helper")
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     project_options project_warnings pi::pi pi-scan pi-appimage
@@ -345,12 +347,12 @@ endif()
 find_package(KDecoration3 QUIET)
 find_package(KF6CoreAddons QUIET)
 if(TARGET KDecoration3::KDecoration3Private AND TARGET KF6::CoreAddons)
-    add_library(cachyos-pi-kdecoration MODULE src/kdecoration/host.cpp src/decorationhost.hpp)
-    set_target_properties(cachyos-pi-kdecoration PROPERTIES PREFIX "")
-    target_include_directories(cachyos-pi-kdecoration PRIVATE src)
-    target_link_libraries(cachyos-pi-kdecoration PRIVATE project_options Qt6::Widgets
+    add_library(forklift-kdecoration MODULE src/kdecoration/host.cpp src/decorationhost.hpp)
+    set_target_properties(forklift-kdecoration PROPERTIES PREFIX "")
+    target_include_directories(forklift-kdecoration PRIVATE src)
+    target_link_libraries(forklift-kdecoration PRIVATE project_options Qt6::Widgets
         KDecoration3::KDecoration KDecoration3::KDecoration3Private KF6::CoreAddons)
-    install(TARGETS cachyos-pi-kdecoration LIBRARY DESTINATION ${PI_HELPER_DIR})
+    install(TARGETS forklift-kdecoration LIBRARY DESTINATION ${PI_HELPER_DIR})
 else()
     message(STATUS "KDecoration3 or KF6CoreAddons not found: the title bar cannot look like that of Plasma")
 endif()
@@ -363,24 +365,24 @@ set_source_files_properties(${pi_sources} TARGET_DIRECTORY ${PROJECT_NAME} PROPE
 ##
 ## Privileged helper: the only thing that runs as root (through pkexec).
 ##
-add_executable(cachyos-pi-helper src/helper/main.cpp src/helper/shared.hpp)
-target_link_options(cachyos-pi-helper PRIVATE LINKER:--as-needed)
-target_link_libraries(cachyos-pi-helper PRIVATE pi::pi project_options project_warnings)
+add_executable(forklift-helper src/helper/main.cpp src/helper/shared.hpp)
+target_link_options(forklift-helper PRIVATE LINKER:--as-needed)
+target_link_libraries(forklift-helper PRIVATE pi::pi project_options project_warnings)
 
 ##
 ## Install
 ##
-configure_file(org.cachyos.cachyos-pi.policy.in org.cachyos.cachyos-pi.policy @ONLY)
+configure_file(io.github.dusky-dev.forklift.policy.in io.github.dusky-dev.forklift.policy @ONLY)
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(TARGETS cachyos-pi-scan RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(TARGETS cachyos-pi-helper RUNTIME DESTINATION ${PI_HELPER_DIR})
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.cachyos.cachyos-pi.policy"
+install(TARGETS forklift-scan RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS forklift-helper RUNTIME DESTINATION ${PI_HELPER_DIR})
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/io.github.dusky-dev.forklift.policy"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
-install(FILES cachyos-pi.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES org.cachyos.cachyos-pi.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
-install(FILES icons/cachyos-pi.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
-install(FILES ${PI_THEME_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/cachyos-pi/themes)
+install(FILES forklift.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES io.github.dusky_dev.forklift.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES icons/forklift.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+install(FILES ${PI_THEME_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/forklift/themes)
 
 ##
 ## Tests
@@ -438,16 +440,21 @@ if(BUILD_TESTING)
     target_link_libraries(test-tagstore PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME tagstore COMMAND test-tagstore)
 
-    add_executable(cachyos-pi-helper-test src/helper/main.cpp)
-    target_compile_definitions(cachyos-pi-helper-test PRIVATE PI_HELPER_TESTING)
-    target_link_libraries(cachyos-pi-helper-test PRIVATE pi::pi project_options project_warnings)
+    qt_add_executable(test-originaldata tests/test_originaldata.cpp src/originaldata.hpp src/originaldata.cpp)
+    target_include_directories(test-originaldata PRIVATE src)
+    target_link_libraries(test-originaldata PRIVATE project_options project_warnings Qt6::Test)
+    add_test(NAME originaldata COMMAND test-originaldata)
+
+    add_executable(forklift-helper-test src/helper/main.cpp)
+    target_compile_definitions(forklift-helper-test PRIVATE PI_HELPER_TESTING)
+    target_link_libraries(forklift-helper-test PRIVATE pi::pi project_options project_warnings)
 
     qt_add_executable(test-helper tests/test_helper.cpp)
     target_compile_definitions(test-helper PRIVATE
         TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
-        HELPER="$<TARGET_FILE:cachyos-pi-helper-test>")
+        HELPER="$<TARGET_FILE:forklift-helper-test>")
     target_link_libraries(test-helper PRIVATE project_options Qt6::Test)
-    add_dependencies(test-helper cachyos-pi-helper-test)
+    add_dependencies(test-helper forklift-helper-test)
     add_test(NAME helper COMMAND test-helper)
 
     qt_add_executable(test-transaction tests/test_transaction.cpp src/transaction.cpp src/transaction.hpp
@@ -495,8 +502,8 @@ if(BUILD_TESTING)
         src/decorationhost.hpp src/systemtitlebar.hpp src/systemtitlebar.cpp
         src/kwinconfig.hpp src/kwinconfig.cpp)
     target_compile_definitions(test-windowframe PRIVATE PI_MODULE_DIR="${CMAKE_CURRENT_BINARY_DIR}")
-    if(TARGET cachyos-pi-kdecoration)
-        add_dependencies(test-windowframe cachyos-pi-kdecoration)
+    if(TARGET forklift-kdecoration)
+        add_dependencies(test-windowframe forklift-kdecoration)
     endif()
     add_theme_catalog(test-windowframe)
     qt_add_resources(test-windowframe frame_qml PREFIX "${pi_qml_path}"
