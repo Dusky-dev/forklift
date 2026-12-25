@@ -155,6 +155,7 @@ qt_add_executable(${PROJECT_NAME}
     src/packagelist.hpp src/packagelist.cpp
     src/packagemodel.hpp src/packagemodel.cpp
     src/packagerelations.hpp src/packagerelations.cpp
+    src/firststart.hpp src/firststart.cpp
     src/tagstore.hpp src/tagstore.cpp
     src/aurclient.hpp src/aurclient.cpp
     src/flatpakclient.hpp src/flatpakclient.cpp
@@ -259,6 +260,8 @@ set(PI_QML_FILES
     qml/InfoItem.qml
     qml/WebLink.qml
     qml/SettingsAppearance.qml
+    qml/WelcomePage.qml
+    qml/WelcomeTags.qml
     qml/SettingsMirrors.qml
     qml/SettingsPage.qml
     qml/SettingsSafety.qml
@@ -486,6 +489,11 @@ if(BUILD_TESTING)
     target_link_libraries(test-packagefilter PRIVATE project_options project_warnings pi::pi
         Qt6::Test Qt6::Qml PkgConfig::LIBALPM)
     add_test(NAME packagefilter COMMAND test-packagefilter)
+
+    qt_add_executable(test-firststart tests/test_firststart.cpp src/firststart.hpp src/firststart.cpp)
+    target_include_directories(test-firststart PRIVATE src)
+    target_link_libraries(test-firststart PRIVATE project_options project_warnings Qt6::Test)
+    add_test(NAME firststart COMMAND test-firststart)
 
     qt_add_executable(test-tagstore tests/test_tagstore.cpp src/tagstore.hpp src/tagstore.cpp)
     target_include_directories(test-tagstore PRIVATE src)

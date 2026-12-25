@@ -73,6 +73,8 @@ class Backend : public QObject {
     /// Flatpak updates that are left unticked on the Updates page, by ref. Empty after a start.
     Q_PROPERTY(QStringList skippedFlatpakUpdates READ skippedFlatpakUpdates NOTIFY skippedFlatpakUpdatesChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
+    /// The app is new to the user, who has not been through the walkthrough yet.
+    Q_PROPERTY(bool walkthroughPending READ walkthroughPending CONSTANT FINAL)
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
     /// cachyos-rate-mirrors is installed; looked up again after every database load
@@ -139,6 +141,10 @@ class Backend : public QObject {
     Q_INVOKABLE void toggleAurUpdate(const QString& name);
     Q_INVOKABLE void skipAurUpdates(const QStringList& names);
     bool checkingUpdates() const { return m_checkingUpdates; }
+    bool walkthroughPending() const { return m_walkthroughPending; }
+    void setWalkthroughPending(bool pending) { m_walkthroughPending = pending; }
+    /// It is not shown by itself again.
+    Q_INVOKABLE void finishWalkthrough();
     bool aurEnabled() const { return m_aurEnabled; }
     void setAurEnabled(bool enabled);
     bool paruAvailable() const { return m_paruAvailable; }
@@ -342,6 +348,7 @@ class Backend : public QObject {
     ProjectPictures m_pictures;
     QSet<QString> m_fromProjects;  ///< packages that came from a project
     QSettings m_settings;
+    bool m_walkthroughPending{};
     QProcess m_checkUpdates;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app
     QTimer m_dbChanged;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
+#include "firststart.hpp"
 #include "graphics.hpp"
 #include "iconprovider.hpp"
 #include "originaldata.hpp"
@@ -10,6 +11,7 @@
 #include <QLibraryInfo>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTranslator>
 
@@ -59,8 +61,13 @@ int main(int argc, char** argv) {
     QQuickStyle::setStyle(u"Basic"_s);
     graphics::selectBackend();
 
+    // before the parts of the app make their folders in the cache
+    QSettings settings;
+    const bool walkthrough = firststart::pending(settings, QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+
     auto* icons = new IconProvider;  // owned by the engine below
     Backend backend(icons);
+    backend.setWalkthroughPending(walkthrough);
     // "forklift some.AppImage" offers to add that file
     if (const auto arguments = QCoreApplication::arguments(); arguments.size() > 1 && QFileInfo(arguments.at(1)).isFile()) {
         backend.setStartupFile(QUrl::fromLocalFile(QFileInfo(arguments.at(1)).absoluteFilePath()));

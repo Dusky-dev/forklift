@@ -15,8 +15,8 @@ ApplicationWindow {
     property list<var> trail
     property list<string> visited
     property list<var> undone
-    readonly property bool canGoBack: stack.depth > 1 || visited.length > 0
-    readonly property bool canGoForward: undone.length > 0
+    readonly property bool canGoBack: !welcoming && (stack.depth > 1 || visited.length > 0)
+    readonly property bool canGoForward: !welcoming && undone.length > 0
     // The AUR client holds one review, even when a repository page covers it.
     readonly property bool hasAurReview: trail.some(page => page.component === aurDetailsPage)
 
@@ -63,6 +63,21 @@ ApplicationWindow {
         case "settings": return settingsPage;
         default: return homePage;
         }
+    }
+
+    // The walkthrough of the settings: on the first start, unless a file is waiting to be added,
+    // and from the settings.
+    property bool welcoming: false
+
+    function startWelcome(): void {
+        welcoming = true;
+        welcomePage.start();
+    }
+
+    function finishWelcome(): void {
+        welcoming = false;
+        Backend.finishWalkthrough();
+        showSection("home");
     }
 
     // Sections with a list that the search field filters.
@@ -222,6 +237,8 @@ ApplicationWindow {
     }
 
     function back(): void {
+        if (!canGoBack)
+            return;
         if (stack.depth > 1) {
             const page = trail.pop();
             if (page !== undefined)
@@ -234,9 +251,9 @@ ApplicationWindow {
     }
 
     function forward(): void {
-        const step = undone.pop();
-        if (step === undefined)
+        if (!canGoForward)
             return;
+        const step = undone.pop();
         if (step.section !== undefined) {
             visited.push(section);
             showSection(step.section);
@@ -247,6 +264,8 @@ ApplicationWindow {
 
     // The page that scrolls up and down, for the keyboard: the page itself or the list in it.
     function pageScroller(): Flickable {
+        if (welcoming)
+            return welcomePage.scroller;
         const page = stack.currentItem;
         if (page === null || page as Flickable !== null)
             return page as Flickable;
@@ -293,7 +312,14 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: if (Backend.hasStartupFile) show("appimage")
+    Component.onCompleted: {
+        // no binding: the file is handed out once and the walkthrough waits for the next start
+        welcoming = Backend.walkthroughPending && !Backend.hasStartupFile;
+        if (welcoming)
+            welcomePage.start();
+        if (Backend.hasStartupFile)
+            show("appimage");
+    }
 
     width: 1220
     height: 800
@@ -346,6 +372,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequences: [StandardKey.Find, "Ctrl+K"]
+        enabled: !root.welcoming
         onActivated: search.forceActiveFocus()
     }
     Shortcut {
@@ -360,7 +387,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequences: ["Escape"]
-        enabled: stack.depth > 1
+        enabled: root.canGoBack && stack.depth > 1
         onActivated: root.back()
     }
 
@@ -414,6 +441,8 @@ ApplicationWindow {
 
             Column {
                 id: nav
+                // only to look at during the walkthrough
+                enabled: !root.welcoming
                 anchors.top: brand.bottom
                 anchors.topMargin: 26
                 x: 12
@@ -442,7 +471,7 @@ ApplicationWindow {
                         // an AppImage opened with the program shows its page even when it is off
                         visible: root.sourceOn(name) || current
                         text: label
-                        current: root.section === name
+                        current: root.section === name && !root.welcoming
                         badge: root.badge(name)
                         onClicked: root.show(name)
                     }
@@ -451,6 +480,7 @@ ApplicationWindow {
 
             Column {
                 id: footer
+                enabled: !root.welcoming
                 anchors.bottom: parent.bottom
                 x: nav.x
                 width: nav.width
@@ -461,7 +491,7 @@ ApplicationWindow {
                     width: footer.width
                     text: qsTr("Settings")
                     glyph: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"
-                    current: root.section === "settings"
+                    current: root.section === "settings" && !root.welcoming
                     onClicked: root.show("settings")
                 }
 
@@ -476,6 +506,7 @@ ApplicationWindow {
 
     Item {
         id: topBar
+        visible: !root.welcoming
         x: sidebar.width
         width: root.width - sidebar.width
         height: 68
@@ -515,6 +546,7 @@ ApplicationWindow {
 
     StackView {
         id: stack
+        visible: !root.welcoming
         x: sidebar.width
         y: topBar.height
         width: root.width - sidebar.width
@@ -666,7 +698,9 @@ ApplicationWindow {
     }
     Component {
         id: settingsPage
-        SettingsPage {}
+        SettingsPage {
+            onOpenWalkthrough: root.startWelcome()
+        }
     }
     Component {
         id: detailsPage
@@ -685,6 +719,15 @@ ApplicationWindow {
         }
     }
 
+    WelcomePage {
+        id: welcomePage
+        visible: root.welcoming
+        x: sidebar.width
+        width: root.width - sidebar.width
+        height: root.contentItem.height
+        onFinished: root.finishWelcome()
+    }
+
     // One bar at a time: what is ticked on the Installed page is about to be acted on.
     readonly property bool barShown: markedBar.visible || pendingBar.visible
 
@@ -698,7 +741,7 @@ ApplicationWindow {
 
     FloatingBar {
         id: markedBar
-        visible: root.section === "installed" && stack.depth === 1 && Backend.markedCount > 0
+        visible: !root.welcoming && root.section === "installed" && stack.depth === 1 && Backend.markedCount > 0
 
         ActionBar {
             anchors.fill: parent
@@ -730,7 +773,7 @@ ApplicationWindow {
 
     FloatingBar {
         id: pendingBar
-        visible: Backend.pendingCount > 0 && !markedBar.visible && (root.section !== "pending" || stack.depth > 1)
+        visible: !root.welcoming && Backend.pendingCount > 0 && !markedBar.visible && (root.section !== "pending" || stack.depth > 1)
 
         PendingBar {
             anchors.fill: parent
