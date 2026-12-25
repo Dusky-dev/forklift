@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -73,6 +74,7 @@ class TestGitUpdates : public QObject {
 
     /// Two clones that are one commit behind.
     void init() {
+        QSettings().setValue(u"git/trackClones"_s, true);
         QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/forklift"_s).removeRecursively();
         m_folder = std::make_unique<QTemporaryDir>();
         QVERIFY(QDir().mkpath(at(u"origin"_s)));

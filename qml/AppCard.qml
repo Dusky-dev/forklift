@@ -151,6 +151,7 @@ AbstractButton {
                         maxWidth: 84
                         text: modelData.name
                         dotColor: modelData.color
+                        icon: modelData.icon
                     }
                 }
             }

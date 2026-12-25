@@ -317,7 +317,7 @@ Item {
                 visible: root.gitUpdates.length > 0
                 topPadding: root.aurUpdates.length + root.flatpakUpdates.length + root.pythonUpdates.length > 0 ? 18 : 0
                 // with Git off there is nothing but AppImages here
-                text: Backend.gitEnabled ? qsTr("Git projects") : qsTr("AppImages")
+                text: Backend.gitEnabled ? qsTr("Git") : qsTr("AppImages")
             }
 
             Muted {

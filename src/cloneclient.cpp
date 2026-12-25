@@ -24,6 +24,7 @@ constexpr int CHECK_TIMEOUT        = 10 * 60 * 1000;  ///< milliseconds; a check
 constexpr qsizetype MESSAGES_LIMIT = 64 * 1024;
 
 const auto LAST_CHECK  = u"git/lastCloneCheck"_s;
+const auto TRACKING    = u"git/trackClones"_s;
 const auto LAST_FOLDER = u"git/cloneFolder"_s;
 
 QString displayPath(const QString& path) {
@@ -74,7 +75,16 @@ QString describe(const QString& messages) {
 
 }  // namespace
 
-CloneClient::CloneClient(QObject* parent) : QObject(parent) { }
+CloneClient::CloneClient(QObject* parent) : QObject(parent) {
+    QSettings settings;
+    if (settings.contains(TRACKING)) {
+        m_tracking = settings.value(TRACKING).toBool();
+    } else if (const auto record = projectrecord::read(); record && !record->clones.empty()) {
+        // cloned before there was a switch: they stay, and so does the choice once the last one is gone
+        m_tracking = true;
+        settings.setValue(TRACKING, true);
+    }
+}
 
 CloneClient::~CloneClient() {
     if (m_process == nullptr) {
@@ -87,6 +97,27 @@ CloneClient::~CloneClient() {
         terminate();  // git takes away what it cloned so far
         m_process->waitForFinished(5000);
     }
+}
+
+void CloneClient::setTracking(bool tracking) {
+    if (tracking == m_tracking) {
+        return;
+    }
+    m_tracking = tracking;
+    QSettings().setValue(TRACKING, tracking);
+    emit trackingChanged();
+    if (tracking) {
+        refresh();
+        checkUpdates(false);
+        return;
+    }
+    // what the user asked for is finished, looking by itself is not
+    m_waiting.removeIf([](const Job& job) { return !job.wanted(); });
+    if (m_current && m_current->kind == Job::Kind::Check) {
+        terminate();
+    }
+    rebuild();
+    emit activityChanged();
 }
 
 int CloneClient::updateCount() const {
@@ -165,7 +196,7 @@ void CloneClient::rebuild() {
         return;
     }
     QList<CloneItem> items;
-    for (const auto& clone : record->clones) {
+    for (const auto& clone : m_tracking ? record->clones : decltype(record->clones){}) {
         const Job update{.kind = Job::Kind::Update, .path = clone.path};
         const auto known = m_known.constFind(clone.path);
         const bool there = isClone(clone.path);
