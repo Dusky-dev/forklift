@@ -70,6 +70,8 @@ class CloneClient : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Provided by Backend")
+    /// Whether cloned folders are listed and checked for new commits; off unless turned on or clones are there already.
+    Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY trackingChanged FINAL)
     /// Sorted by name.
     Q_PROPERTY(QList<CloneItem> clones READ clones NOTIFY changed FINAL)
     /// How many can be updated.
@@ -91,6 +93,9 @@ class CloneClient : public QObject {
     explicit CloneClient(QObject* parent = nullptr);
     ~CloneClient() override;
 
+    bool tracking() const { return m_tracking; }
+    /// Turned off, the list is empty and nothing is asked. The folders and their record stay.
+    void setTracking(bool tracking);
     QList<CloneItem> clones() const { return m_clones; }
     int updateCount() const;
     QString subject() const;
@@ -126,6 +131,7 @@ class CloneClient : public QObject {
     Q_INVOKABLE void clearError();
 
  signals:
+    void trackingChanged();
     void changed();
     void activityChanged();
     void progressChanged();
@@ -182,6 +188,7 @@ class CloneClient : public QObject {
     QProcess* m_process = nullptr;
     bool m_stopped      = false;  ///< the process was told to end
     bool m_replacing    = false;
+    bool m_tracking     = false;
     int m_progress      = -1;
     QString m_error;
 };

@@ -8,7 +8,7 @@ ComboBox {
     required property string label
     /// what an empty `value` is called
     property string anyText: qsTr("Any")
-    /// the choices after "Any": { value, text, color? }
+    /// the choices after "Any": { value, text, color?, icon? }
     property var options: []
     property string value
 
@@ -77,14 +77,15 @@ ComboBox {
         }
 
         contentItem: Item {
-            Rectangle {
+            TagMark {
                 id: dot
                 visible: entry.modelData.color !== undefined
-                width: visible ? 10 : 0
-                height: 10
-                radius: 5
+                width: visible ? 14 : 0
+                height: 14
+                dotSize: 10
                 anchors.verticalCenter: parent.verticalCenter
                 color: entry.modelData.color ?? "transparent"
+                icon: entry.modelData.icon ?? ""
             }
 
             PlainText {

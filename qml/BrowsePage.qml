@@ -88,8 +88,10 @@ Item {
         onActivated: root.selectAll()
     }
 
-    TagManager {
-        id: tagManager
+    TagEditor {
+        id: tagEditor
+        // the list stays on the tag under its new name
+        onRenamed: name => root.tag = name
     }
 
     PackageFilter {
@@ -277,7 +279,7 @@ Item {
                 visible: root.installedOnly
                 label: qsTr("Tag")
                 value: root.tag
-                options: Backend.tags.tags.map(tag => ({"value": tag.name, "text": tag.name, "color": tag.color}))
+                options: Backend.tags.tags.map(tag => ({"value": tag.name, "text": tag.name, "color": tag.color, "icon": tag.icon}))
                     .concat([{"value": root.untagged, "text": qsTr("Untagged")}])
                 onPicked: value => root.tag = value
             }
@@ -300,12 +302,12 @@ Item {
             }
 
             PillButton {
-                visible: root.installedOnly && Backend.tags.tags.length > 0
+                visible: root.installedOnly && root.tag.length > 0 && root.tag !== root.untagged
                 tone: "soft"
                 implicitHeight: 30
                 font.pixelSize: Look.fontLabel
-                text: qsTr("Manage tags")
-                onClicked: tagManager.open()
+                text: qsTr("Edit tag")
+                onClicked: tagEditor.edit(root.tag)
             }
 
             PillButton {

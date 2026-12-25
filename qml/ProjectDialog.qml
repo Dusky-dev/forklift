@@ -27,7 +27,7 @@ Sheet {
     readonly property bool following: followable && picked === fileCount
     readonly property bool building: followable && picked === fileCount + 1
     // works without any release too
-    readonly property bool cloneable: everything && !linking && client.offer.source.length > 0
+    readonly property bool cloneable: everything && !linking && Backend.clones.tracking && client.offer.source.length > 0
     readonly property bool cloning: cloneable && (picked === fileCount + 2 || (!followable && fileCount === 0))
     readonly property bool packaged: packageCount > 0 && picked >= appImageCount && picked < appImageCount + packageCount
     readonly property bool plain: programCount > 0 && picked >= appImageCount + packageCount && picked < fileCount
@@ -67,7 +67,9 @@ Sheet {
                 ? (root.program.system ? qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. An update is a package for pacman that takes the place of the file. Nothing is changed until you install one.")
                     : qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. Nothing is changed until you update it.")).arg(root.program.location)
                 : root.everything
-                ? qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage, an Arch package or a plain program of its newest release, build it from source if it has a recipe for that, clone its source code into a folder, or only be told about new releases.")
+                ? (Backend.clones.tracking
+                    ? qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage, an Arch package or a plain program of its newest release, build it from source if it has a recipe for that, clone its source code into a folder, or only be told about new releases.")
+                    : qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage, an Arch package or a plain program of its newest release, build it from source if it has a recipe for that, or only be told about new releases."))
                 : qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com that publishes AppImage files. The file of its newest release is downloaded, and newer releases are offered on this page as updates.")
             font.pixelSize: Look.fontBody
             lineHeight: 1.25

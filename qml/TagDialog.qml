@@ -25,8 +25,8 @@ Dialog {
             nameField.clear();
     }
 
-    TagManager {
-        id: manager
+    TagEditor {
+        id: editor
     }
 
     contentItem: Column {
@@ -116,15 +116,14 @@ Dialog {
                         }
                     }
 
-                    Rectangle {
+                    TagMark {
                         id: dot
                         anchors.left: box.right
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 10
-                        height: 10
-                        radius: 5
+                        dotSize: 10
                         color: row.modelData.color
+                        icon: row.modelData.icon
                     }
 
                     PlainText {
@@ -137,9 +136,40 @@ Dialog {
                         elide: Text.ElideRight
                     }
 
+                    AbstractButton {
+                        id: editButton
+                        anchors.right: parent.right
+                        width: 32
+                        height: 32
+                        anchors.verticalCenter: parent.verticalCenter
+                        Accessible.name: qsTr("Edit the tag %1").arg(row.modelData.name)
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Edit tag")
+                        onClicked: editor.edit(row.modelData.name)
+
+                        background: Rectangle {
+                            radius: width / 2
+                            color: editButton.hovered ? Look.surface : "transparent"
+                            border.width: editButton.visualFocus ? 1 : 0
+                            border.color: Look.accent
+                        }
+                        contentItem: Item {
+                            Glyph {
+                                anchors.centerIn: parent
+                                size: 16
+                                path: "M4 20h4L19 9l-4-4L4 16v4z M13.5 6.5l4 4"
+                                color: Look.textMuted
+                            }
+                        }
+
+                        HoverHandler {
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                    }
+
                     Muted {
                         id: some
-                        anchors.right: parent.right
+                        anchors.right: editButton.left
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.count > 0 && !row.all ? qsTr("%1 of %2").arg(row.count).arg(root.names.length) : ""
@@ -176,21 +206,10 @@ Dialog {
             }
         }
 
-        Row {
+        PillButton {
             anchors.right: body.right
-            spacing: 10
-
-            PillButton {
-                visible: tagList.count > 0
-                tone: "soft"
-                text: qsTr("Manage tags")
-                onClicked: manager.open()
-            }
-
-            PillButton {
-                text: qsTr("Done")
-                onClicked: root.close()
-            }
+            text: qsTr("Done")
+            onClicked: root.close()
         }
     }
 

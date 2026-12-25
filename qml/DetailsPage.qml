@@ -23,6 +23,10 @@ ScrollPage {
         return Backend.package(name)
     }
 
+    TagEditor {
+        id: tagEditor
+    }
+
     function tagsOf(name: string, revision: int): list<appTag> {
         return Backend.tags.of(name)
     }
@@ -187,6 +191,15 @@ ScrollPage {
                 maxWidth: 300
                 text: modelData.name
                 dotColor: modelData.color
+                icon: modelData.icon
+
+                TapHandler {
+                    onTapped: tagEditor.edit(modelData.name)
+                }
+
+                HoverHandler {
+                    cursorShape: Qt.PointingHandCursor
+                }
             }
         }
 

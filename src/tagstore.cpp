@@ -38,6 +38,11 @@ QString cleanColor(const QString& color) {
     return valid ? color.toLower() : QString();
 }
 
+/// The name of an icon. Which ones can be drawn is the interface's business.
+bool validIcon(const QString& icon) {
+    return icon.size() <= 32 && std::ranges::all_of(icon, [](QChar c) { return (c >= u'a' && c <= u'z') || c == u'-'; });
+}
+
 bool validName(const QString& name) {
     return !name.isEmpty() && name.size() <= TagStore::MAX_NAME_LENGTH;
 }
@@ -109,7 +114,8 @@ auto TagStore::read(const QString& path) -> std::expected<Data, QString> {
         const auto name = cleaned(entry["name"_L1].toString());
         const auto tint = cleanColor(entry["color"_L1].toString());
         if (validName(name) && findTag(data.tags, name) == data.tags.end()) {
-            data.tags.append({name, tint.isEmpty() ? palette().constLast() : tint});
+            const auto icon = entry["icon"_L1].toString();
+            data.tags.append({name, tint.isEmpty() ? palette().constLast() : tint, validIcon(icon) ? icon : QString()});
         }
     }
     const auto apps = root.value("apps"_L1).toObject();
@@ -142,7 +148,11 @@ bool TagStore::edit(Change change) {
 
     QJsonArray tags;
     for (const auto& tag : std::as_const(data->tags)) {
-        tags.append(QJsonObject{{u"name"_s, tag.name}, {u"color"_s, tag.color}});
+        QJsonObject entry{{u"name"_s, tag.name}, {u"color"_s, tag.color}};
+        if (!tag.icon.isEmpty()) {
+            entry.insert(u"icon"_s, tag.icon);
+        }
+        tags.append(entry);
     }
     QJsonObject apps;
     for (const auto& [key, names] : std::as_const(data->apps).asKeyValueRange()) {
@@ -209,6 +219,17 @@ bool TagStore::recolor(const QString& name, const QString& color) {
             return false;
         }
         tag->color = tint;
+        return true;
+    });
+}
+
+bool TagStore::setIcon(const QString& name, const QString& icon) {
+    return validIcon(icon) && edit([&](Data& data) {
+        const auto tag = findTag(data.tags, name);
+        if (tag == data.tags.end()) {
+            return false;
+        }
+        tag->icon = icon;
         return true;
     });
 }
