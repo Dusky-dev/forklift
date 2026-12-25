@@ -531,6 +531,7 @@ if(BUILD_TESTING)
     add_test(NAME clones COMMAND test-clones)
 
     qt_add_executable(test-gitupdates tests/test_gitupdates.cpp
+        src/localapps.hpp src/localapps.cpp
         src/gitupdates.hpp src/gitupdates.cpp
         src/appimageclient.hpp src/appimageclient.cpp
         src/binaryclient.hpp src/binaryclient.cpp

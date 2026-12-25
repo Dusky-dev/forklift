@@ -14,7 +14,8 @@ Item {
     readonly property CloneClient clones: Backend.clones
     readonly property AppImageClient appImages: Backend.appImages
     readonly property bool ready: Backend.gitEnabled
-    readonly property list<appImageItem> apps: appImages.apps.filter(app => app.source.length > 0)
+    // each app is listed once: AppImages have their own page, and only show here while that is off
+    readonly property list<appImageItem> apps: Backend.appImagesEnabled ? [] : appImages.apps.filter(app => app.source.length > 0)
     readonly property bool empty: apps.length === 0 && client.packages.length === 0 && binaries.tracked.length === 0 && binaries.untracked.length === 0 && client.projects.length === 0 && clones.clones.length === 0
     readonly property bool fetchingAny: client.subject.length > 0 || source.subject.length > 0 || binaries.subject.length > 0
     readonly property bool checking: client.checking || binaries.checking || clones.checking || appImages.checking
@@ -85,6 +86,7 @@ Item {
         AppImageStatus {
             width: pageHeader.width
             alsoChecking: root.client.checking || root.binaries.checking || root.clones.checking
+            addedNote: Backend.appImagesEnabled ? qsTr("You find it on the AppImage page.") : ""
         }
 
         Row {
@@ -442,6 +444,7 @@ Item {
         plain: true
         title: qsTr("No projects added yet")
         text: qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases, or clone its source code into a folder with “Clone…”.")
+            + (Backend.appImagesEnabled ? " " + qsTr("AppImages are listed on the AppImage page.") : "")
     }
 
     ProjectDialog {
