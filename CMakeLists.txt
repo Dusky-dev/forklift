@@ -280,7 +280,8 @@ set(PI_QML_FILES
     qml/FilterBox.qml
     qml/TagPill.qml
     qml/TagDialog.qml
-    qml/TagManager.qml
+    qml/TagEditor.qml
+    qml/TagSettings.qml
     qml/TextInputField.qml
     qml/TextMenu.qml
     qml/ToggleCard.qml

@@ -8,10 +8,15 @@ ScrollPage {
 
     inset: Look.pagePadding - 6
 
-    /// Scrolls to the switches for the AUR and Flatpak.
+    /// which part of the settings is shown
+    property string category: "appearance"
+
+    /// Shows the switches for the AUR and Flatpak.
     function revealSources(): void {
-        contentY = Math.max(0, Math.min(sources.y + inset - 16, contentHeight - height));
+        category = "sources";
     }
+
+    onCategoryChanged: contentY = 0
 
     component Section: Column {
         property alias title: heading.text
@@ -38,11 +43,35 @@ ScrollPage {
         text: qsTr("Settings")
     }
 
+    Row {
+        spacing: 8
+
+        Repeater {
+            model: ListModel {
+                ListElement { name: "appearance"; label: qsTr("Appearance") }
+                ListElement { name: "sources"; label: qsTr("Sources") }
+                ListElement { name: "tags"; label: qsTr("Tags") }
+                ListElement { name: "safety"; label: qsTr("Safety") }
+                ListElement { name: "mirrors"; label: qsTr("Mirrors") }
+            }
+
+            Chip {
+                required property string name
+                required property string label
+
+                text: label
+                current: root.category === name
+                Accessible.checkable: true
+                Accessible.checked: current
+                onClicked: root.category = name
+            }
+        }
+    }
+
     Section {
         id: appearance
+        visible: root.category === "appearance"
         width: Math.min(root.width - 2 * Look.pagePadding, 914)
-        title: qsTr("Appearance")
-
         Row {
             spacing: 8
 
@@ -173,6 +202,7 @@ ScrollPage {
 
     Section {
         id: colours
+        visible: root.category === "appearance"
         title: qsTr("Colours")
         actions: PillButton {
             size: "small"
@@ -258,8 +288,8 @@ ScrollPage {
 
     Section {
         id: sources
+        visible: root.category === "sources"
         width: appearance.width
-        title: qsTr("Sources")
 
         ToggleCard {
             width: sources.width
@@ -298,6 +328,16 @@ ScrollPage {
 
         ToggleCard {
             width: sources.width
+            title: qsTr("Cloned folders")
+            description: qsTr("Clone the source code of projects into your folders, and look there for new commits to pull. Turned off, Forklift leaves those folders alone and no longer lists them. Nothing in them is changed or removed.")
+            enabled: Backend.gitEnabled
+            opacity: enabled ? 1 : 0.5
+            active: Backend.clones.tracking
+            onToggled: Backend.clones.tracking = !active
+        }
+
+        ToggleCard {
+            width: sources.width
             title: qsTr("Python packages (experimental)")
             description: qsTr("Shows what pip, pipx and uv installed, where each package came from and whether anything still needs it. You can remove and update packages, and install apps with uv. The package index is asked for new versions of them, once an hour at most.")
             active: Backend.pythonEnabled
@@ -305,10 +345,20 @@ ScrollPage {
         }
     }
 
+    TagSettings {
+        visible: root.category === "tags"
+        width: appearance.width
+        onEdit: name => tagEditor.edit(name)
+    }
+
+    TagEditor {
+        id: tagEditor
+    }
+
     Section {
         id: safety
-        width: sources.width
-        title: qsTr("Safety")
+        visible: root.category === "safety"
+        width: appearance.width
 
         ToggleCard {
             width: safety.width
@@ -329,8 +379,8 @@ ScrollPage {
 
     Section {
         id: mirrors
-        width: sources.width
-        title: qsTr("Mirrors")
+        visible: root.category === "mirrors"
+        width: appearance.width
 
         SettingCard {
             width: mirrors.width

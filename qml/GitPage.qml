@@ -64,6 +64,7 @@ Item {
                 }
             },
             PillButton {
+                visible: root.clones.tracking
                 tone: "soft"
                 text: qsTr("Clone…")
                 Accessible.name: qsTr("Clone a project into a folder")
@@ -441,7 +442,9 @@ Item {
         anchors.centerIn: root
         plain: true
         title: qsTr("No projects added yet")
-        text: qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases, or clone its source code into a folder with “Clone…”.")
+        text: root.clones.tracking
+            ? qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases, or clone its source code into a folder with “Clone…”.")
+            : qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases.")
     }
 
     ProjectDialog {

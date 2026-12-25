@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -71,6 +72,7 @@ class TestClones : public QObject {
     }
 
     void init() {
+        QSettings().setValue(u"git/trackClones"_s, true);
         QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/forklift"_s).removeRecursively();
         m_folder = std::make_unique<QTemporaryDir>();
         m_origin = at(u"origin"_s);
@@ -293,6 +295,29 @@ class TestClones : public QObject {
         QVERIFY(QDir(at(u"outer/tool"_s)).removeRecursively());
         client.refresh();
         QTRY_VERIFY(client.clones().constFirst().missing);
+    }
+
+    void switchedOff() {
+        QSettings().remove(u"git/trackClones"_s);
+        QVERIFY(!CloneClient().tracking());
+
+        QSettings().setValue(u"git/trackClones"_s, true);
+        QString path;
+        {
+            CloneClient client;
+            path = cloned(client);
+            client.setTracking(false);
+            QVERIFY(client.clones().isEmpty());
+            client.checkUpdates();
+            QVERIFY(!client.checking());
+            client.setTracking(true);
+            QCOMPARE(client.clones().size(), 1);
+            QTRY_VERIFY(idle(client));
+        }
+        // a clone from before there was a switch turns it on
+        QSettings().remove(u"git/trackClones"_s);
+        QVERIFY(CloneClient().tracking());
+        QVERIFY(QFileInfo::exists(path));
     }
 
     void submodules() {
