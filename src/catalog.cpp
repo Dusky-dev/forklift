@@ -198,6 +198,8 @@ std::expected<LoadResult, QString> load() {
     return LoadResult{
         .packages = PackageList(std::move(databases->packages)),
         .provided = std::move(databases->provided),
+        .needs    = std::move(databases->needs),
+        .removals = std::move(databases->removals),
         .dbPath   = databases->dbPath,
         .repos    = databases->repos,
         .icons    = cache.icons,

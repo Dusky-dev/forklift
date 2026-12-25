@@ -51,6 +51,19 @@ ScrollPage {
         listFiles: root.showFiles && root.known && !root.pkg.installed
     }
 
+    function removedAt(name: string, revision: int): real {
+        return Backend.removedAt(name)
+    }
+
+    function isInstalled(name: string, revision: int): bool {
+        return Backend.package(name).installed
+    }
+
+    // `revision` only makes the binding look again after a change.
+    function formerNeeders(name: string, revision: int): list<string> {
+        return Backend.formerNeeders(name)
+    }
+
     function date(seconds: real): string {
         return seconds > 0 ? Qt.formatDate(new Date(seconds * 1000)) : ""
     }
@@ -290,6 +303,49 @@ ScrollPage {
                     onClicked: root.openPackage(modelData)
                 }
             }
+        }
+    }
+
+    Column {
+        id: former
+        readonly property list<string> names: root.pkg.orphan ? root.formerNeeders(root.pkgName, Backend.revision) : []
+        visible: root.pkg.orphan && !root.showFiles
+        width: parent.width
+        spacing: 10
+
+        SectionTitle {
+            text: former.names.length > 1 ? qsTr("Was needed by, oldest removal first") : qsTr("Was needed by")
+        }
+
+        Flow {
+            visible: former.names.length > 0
+            width: parent.width
+            spacing: 8
+
+            Repeater {
+                model: former.names
+
+                Chip {
+                    required property string modelData
+
+                    readonly property bool gone: !root.isInstalled(modelData, Backend.revision)
+
+                    readonly property real removed: root.removedAt(modelData, Backend.revision)
+
+                    small: true
+                    text: !gone ? modelData
+                        : removed > 0 ? qsTr("%1 (removed %2)").arg(modelData).arg(root.date(removed))
+                        : qsTr("%1 (removed)").arg(modelData)
+                    onClicked: root.openPackage(modelData)
+                }
+            }
+        }
+
+        Muted {
+            visible: former.names.length === 0
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("Forklift has no record of this. It only knows what it saw installed.")
         }
     }
 

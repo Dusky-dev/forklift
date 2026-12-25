@@ -199,9 +199,15 @@ bool satisfies(alpm_pkg_t* pkg, const alpm_depend_t* dep) {
     return spec && alpm_find_satisfier(&only, spec.get()) != nullptr;
 }
 
-/// The installed packages that an installed package depends on, if only optionally.
+struct Need {
+    const alpm_pkg_t* package{};
+    alpm_pkg_t* needer{};
+    bool optional{};
+};
+
+/// Which installed package depends on which, if only optionally.
 /// Asking libalpm package by package would walk the whole database for each of them.
-auto needed_packages(const alpm_list_t* installed) -> std::unordered_set<const alpm_pkg_t*> {
+auto needs_of(const alpm_list_t* installed) -> std::vector<Need> {
     using pi::alpm::detail::for_each_item;
     std::unordered_multimap<std::string_view, alpm_pkg_t*> providers;
     for_each_item<alpm_pkg_t>(installed, [&](alpm_pkg_t* pkg) {
@@ -211,20 +217,22 @@ auto needed_packages(const alpm_list_t* installed) -> std::unordered_set<const a
         });
     });
 
-    std::unordered_set<const alpm_pkg_t*> needed;
-    const auto add_satisfiers = [&](const alpm_depend_t* dep) {
-        const auto [first, last] = providers.equal_range(pi::alpm::detail::text_of(dep));
-        for (const auto& [name, pkg] : std::ranges::subrange(first, last)) {
-            if (!needed.contains(pkg) && satisfies(pkg, dep)) {
-                needed.insert(pkg);
+    std::vector<Need> needs;
+    for_each_item<alpm_pkg_t>(installed, [&](alpm_pkg_t* needer) {
+        bool optional             = false;
+        const auto add_satisfiers = [&](const alpm_depend_t* dep) {
+            const auto [first, last] = providers.equal_range(pi::alpm::detail::text_of(dep));
+            for (const auto& [name, pkg] : std::ranges::subrange(first, last)) {
+                if (satisfies(pkg, dep)) {
+                    needs.push_back({.package = pkg, .needer = needer, .optional = optional});
+                }
             }
-        }
-    };
-    for_each_item<alpm_pkg_t>(installed, [&](alpm_pkg_t* pkg) {
-        for_each_item<alpm_depend_t>(alpm_pkg_get_depends(pkg), add_satisfiers);
-        for_each_item<alpm_depend_t>(alpm_pkg_get_optdepends(pkg), add_satisfiers);
+        };
+        for_each_item<alpm_depend_t>(alpm_pkg_get_depends(needer), add_satisfiers);
+        optional = true;
+        for_each_item<alpm_depend_t>(alpm_pkg_get_optdepends(needer), add_satisfiers);
     });
-    return needed;
+    return needs;
 }
 
 /// Sorted by name, the first of each name kept.
@@ -289,12 +297,24 @@ auto Handle::open(const pacman_conf::Config& config) noexcept -> Result<Handle> 
     return Handle{std::move(raw), config.hold_pkg};
 }
 
+void Handle::for_each_need(std::function_ref<void(std::string_view, std::string_view, bool)> visit) const {
+    for (const auto& need : needs_of(alpm_db_get_pkgcache(alpm_get_localdb(m_raw.get())))) {
+        if (need.package != need.needer) {
+            // alpm's getters take a mutable package but only read it
+            visit(alpm_pkg_get_name(const_cast<alpm_pkg_t*>(need.package)), alpm_pkg_get_name(need.needer), need.optional);
+        }
+    }
+}
+
 void Handle::for_each_package(std::function_ref<void(const PackageView&)> visit) const {
     auto* handle = m_raw.get();
     auto listed  = winners(alpm_get_syncdbs(handle));
 
     const auto* local       = alpm_db_get_pkgcache(alpm_get_localdb(handle));
-    const auto needed       = needed_packages(local);
+    std::unordered_set<const alpm_pkg_t*> needed;
+    for (const auto& need : needs_of(local)) {
+        needed.insert(need.package);
+    }
     const auto describe_use = [&](PackageView& view, alpm_pkg_t* installed) {
         view.dependency = alpm_pkg_get_reason(installed) == ALPM_PKG_REASON_DEPEND;
         view.orphan     = view.dependency && !needed.contains(installed);

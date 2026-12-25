@@ -56,7 +56,8 @@ Backend* s_instance = nullptr;
 }  // namespace
 
 Backend::Backend(IconProvider* icons, QObject* parent)
-  : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1), m_aur(&m_list), m_icons(icons),
+  : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1),
+    m_neededBy(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/needed-by.json"_L1), m_aur(&m_list), m_icons(icons),
     m_pictures(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-pictures"_L1) {
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
@@ -712,6 +713,10 @@ void Backend::onLoaded(std::expected<catalog::LoadResult, QString> result) {
         m_icons->setIndex(std::move(result->icons));
         m_provided = std::move(result->provided);
         m_packages.replace([&] { m_list = std::move(result->packages); });
+        // empty databases would forget everything
+        if (m_list.size() > 0) {
+            m_neededBy.record(result->needs, result->removals);
+        }
         applyKnownUpdates();
     } else {
         m_error = result.error();

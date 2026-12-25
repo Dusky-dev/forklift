@@ -9,6 +9,7 @@
 #include <unordered_map>
 
 #include <QCoreApplication>
+#include <QDir>
 
 using namespace Qt::StringLiterals;
 
@@ -235,6 +236,8 @@ auto load() -> std::expected<Databases, QString> {
     Databases result{
         .packages = {},
         .provided = {},
+        .needs    = {},
+        .removals = {},
         .dbPath   = qt_utils::to_qstring(config->db_path),
         .repos    = qt_utils::to_qstring_list(config->repos),
         .appFiles = {},
@@ -245,8 +248,26 @@ auto load() -> std::expected<Databases, QString> {
         result.packages.append(toPackage(pkg, texts));
     });
     result.packages.squeeze();
+    for (const auto& pkg : std::as_const(result.packages)) {
+        if (pkg.dependency) {
+            result.needs.insert(pkg.name, {});
+        }
+    }
+    handle->for_each_need([&](std::string_view package, std::string_view needer, bool optional) {
+        if (const auto found = result.needs.find(texts.shared(package)); found != result.needs.end()) {
+            found->append({texts.shared(needer), optional});
+        }
+    });
     handle->for_each_provision([&](std::string_view name) { result.provided.insert(texts.shared(name)); });
     result.appFiles = appFiles(*handle);
+    if (!result.needs.isEmpty()) {
+        result.removals = NeededBy::removalsIn(QDir(qt_utils::to_qstring(config->root_dir)).filePath(u"var/log/pacman.log"_s));
+        for (const auto& pkg : std::as_const(result.packages)) {
+            if (pkg.installed()) {
+                result.removals.remove(pkg.name);
+            }
+        }
+    }
     return result;
 }
 

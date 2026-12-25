@@ -171,6 +171,13 @@ TEST_CASE("install reasons, orphans and groups")
     CHECK_EQ(orphans, Names{"leftover", "outdated"});
     CHECK_EQ(groups, std::map<std::string, Names>{{"app", {"suite"}}, {"available", {"suite"}}, {"chosen", {"tools", "suite"}}});
 
+    Names needs;
+    handle->for_each_need([&](std::string_view package, std::string_view needer, bool optional) {
+        needs.push_back(std::string{needer} + (optional ? " would like " : " needs ") + std::string{package});
+    });
+    std::ranges::sort(needs);
+    CHECK_EQ(needs, Names{"app needs direct", "app needs provider", "app would like extra", "leftover needs below"});
+
     Names provided;
     handle->for_each_provision([&](std::string_view name) { provided.emplace_back(name); });
     CHECK(std::ranges::contains(provided, "virtual"sv));
