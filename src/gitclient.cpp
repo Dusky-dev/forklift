@@ -185,6 +185,35 @@ int GitClient::newsCount() const {
         + std::ranges::count_if(m_installed, [](const GitPackage& package) { return !package.update.isEmpty(); }));
 }
 
+bool GitClient::isOwnPackage(const QString& name) const {
+    return !m_own.version.isEmpty() && m_own.appImage.isEmpty() && name == OwnRelease::PACKAGE;
+}
+
+std::optional<Record> GitClient::withOwn() const {
+    auto record = projectrecord::read();
+    const auto* local = m_packages->find(OwnRelease::PACKAGE);
+    if (!record || local == nullptr || !isOwnPackage(local->name) || !local->foreign()) {
+        return record;
+    }
+    // the entry of the user says which releases they want, as long as it is of what is installed
+    const bool listed = std::ranges::any_of(record->packages,
+        [local](const Installed& package) { return package.name == local->name && package.version == local->installedVersion; });
+    if (!listed) {
+        const auto release = local->installedVersion.section(u'-', 0, 0);
+        record->packages.removeIf([local](const Installed& package) { return package.name == local->name; });
+        record->packages << Installed{
+            .name    = local->name,
+            .version = local->installedVersion,
+            .source      = OwnRelease::SOURCE,
+            .preReleases = false,
+            .release     = release,
+            .asset       = 0,
+            .variant     = appimage::variant(u"%1-%2-x86_64.pkg.tar.zst"_s.arg(local->name, local->installedVersion)),
+        };
+    }
+    return record;
+}
+
 void GitClient::setError(const QString& error) {
     if (error != m_error) {
         m_error = error;
@@ -244,18 +273,23 @@ void GitClient::checkUpdates(bool now) {
             questions << ReleaseChecker::Question{.source = *source, .preReleases = entry.preReleases};
         }
     };
-    const auto record = projectrecord::read().value_or(Record());
-    std::ranges::for_each(record.projects, ask);
-    for (const auto& package : record.packages) {
-        if (std::ranges::contains(m_installed, package.name, &GitPackage::name)) {
+    const auto listed = withOwn().value_or(Record());
+    if (!m_onlyOwn) {
+        std::ranges::for_each(listed.projects, ask);
+    }
+    for (const auto& package : listed.packages) {
+        if ((!m_onlyOwn || isOwnPackage(package.name)) && std::ranges::contains(m_installed, package.name, &GitPackage::name)) {
             ask(package);
         }
+    }
+    if (const auto source = appimage::sourceFromValue(OwnRelease::SOURCE); source && !m_own.appImage.isEmpty()) {
+        questions << ReleaseChecker::Question{.source = *source, .preReleases = false};
     }
     m_checker.check(questions, now);
 }
 
 void GitClient::refresh() {
-    const auto record = projectrecord::read();
+    const auto record = withOwn();
     if (!record) {
         setError(projectrecord::damaged());
         return;
@@ -301,7 +335,15 @@ void GitClient::refresh() {
         };
     }
     std::ranges::sort(installed, {}, &GitPackage::name);
-    if (projects != m_projects || installed != m_installed) {
+    QString own;
+    if (const auto source = appimage::sourceFromValue(OwnRelease::SOURCE); source && !m_own.appImage.isEmpty()) {
+        const auto* newest = m_checker.release({.source = *source, .preReleases = false});
+        if (newest != nullptr && gitprojects::isNews(m_own.version, newest->tag)) {
+            own = newest->tag;
+        }
+    }
+    if (projects != m_projects || installed != m_installed || own != m_ownUpdate) {
+        m_ownUpdate = std::move(own);
         m_projects  = std::move(projects);
         m_installed = std::move(installed);
         emit projectsChanged();
@@ -375,8 +417,8 @@ void GitClient::read(const QString& path, const QByteArray& sha256) {
     emit fetchChanged();  // not downloading any more
     // the package this is an update of, as far as it is one of this project
     QString ours;
-    const auto record = projectrecord::read().value_or(Record());
-    for (const auto& package : record.packages) {
+    const auto listed = withOwn().value_or(Record());
+    for (const auto& package : listed.packages) {
         // several packages can be made from the programs of one file
         if (!m_pending.programs.isEmpty() && package.name != m_pending.name) {
             continue;
@@ -390,9 +432,9 @@ void GitClient::read(const QString& path, const QByteArray& sha256) {
 }
 
 void GitClient::fetchUpdate(const QString& name) {
-    const auto record = projectrecord::read().value_or(Record());
-    const auto found  = std::ranges::find(record.packages, name, &Installed::name);
-    const auto source = found != record.packages.end() ? appimage::sourceFromValue(found->source) : std::nullopt;
+    const auto listed = withOwn().value_or(Record());
+    const auto found  = std::ranges::find(listed.packages, name, &Installed::name);
+    const auto source = found != listed.packages.end() ? appimage::sourceFromValue(found->source) : std::nullopt;
     if (!source) {
         return;
     }

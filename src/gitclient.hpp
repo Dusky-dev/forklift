@@ -117,6 +117,16 @@ struct PackageReview {
     QList<git::DiffRun> changeRuns;
 };
 
+/// The copy of Forklift that is running, when it came from a release of its project. One
+/// that a package repository or the AUR gave out is updated by those, and this stays empty.
+struct OwnRelease {
+    static constexpr QLatin1StringView PACKAGE{"forklift"};
+    static constexpr QLatin1StringView SOURCE{"github:Dusky-dev/forklift"};
+
+    QString version;   ///< of the release it was built as
+    QString appImage;  ///< the file it runs from; empty when it is the installed package
+};
+
 /// Projects on GitHub, Codeberg and GitLab.com that the user follows without installing
 /// anything from them, and the packages of the system that were installed from a file such a
 /// project released. AppImages from one are not in here but with AppImageClient.
@@ -162,6 +172,15 @@ class GitClient : public QObject {
     PackageReview review() const { return m_review; }
     FileScanner* scan() { return &m_scan; }
     int newsCount() const;
+
+    /// Forklift itself is looked after then, whether the user added it or not.
+    void setOwn(const OwnRelease& own) { m_own = own; }
+    const OwnRelease& own() const { return m_own; }
+    bool isOwnPackage(const QString& name) const;
+    /// With Git turned off, Forklift is the only project that is asked about.
+    void setOnlyOwn(bool only) { m_onlyOwn = only; }
+    /// The newer release for an AppImage of Forklift; empty when there is none known.
+    QString ownAppImageUpdate() const { return m_ownUpdate; }
 
     /// Downloads the package file `asset` of the release `tag` for a review.
     void fetch(const appimage::Source& source, const appimage::Asset& asset, const QString& tag, bool preReleases);
@@ -209,6 +228,8 @@ class GitClient : public QObject {
 
  private:
     void setError(const QString& error);
+    /// The record on disk, with the installed package of Forklift in it if it is not listed.
+    std::optional<gitprojects::Record> withOwn() const;
     /// Applies `change` to the record on disk.
     bool change(const std::function<void(gitprojects::Record&)>& change);
     void onDownloaded(const QString& path, const QByteArray& sha256, const QString& error);
@@ -216,6 +237,9 @@ class GitClient : public QObject {
     void setSubject(const QString& subject);
 
     ReleaseChecker m_checker;
+    OwnRelease m_own;
+    bool m_onlyOwn = false;
+    QString m_ownUpdate;
     const PackageList* m_packages;
     QList<GitProject> m_projects;
     QList<GitPackage> m_installed;

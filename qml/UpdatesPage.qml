@@ -22,11 +22,13 @@ Item {
     readonly property int chosenGit: Backend.gitUpdates.chosen.length
     // these have no update of their own, only news
     readonly property int followedNews: Backend.gitEnabled ? Backend.git.projects.filter(project => project.news).length : 0
+    // a newer Forklift for an AppImage that was downloaded by hand cannot be ticked
+    readonly property int noticeCount: gitUpdates.filter(update => update.kind === "release").length
     readonly property int totalCount: filter.count + aurUpdates.length + pythonUpdates.length + gitUpdates.length
     readonly property int skippedCount: Backend.skippedUpdates.length
-    readonly property int skippedTotal: skippedCount + Backend.skippedAurUpdates.length + pythonUpdates.length - chosenPython + gitUpdates.length - chosenGit
+    readonly property int skippedTotal: skippedCount + Backend.skippedAurUpdates.length + pythonUpdates.length - chosenPython + gitUpdates.length - noticeCount - chosenGit
     readonly property int chosenCount: filter.count - skippedCount
-    readonly property int chosenTotal: totalCount - skippedTotal
+    readonly property int chosenTotal: totalCount - noticeCount - skippedTotal
     readonly property bool checking: Backend.checkingUpdates || Backend.aur.checkingUpdates || Backend.python.checkingUpdates || Backend.gitUpdates.checking
 
     function chosenAur(): list<aurPackage> {
@@ -45,8 +47,8 @@ Item {
         subtitle: Backend.checkingUpdates ? qsTr("Checking the repositories…")
             : Backend.aur.checkingUpdates ? qsTr("Checking the AUR…")
             : Backend.python.checkingUpdates ? qsTr("Checking the Python packages…")
-            : Backend.gitUpdates.checking ? qsTr("Checking the git projects…")
-            : root.gitUpdates.length > 0 && filter.count + root.aurUpdates.length + root.pythonUpdates.length === 0 ? qsTr("Tick what you want to update.")
+            : Backend.gitUpdates.checking ? (Backend.gitEnabled ? qsTr("Checking the git projects…") : qsTr("Checking for a new Forklift…"))
+            : root.gitUpdates.length > 0 && filter.count + root.aurUpdates.length + root.pythonUpdates.length === 0 ? (root.gitUpdates.length === root.noticeCount ? "" : qsTr("Tick what you want to update."))
             : qsTr("Untick what should stay as it is.")
         actions: [
             PillButton {
@@ -61,7 +63,7 @@ Item {
                 }
             },
             PillButton {
-                visible: root.totalCount > 1
+                visible: root.totalCount - root.noticeCount > 1
                 tone: "soft"
                 text: root.skippedTotal > 0 ? qsTr("Select all") : qsTr("Select none")
                 onClicked: {
@@ -73,7 +75,8 @@ Item {
                 }
             },
             PillButton {
-                text: root.skippedTotal > 0 ? qsTr("Update %1 of %2").arg(root.chosenTotal).arg(root.totalCount) : qsTr("Update all")
+                visible: root.totalCount === 0 || root.totalCount > root.noticeCount
+                text: root.skippedTotal > 0 ? qsTr("Update %1 of %2").arg(root.chosenTotal).arg(root.totalCount - root.noticeCount) : qsTr("Update all")
                 enabled: !Backend.gitUpdates.running && (root.chosenCount + root.chosenPython + root.chosenGit > 0 || (root.canReviewAur && root.chosenTotal > 0))
                 onClicked: root.updateSelected(root.chosenCount > 0, root.chosenAur(), root.chosenPython > 0, root.chosenGit > 0)
             }
@@ -269,14 +272,15 @@ Item {
             SectionTitle {
                 visible: root.gitUpdates.length > 0
                 topPadding: root.aurUpdates.length + root.pythonUpdates.length > 0 ? 18 : 0
-                text: qsTr("Git")
+                text: Backend.gitEnabled ? qsTr("Git") : "Forklift"
             }
 
             Muted {
                 visible: root.gitUpdates.length > 0
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: qsTr("These come straight from their projects, so tick those you want. You review each Arch package before it is installed.")
+                text: Backend.gitEnabled ? qsTr("These come straight from their projects, so tick those you want. You review each Arch package before it is installed.")
+                    : qsTr("A newer release of Forklift itself.")
             }
 
             Repeater {
@@ -289,17 +293,20 @@ Item {
                     width: list.rowWidth
                     pkgName: modelData.kind === "appimage" ? "appimage/" + modelData.id : modelData.name
                     title: modelData.name
-                    summary: modelData.place
+                    readonly property bool notice: modelData.kind === "release"
+                    summary: notice ? qsTr("Download it from its release page") : modelData.place
                     source: modelData.kind
                     trailing: modelData.commits > 0 ? qsTr("New commits: %1").arg(modelData.commits)
                         : modelData.installed.length === 0 ? modelData.release
                         : modelData.installed + "  →  " + modelData.release
                     trailingColor: selected ? Look.accent : Look.textMuted
-                    selectable: true
+                    selectable: !notice
                     selected: Backend.gitUpdates.chosen.includes(modelData.key)
                     onToggleSelection: Backend.gitUpdates.choose([modelData.key], !selected)
                     onClicked: {
-                        if (packaged)
+                        if (notice)
+                            Qt.openUrlExternally(modelData.id);
+                        else if (packaged)
                             root.openPackage(modelData.id);
                         else
                             root.openGit();

@@ -53,6 +53,8 @@ optdepends=(
   'kcoreaddons: draw the title bar like the one of Plasma'
   'vulkan-icd-loader: render with Vulkan instead of OpenGL'
 )
+# FORKLIFT_RELEASE=1 is for the builds that are published as releases on GitHub: they
+# offer their own newer releases. Leave it unset for a repository or the AUR.
 # The original can be installed next to it. No provides or replaces: Forklift refuses a
 # release that claims to be a package of the repositories.
 # GCC 16 crashes on this code with link time optimisation
@@ -77,7 +79,8 @@ build() {
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_INSTALL_LIBDIR=lib \
-    -DBUILD_TESTING=OFF
+    -DBUILD_TESTING=OFF \
+    -DFORKLIFT_RELEASE="${FORKLIFT_RELEASE:+$pkgver}"
   cmake --build build
 }
 

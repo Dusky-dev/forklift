@@ -325,7 +325,11 @@ qt_add_translations(TARGETS ${PROJECT_NAME} SOURCE_TARGETS ${PROJECT_NAME} pi-sc
     SOURCES i18n/theme-ids.ts
     TS_FILES ${PI_TS_FILES} PLURALS_TS_FILE i18n/forklift_en.ts)
 
+# Set to the version by the release workflow: such a copy offers its own newer releases.
+# One from a package repository or the AUR leaves that to pacman and the AUR.
+set(FORKLIFT_RELEASE "" CACHE STRING "Version of the GitHub release this is built as")
 target_compile_definitions(${PROJECT_NAME} PRIVATE
+    FORKLIFT_RELEASE="${FORKLIFT_RELEASE}"
     PI_VERSION="${PROJECT_VERSION}"
     PI_MODULE_DIR="${PI_HELPER_DIR}"
     PI_HELPER_PATH="${PI_HELPER_DIR}/forklift-helper"

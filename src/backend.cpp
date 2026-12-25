@@ -68,6 +68,13 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_python.setCodeFolders(m_settings.value(u"python/codeFolders"_s).toStringList());
     m_paruAvailable  = !QStandardPaths::findExecutable(u"paru"_s).isEmpty();
 
+    // Only a build of the release workflow looks for its own releases; see packaging/PKGBUILD
+    if (const auto release = QStringLiteral(FORKLIFT_RELEASE); !release.isEmpty()) {
+        m_git.setOwn({.version = release, .appImage = qEnvironmentVariable("APPIMAGE")});
+    }
+    m_git.setOnlyOwn(!m_gitEnabled);
+    connect(this, &Backend::gitEnabledChanged, &m_git, [this] { m_git.setOnlyOwn(!m_gitEnabled); });
+
     connect(&m_transaction, &Transaction::stateChanged, this, &Backend::findSecondCopies);
     connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
         if (success && m_transaction.kind() == Transaction::InstallFile) {
@@ -344,8 +351,12 @@ void Backend::refreshProjects() {
         m_appImages.checkUpdates(false);
     }
     m_git.refresh();  // also when it is off: its packages are not looked up in the AUR
+    m_git.checkUpdates(false);  // with Git off, only about Forklift itself
+    if (const auto& own = m_git.own().appImage; !own.isEmpty() && !m_appImagesEnabled && !m_gitEnabled) {
+        m_appImages.refresh();
+        m_appImages.checkUpdates(false, own);
+    }
     if (m_gitEnabled) {
-        m_git.checkUpdates(false);
         m_binaries.refresh();
         m_binaries.checkUpdates(false);
         m_clones.refresh();

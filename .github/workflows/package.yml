@@ -61,6 +61,7 @@ jobs:
           runuser -u builder -- env \
             CPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" \
             FORKLIFT_SOURCE="git+file://$GITHUB_WORKSPACE#commit=$GITHUB_SHA" \
+            FORKLIFT_RELEASE=1 \
             makepkg --noconfirm
 
       # kimageformats reads the icons of the repositories (JPEG XL). The AppImage
