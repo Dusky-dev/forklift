@@ -187,9 +187,9 @@ TEST_CASE("files of installed packages")
     REQUIRE(handle);
 
     std::vector<std::string> files;
-    handle->for_each_installed_file([&](std::string_view file) { files.emplace_back(file); });
+    handle->for_each_installed_file([&](std::string_view file, std::string_view package) { files.push_back(std::string{package} + ':' + std::string{file}); });
     std::ranges::sort(files);
-    CHECK_EQ(files, std::vector<std::string>{"usr/", "usr/bin/", "usr/bin/one", "usr/bin/two"});
+    CHECK_EQ(files, std::vector<std::string>{"one:usr/", "one:usr/bin/", "one:usr/bin/one", "two:usr/bin/two"});
 }
 
 TEST_CASE("TextList")

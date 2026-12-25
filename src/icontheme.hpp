@@ -14,7 +14,8 @@ struct Theme {
     QStringList fallbackPaths;
 };
 
-/// The application icons of @p theme by icon name.
+/// The application icons of @p theme by icon name, and those of source code ("text-x-python"),
+/// which stand in for a language that has no application.
 [[nodiscard]] auto appIcons(const Theme& theme) -> QHash<QString, QString>;
 
 }  // namespace icontheme

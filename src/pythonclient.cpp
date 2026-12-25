@@ -25,7 +25,7 @@ QSet<QString> ownedOf(const QSet<QString>& files) {
     }
     QSet<QString> owned;
     bool any = false;
-    handle->for_each_installed_file([&](std::string_view file) {
+    handle->for_each_installed_file([&](std::string_view file, std::string_view) {
         any = true;
         // the other files need not be converted
         if (file.ends_with("/METADATA") || file.ends_with("/PKG-INFO") || file.ends_with(".egg-info")) {

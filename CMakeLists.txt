@@ -151,6 +151,7 @@ qt_add_executable(${PROJECT_NAME}
     src/main.cpp src/files.hpp src/process.hpp src/qt_utils.hpp src/memory.hpp
     src/alpmdb.hpp src/alpmdb.cpp
     src/catalog.hpp src/catalog.cpp
+    src/localapps.hpp src/localapps.cpp
     src/packagelist.hpp src/packagelist.cpp
     src/packagemodel.hpp src/packagemodel.cpp
     src/packagerelations.hpp src/packagerelations.cpp
@@ -178,6 +179,8 @@ qt_add_executable(${PROJECT_NAME}
     src/assetdownload.hpp src/assetdownload.cpp
     src/releasechecker.hpp src/releasechecker.cpp
     src/originaldata.hpp src/originaldata.cpp
+    src/packagekind.hpp src/packagekind.cpp
+    src/projectpictures.hpp src/projectpictures.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
@@ -434,12 +437,23 @@ if(BUILD_TESTING)
     qt_add_executable(test-pkglist tests/test_pkglist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/packagelist.hpp src/packagelist.cpp
+        src/localapps.hpp src/localapps.cpp
         src/catalog.hpp src/catalog.cpp)
     target_compile_definitions(test-pkglist PRIVATE PKGLIST_FILE="${CMAKE_CURRENT_SOURCE_DIR}/pkglist.yaml")
     target_include_directories(test-pkglist PRIVATE src)
-    target_link_libraries(test-pkglist PRIVATE project_options project_warnings pi::pi
+    target_link_libraries(test-pkglist PRIVATE project_options project_warnings pi::pi pi-appimage
         Qt6::Test Qt6::Qml AppStreamQt PkgConfig::LIBALPM ryml::ryml)
     add_test(NAME pkglist COMMAND test-pkglist)
+
+    qt_add_executable(test-localapps tests/test_localapps.cpp
+        src/alpmdb.hpp src/alpmdb.cpp
+        src/packagelist.hpp src/packagelist.cpp
+        src/localapps.hpp src/localapps.cpp
+        src/catalog.hpp src/catalog.cpp)
+    target_include_directories(test-localapps PRIVATE src)
+    target_link_libraries(test-localapps PRIVATE project_options project_warnings pi::pi pi-appimage
+        Qt6::Test Qt6::Qml AppStreamQt PkgConfig::LIBALPM ryml::ryml)
+    add_test(NAME localapps COMMAND test-localapps)
 
     qt_add_executable(test-packagemodel tests/test_packagemodel.cpp
         src/alpmdb.hpp src/alpmdb.cpp
@@ -552,6 +566,13 @@ if(BUILD_TESTING)
     target_link_libraries(test-windowframe PRIVATE project_options project_warnings pi::pi Qt6::Test Qt6::Qml Qt6::Quick)
     add_test(NAME windowframe COMMAND test-windowframe)
     set_tests_properties(windowframe PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
+    qt_add_executable(test-iconhints tests/test_iconhints.cpp
+        src/packagekind.hpp src/packagekind.cpp
+        src/projectpictures.hpp src/projectpictures.cpp)
+    target_compile_definitions(test-iconhints PRIVATE PI_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(test-iconhints PRIVATE pi-appimage project_options project_warnings Qt6::Test Qt6::Gui Qt6::Network)
+    add_test(NAME iconhints COMMAND test-iconhints)
 
     qt_add_executable(test-icontheme tests/test_icontheme.cpp src/icontheme.hpp src/icontheme.cpp)
     target_include_directories(test-icontheme PRIVATE src)

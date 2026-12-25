@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <initializer_list>
 #include <mutex>
+#include <optional>
 #include <ranges>
 
 using namespace Qt::StringLiterals;
@@ -87,6 +89,14 @@ void IconProvider::setThemeIndex(QHash<QString, QString> index) {
     m_decoded.clear();
 }
 
+bool IconProvider::setLocalIndex(QHash<QString, QString> index) {
+    if (index == m_local) {
+        return false;
+    }
+    m_local = std::move(index);
+    return true;
+}
+
 void IconProvider::setAppImageIndex(IconIndex index) {
     // A newer file of the same app replaces its icon in place.
     const auto listed = [&](const QString& file) {
@@ -100,7 +110,8 @@ void IconProvider::setAppImageIndex(IconIndex index) {
     m_appImages = std::move(index);
 }
 
-QQuickImageResponse* IconProvider::requestImageResponse(const QString& id, const QSize& requestedSize) {
+QQuickImageResponse* IconProvider::requestImageResponse(const QString& source, const QSize& requestedSize) {
+    const auto id = source.section(u'?', 0, 0);
     // the indexes belong to the GUI thread
     auto request   = std::make_shared<IconRequest>(id, requestedSize.width() > 0 ? requestedSize.width() : 64, id);
     auto* response = new IconResponse(request);
@@ -171,15 +182,29 @@ void IconProvider::resolve(const Request& request) {
     // name ("gimp-help", "gimp") so related packages share the application's icon.
     for (QString name = id; !name.isEmpty(); name.truncate(qMax<qsizetype>(name.lastIndexOf(u'-'), 0))) {
         const auto ref = m_index.value(name);
-        if (fromFile(request, ref.path, id) || fromFile(request, themed(ref, name), id)) {
+        if (fromFile(request, ref.path, id) || fromFile(request, themed(ref, name), id) || fromFile(request, m_local.value(name), id)) {
             return;
         }
     }
-    generate(request, id);
+    // "python312" is Python, and so is "python-foo" in a theme that only knows the language
+    for (QString name = id; !name.isEmpty(); name.truncate(qMax<qsizetype>(name.lastIndexOf(u'-'), 0))) {
+        const auto plain = packagekind::withoutVersion(name);
+        if ((!plain.isEmpty()
+                && (fromFile(request, m_index.value(plain).path, id) || fromFile(request, themed(m_index.value(plain), plain), id)))
+            || fromFile(request, m_theme.value("text-x-"_L1 + (plain.isEmpty() ? name : plain)), id)) {
+            return;
+        }
+    }
+    if (m_hints.picture && fromFile(request, m_hints.picture(id), id)) {
+        return;
+    }
+    generate(request, id, m_hints.kind ? m_hints.kind(id) : packagekind::Kind::Unknown);
 }
 
 bool IconProvider::fromFile(const Request& request, const QString& path, const QString& fallback) {
-    if (path.isEmpty()) {
+    // Arch's AppStream icons are JPEG XL, which Qt reads only with a plugin
+    static const auto formats = QImageReader::supportedImageFormats();
+    if (path.isEmpty() || !formats.contains(path.sliced(path.lastIndexOf(u'.') + 1).toLower().toLatin1())) {
         return false;
     }
     const Key key{path, request->extent};
@@ -225,15 +250,78 @@ QString IconProvider::themed(const IconRef& ref, const QString& name) const {
     return m_theme.value(name);
 }
 
-void IconProvider::generate(const Request& request, const QString& name) {
-    m_pool.start([request, name] { request->finish(generated(name, request->extent)); });
+void IconProvider::generate(const Request& request, const QString& name, packagekind::Kind kind) {
+    m_pool.start([request, name, kind] { request->finish(generated(name, request->extent, kind)); });
 }
 
-QImage IconProvider::generated(const QString& name, int extent) {
+namespace {
+
+/// The look of a kind: line art on a 24x24 grid, and a hue that all of that kind share.
+struct Drawing {
+    int hue = 0;
+    QPainterPath path;
+};
+
+std::optional<Drawing> drawingOf(packagekind::Kind kind) {
+    using packagekind::Kind;
+    Drawing drawing;
+    auto& path      = drawing.path;
+    const auto line = [&path](std::initializer_list<QPointF> points) { path.addPolygon(QPolygonF(QList<QPointF>(points))); };
+    switch (kind) {
+    case Kind::CommandLine:  // a prompt
+        drawing.hue = 215;
+        path.addRoundedRect(QRectF(3, 4.5, 18, 15), 2.5, 2.5);
+        line({{7, 9.5}, {10, 12}, {7, 14.5}});
+        line({{12.5, 15}, {17, 15}});
+        break;
+    case Kind::Driver:  // a chip
+        drawing.hue = 150;
+        path.addRoundedRect(QRectF(6.5, 6.5, 11, 11), 1.5, 1.5);
+        path.addRect(QRectF(10, 10, 4, 4));
+        for (const qreal at : {9.0, 12.0, 15.0}) {
+            line({{at, 3.5}, {at, 6.5}});
+            line({{at, 17.5}, {at, 20.5}});
+            line({{3.5, at}, {6.5, at}});
+            line({{17.5, at}, {20.5, at}});
+        }
+        break;
+    case Kind::Font:  // a serif T
+        drawing.hue = 335;
+        line({{5, 8}, {5, 5}, {19, 5}, {19, 8}});
+        line({{12, 5}, {12, 19}});
+        line({{9, 19}, {15, 19}});
+        break;
+    case Kind::Library:  // books on a shelf
+        drawing.hue = 30;
+        path.addRect(QRectF(4.5, 5, 4, 14));
+        path.addRect(QRectF(8.5, 7.5, 4, 11.5));
+        line({{13.2, 8}, {16.8, 7}, {19.9, 18}, {16.3, 19}, {13.2, 8}});
+        break;
+    case Kind::Plugin:  // a plug
+        drawing.hue = 270;
+        line({{9, 3.5}, {9, 8}});
+        line({{15, 3.5}, {15, 8}});
+        line({{6, 8}, {18, 8}});
+        path.moveTo(7, 8);
+        path.lineTo(7, 11);
+        path.arcTo(QRectF(7, 6, 10, 10), 180, 180);
+        path.lineTo(17, 8);
+        line({{12, 16}, {12, 20.5}});
+        break;
+    case Kind::Unknown:
+        return std::nullopt;
+    }
+    return drawing;
+}
+
+}  // namespace
+
+QImage IconProvider::generated(const QString& name, int extent, packagekind::Kind kind) {
+    const auto drawing = drawingOf(kind);
     QImage image(extent, extent, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
 
-    const auto hue = static_cast<int>(qHash(name) % 360);
+    const auto hue = drawing ? drawing->hue : static_cast<int>(qHash(name) % 360);
     QLinearGradient gradient(0, 0, extent, extent);
     gradient.setColorAt(0, QColor::fromHsl(hue, 150, 120));
     gradient.setColorAt(1, QColor::fromHsl((hue + 40) % 360, 160, 85));
@@ -243,6 +331,15 @@ QImage IconProvider::generated(const QString& name, int extent) {
     QPainterPath path;
     path.addRoundedRect(QRectF(0, 0, extent, extent), extent * 0.24, extent * 0.24);
     painter.fillPath(path, gradient);
+
+    if (drawing) {
+        const auto scale = extent * 0.6 / 24;
+        painter.translate(extent * 0.2, extent * 0.2);
+        painter.scale(scale, scale);
+        painter.setPen(QPen(QColor(255, 255, 255, 235), 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.drawPath(drawing->path);
+        return image;
+    }
 
     auto font = painter.font();
     font.setPixelSize(static_cast<int>(extent * 0.5));

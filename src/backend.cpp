@@ -55,7 +55,8 @@ Backend* s_instance = nullptr;
 }  // namespace
 
 Backend::Backend(IconProvider* icons, QObject* parent)
-  : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1), m_aur(&m_list), m_icons(icons) {
+  : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1), m_aur(&m_list), m_icons(icons),
+    m_pictures(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-pictures"_L1) {
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
@@ -96,6 +97,20 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_python, &PythonClient::changed, this, &Backend::prunePendingPython);
     connect(&m_python, &PythonClient::codeFoldersChanged, this, [this] { m_settings.setValue(u"python/codeFolders"_s, m_python.codeFolders()); });
     connect(&m_python, &PythonClient::updatesChanged, this, &Backend::chosenPythonUpdatesChanged);
+    m_icons->setHints({
+        .picture = [this](const QString& name) {
+            const auto packages = m_git.packages();
+            const auto found    = std::ranges::find(packages, name, &GitPackage::name);
+            const auto source   = m_gitEnabled && found != packages.end() ? appimage::parseSource(u"https://"_s + found->page) : std::nullopt;
+            return source ? m_pictures.fileOf(*source) : QString();
+        },
+        .kind = [this](const QString& name) {
+            const auto* package = m_list.find(name);
+            return package != nullptr && package->isApp ? packagekind::Kind::Unknown
+                                                        : packagekind::of(name, package != nullptr ? package->description : QString());
+        },
+    });
+    connect(&m_pictures, &ProjectPictures::arrived, this, &Backend::renewIcons);
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
     connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
@@ -108,6 +123,10 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             elsewhere << package.name;
         }
         m_aur.setElsewhere(elsewhere);
+        // their projects may have a picture for the ones that were drawn as a tile
+        if (std::exchange(m_fromProjects, elsewhere) != elsewhere) {
+            renewIcons();
+        }
         emit gitUpdateCountChanged();
     });
     connect(this, &Backend::gitEnabledChanged, this, &Backend::gitUpdateCountChanged);
@@ -605,11 +624,35 @@ void Backend::reload() {
         .searchPaths   = QIcon::themeSearchPaths(),
         .fallbackPaths = fallbackPaths,
     };
-    QtConcurrent::run([theme] { return std::pair{catalog::load(), icontheme::appIcons(theme)}; })
-        .then(this, [this](std::pair<std::expected<catalog::LoadResult, QString>, QHash<QString, QString>> loaded) {
-            m_icons->setThemeIndex(std::move(loaded.second));
-            onLoaded(std::move(loaded.first));
+    struct Loaded {
+        std::expected<catalog::LoadResult, QString> catalog;
+        QHash<QString, QString> themeIcons;
+        QHash<QString, QString> localIcons;
+    };
+    QtConcurrent::run([theme] {
+        Loaded loaded{.catalog = catalog::load(), .themeIcons = icontheme::appIcons(theme), .localIcons = {}};
+        if (loaded.catalog) {
+            for (const auto& [package, icon] : std::as_const(loaded.catalog->localIcons).asKeyValueRange()) {
+                if (const auto image = localapps::imageOf(icon, loaded.themeIcons); !image.isEmpty()) {
+                    loaded.localIcons.insert(package, image);
+                }
+            }
+        }
+        return loaded;
+    })
+        .then(this, [this](Loaded loaded) {
+            m_icons->setThemeIndex(std::move(loaded.themeIcons));
+            // QML keeps the tile it got for a package that was not installed yet
+            if (m_icons->setLocalIndex(std::move(loaded.localIcons)) && m_loadedOnce) {
+                renewIcons();
+            }
+            onLoaded(std::move(loaded.catalog));
         });
+}
+
+void Backend::renewIcons() {
+    ++m_iconRevision;
+    emit iconRevisionChanged();
 }
 
 void Backend::onLoaded(std::expected<catalog::LoadResult, QString> result) {

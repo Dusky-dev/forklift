@@ -3,6 +3,7 @@
 
 #include "pi/alpm.hpp"
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -89,6 +90,9 @@ struct Databases {
     QSet<QString> provided;  ///< the installed packages and what they provide, by name
     QString dbPath;          ///< pacman's DBPath
     QStringList repos;  ///< the sync repositories of pacman.conf, in its order
+    /// The menu entries, metainfo and icons of each installed package that has something of the
+    /// first two, as absolute paths.
+    QHash<QString, QStringList> appFiles;
 };
 
 /// Reads the local and sync databases configured in pacman.conf (read-only, no lock).
