@@ -117,6 +117,7 @@ class FlatpakClient : public QObject {
     /// How many of the updates are runtimes and extensions rather than apps.
     Q_PROPERTY(int runtimeUpdates READ runtimeUpdates NOTIFY updatesChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY updatesChanged FINAL)
+    Q_PROPERTY(bool updateCheckFailed READ updateCheckFailed NOTIFY updatesChanged FINAL)
 
  public:
     explicit FlatpakClient(QObject* parent = nullptr);
@@ -133,6 +134,7 @@ class FlatpakClient : public QObject {
     int installedCount() const { return static_cast<int>(m_installed.size()); }
     int updateCount() const { return static_cast<int>(m_updates.size()); }
     int runtimeUpdates() const;
+    bool updateCheckFailed() const { return m_updateCheckFailed; }
     bool checkingUpdates() const { return m_checkUpdates.state() != QProcess::NotRunning; }
 
     Q_INVOKABLE void search(const QString& query);
@@ -190,4 +192,5 @@ class FlatpakClient : public QObject {
     int m_revision        = 0;
     bool m_loading        = false;
     bool m_reloadQueued   = false;
+    bool m_updateCheckFailed = false;
 };

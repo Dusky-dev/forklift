@@ -61,6 +61,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
     connect(&m_aur, &AurClient::updatesChanged, this, [this] { skipAurUpdates(m_skippedAurUpdates); });
+    connect(&m_flatpak, &FlatpakClient::updatesChanged, this, [this] { skipFlatpakUpdates(m_skippedFlatpakUpdates); });
     m_flatpakEnabled = m_settings.value(u"flatpak/enabled"_s, false).toBool();
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
@@ -113,9 +114,6 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_pictures, &ProjectPictures::arrived, this, &Backend::renewIcons);
     connect(&m_flatpak, &FlatpakClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setIndex(index, true); });
     connect(&m_appImages, &AppImageClient::iconsLoaded, this, [this](const IconIndex& index) { m_icons->setAppImageIndex(index); });
-    connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::gitUpdateCountChanged);
-    connect(&m_binaries, &BinaryClient::changed, this, &Backend::gitUpdateCountChanged);
-    connect(&m_clones, &CloneClient::changed, this, &Backend::gitUpdateCountChanged);
     connect(&m_git, &GitClient::projectsChanged, this, [this] {
         // an AUR package that has the name of one from a project is another package
         QSet<QString> elsewhere;
@@ -127,10 +125,10 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         if (std::exchange(m_fromProjects, elsewhere) != elsewhere) {
             renewIcons();
         }
-        emit gitUpdateCountChanged();
     });
-    connect(this, &Backend::gitEnabledChanged, this, &Backend::gitUpdateCountChanged);
     m_gitUpdates.setEnabled(m_gitEnabled);
+    m_gitUpdates.setAppImagesEnabled(m_appImagesEnabled);
+    connect(this, &Backend::appImagesEnabledChanged, &m_gitUpdates, [this] { m_gitUpdates.setAppImagesEnabled(m_appImagesEnabled); });
     connect(this, &Backend::gitEnabledChanged, &m_gitUpdates, [this] { m_gitUpdates.setEnabled(m_gitEnabled); });
     // a package of a project is installed by a transaction, and the package list is read anew after it
     const auto hold = [this] { m_gitUpdates.setHeld(m_loading || m_transaction.state() != Transaction::Idle); };
@@ -606,6 +604,33 @@ void Backend::updateFlatpaks() {
     }
 }
 
+bool Backend::updateChosenFlatpaks() {
+    if (!m_flatpakEnabled || m_transaction.state() != Transaction::Idle) {
+        return false;
+    }
+    const auto updates = m_flatpak.updates();
+    QStringList refs;
+    QStringList names;
+    for (const auto& update : updates) {
+        if (!m_skippedFlatpakUpdates.contains(update.ref)) {
+            refs << update.ref;
+            names << update.title;
+        }
+    }
+    if (refs.isEmpty()) {
+        return false;
+    }
+    // with nothing left out, flatpak also does what belongs to these without being listed
+    if (refs.size() == updates.size()) {
+        updateFlatpaks();
+    } else {
+        refs.removeDuplicates();
+        names.removeDuplicates();
+        m_transaction.prepareFlatpak(Transaction::FlatpakUpdate, names, QStringList{u"update"_s, u"--noninteractive"_s} + refs);
+    }
+    return true;
+}
+
 void Backend::addFlathub() {
     if (m_flatpakEnabled && m_flatpak.available()) {
         m_transaction.prepareFlatpak(Transaction::FlatpakSetup, {u"Flathub"_s},
@@ -1007,6 +1032,25 @@ void Backend::skipAurUpdates(const QStringList& names) {
     if (skipped != m_skippedAurUpdates) {
         m_skippedAurUpdates = std::move(skipped);
         emit skippedAurUpdatesChanged();
+    }
+}
+
+void Backend::toggleFlatpakUpdate(const QString& ref) {
+    auto refs = m_skippedFlatpakUpdates;
+    if (!refs.removeOne(ref)) {
+        refs << ref;
+    }
+    skipFlatpakUpdates(refs);
+}
+
+void Backend::skipFlatpakUpdates(const QStringList& refs) {
+    const auto updates = m_flatpak.updates();
+    auto skipped = refs;
+    skipped.removeIf([&updates](const QString& ref) { return !std::ranges::contains(updates, ref, &FlatpakItem::ref); });
+    skipped.removeDuplicates();
+    if (skipped != m_skippedFlatpakUpdates) {
+        m_skippedFlatpakUpdates = std::move(skipped);
+        emit skippedFlatpakUpdatesChanged();
     }
 }
 

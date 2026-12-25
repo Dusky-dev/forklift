@@ -173,6 +173,17 @@ class TestGitUpdates : public QObject {
         QVERIFY(updates.items().isEmpty());
         QVERIFY(updates.chosen().isEmpty());
     }
+
+    // the AppImage page alone asks about AppImages only
+    void appImagesAlone() {
+        auto& updates = m_all->updates;
+        updates.setEnabled(false);
+        updates.setAppImagesEnabled(true);
+        QVERIFY(updates.items().isEmpty());  // the clones belong to the Git page
+        updates.check();
+        QVERIFY(!updates.checking());
+        QVERIFY(updates.items().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGitUpdates)

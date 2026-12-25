@@ -53,6 +53,11 @@ void GitUpdates::setEnabled(bool enabled) {
     rebuild();
 }
 
+void GitUpdates::setAppImagesEnabled(bool enabled) {
+    m_appImagesEnabled = enabled;
+    rebuild();
+}
+
 void GitUpdates::setHeld(bool held) {
     m_held = held;
     nextLater();
@@ -60,7 +65,7 @@ void GitUpdates::setHeld(bool held) {
 
 void GitUpdates::rebuild() {
     QList<GitUpdate> items;
-    if (m_enabled) {
+    if (anyEnabled()) {
         for (const auto& app : m_clients.appImages.apps()) {
             if (!app.update.isEmpty()) {
                 auto& item     = items.emplace_back(makeUpdate(u"appimage"_s, app.id, app.name));
@@ -69,6 +74,8 @@ void GitUpdates::rebuild() {
                 item.release   = app.update;
             }
         }
+    }
+    if (m_enabled) {
         for (const auto& program : m_clients.binaries.tracked()) {
             // of which release one is that was linked by hand is for the user to say first
             if (!program.release.isEmpty() && !program.update.isEmpty()) {
@@ -120,7 +127,8 @@ void GitUpdates::choose(const QStringList& keys, bool chosen) {
 }
 
 bool GitUpdates::checking() const {
-    return m_enabled && (m_clients.appImages.checking() || m_clients.binaries.checking() || m_clients.clones.checking() || m_clients.git.checking());
+    return (anyEnabled() && m_clients.appImages.checking())
+        || (m_enabled && (m_clients.binaries.checking() || m_clients.clones.checking() || m_clients.git.checking()));
 }
 
 void GitUpdates::clearErrors() {
@@ -141,7 +149,7 @@ QStringList GitUpdates::errors() const {
 }
 
 void GitUpdates::check() {
-    if (!m_enabled || m_running || checking()) {
+    if (!anyEnabled() || m_running || checking()) {
         return;
     }
     clearErrors();
@@ -150,9 +158,11 @@ void GitUpdates::check() {
     emit runChanged();
     m_asked = true;
     m_clients.appImages.checkUpdates();
-    m_clients.binaries.checkUpdates();
-    m_clients.clones.checkUpdates();
-    m_clients.git.checkUpdates();
+    if (m_enabled) {
+        m_clients.binaries.checkUpdates();
+        m_clients.clones.checkUpdates();
+        m_clients.git.checkUpdates();
+    }
     onCheckingChanged();  // there may be nothing to ask about
 }
 

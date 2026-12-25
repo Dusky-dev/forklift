@@ -100,11 +100,9 @@ ApplicationWindow {
 
     function badge(name: string): int {
         switch (name) {
-        case "updates": return Backend.updateCount + Backend.aur.updateCount + Backend.python.updateCount + Backend.gitUpdates.items.length;
-        case "aur": return Backend.aur.updateCount;
-        case "flatpak": return Backend.flatpak.updateCount;
-        case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
-        case "git": return Backend.gitUpdateCount;
+        // the number of updates stands on this tab only
+        case "updates": return Backend.updateCount + Backend.aur.updateCount + Backend.flatpak.updateCount
+            + Backend.python.updateCount + Backend.gitUpdates.items.length;
         default: return 0;
         }
     }
@@ -144,11 +142,13 @@ ApplicationWindow {
         nextStep();
     }
 
-    // The repositories first, then the Python packages, the git projects and what was ticked of the AUR, one review after the other.
-    function updateSelected(repositories: bool, items: list<aurPackage>, python: bool, git: bool): void {
+    // The repositories first, then the Flatpak apps, the Python packages, the git projects and what was ticked of the AUR, one review after the other.
+    function updateSelected(repositories: bool, items: list<aurPackage>, flatpak: bool, python: bool, git: bool): void {
         const todo = [];
         if (repositories)
             todo.push("upgrade");
+        if (flatpak)
+            todo.push("flatpakUpdates");
         if (python)
             todo.push("pythonUpdates");
         if (git)
@@ -166,6 +166,8 @@ ApplicationWindow {
             Backend.applyPending();
         else if (step === "upgrade")
             Backend.upgradeAll();
+        else if (step === "flatpakUpdates" && !Backend.updateChosenFlatpaks())
+            nextStep();
         else if (step === "pythonUpdates")
             Backend.updatePython(Backend.chosenPythonUpdates);
         else if (step === "gitUpdates")
@@ -563,7 +565,9 @@ ApplicationWindow {
         UpdatesPage {
             canReviewAur: !root.hasAurReview
             onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
-            onUpdateSelected: (repositories, items, python, git) => root.updateSelected(repositories, items, python, git)
+            onUpdateSelected: (repositories, items, flatpak, python, git) => root.updateSelected(repositories, items, flatpak, python, git)
+            onOpenFlatpak: appId => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": ""})
+            onOpenAppImages: root.show("appimage")
             onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
             onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)
