@@ -58,6 +58,12 @@ Backend::Backend(IconProvider* icons, QObject* parent)
   : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1), m_aur(&m_list), m_icons(icons) {
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
+    // Only a new install has no settings at all. Kept until the screen is closed, so that
+    // quitting in the middle of it brings it back.
+    if (m_settings.allKeys().isEmpty()) {
+        m_settings.setValue(u"welcome/pending"_s, true);
+    }
+    m_welcomeNeeded  = m_settings.value(u"welcome/pending"_s, false).toBool();
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
     connect(&m_aur, &AurClient::updatesChanged, this, [this] { skipAurUpdates(m_skippedAurUpdates); });
     m_flatpakEnabled = m_settings.value(u"flatpak/enabled"_s, false).toBool();
@@ -147,6 +153,17 @@ Backend* Backend::create(QQmlEngine* /*qmlEngine*/, QJSEngine* /*jsEngine*/) {
     Q_ASSERT(s_instance != nullptr);
     QQmlEngine::setObjectOwnership(s_instance, QQmlEngine::CppOwnership);
     return s_instance;
+}
+
+void Backend::finishWelcome() {
+    if (!m_welcomeNeeded) {
+        return;
+    }
+    m_welcomeNeeded = false;
+    m_settings.remove(u"welcome/pending"_s);
+    // a settings file that is empty again would count as a new install
+    m_settings.setValue(u"welcome/done"_s, true);
+    emit welcomeNeededChanged();
 }
 
 void Backend::setScanFiles(bool enabled) {

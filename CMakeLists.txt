@@ -193,6 +193,7 @@ add_theme_catalog(${PROJECT_NAME})
 
 set(PI_QML_FILES
     qml/Main.qml
+    qml/WelcomeScreen.qml
     qml/Look.qml
     qml/WindowFrame.qml
     qml/TitleBarButton.qml

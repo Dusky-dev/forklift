@@ -67,6 +67,7 @@ class Backend : public QObject {
     /// AUR updates that are left unticked on the Updates page. Empty after a start, like skippedUpdates.
     Q_PROPERTY(QStringList skippedAurUpdates READ skippedAurUpdates NOTIFY skippedAurUpdatesChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
+    Q_PROPERTY(bool welcomeNeeded READ welcomeNeeded NOTIFY welcomeNeededChanged FINAL)
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
     /// cachyos-rate-mirrors is installed; looked up again after every database load
@@ -131,6 +132,9 @@ class Backend : public QObject {
     Q_INVOKABLE void toggleAurUpdate(const QString& name);
     Q_INVOKABLE void skipAurUpdates(const QStringList& names);
     bool checkingUpdates() const { return m_checkingUpdates; }
+    bool welcomeNeeded() const { return m_welcomeNeeded; }
+    /// Closes the welcome screen for good.
+    Q_INVOKABLE void finishWelcome();
     bool aurEnabled() const { return m_aurEnabled; }
     void setAurEnabled(bool enabled);
     bool paruAvailable() const { return m_paruAvailable; }
@@ -261,6 +265,7 @@ class Backend : public QObject {
     void secondCopiesChanged();
     void skippedUpdatesChanged();
     void skippedAurUpdatesChanged();
+    void welcomeNeededChanged();
     void aurEnabledChanged();
     void scanFilesChanged();
     void paruAvailableChanged();
@@ -324,6 +329,7 @@ class Backend : public QObject {
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;
     QSettings m_settings;
+    bool m_welcomeNeeded{};
     QProcess m_checkUpdates;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app
     QTimer m_dbChanged;

@@ -740,6 +740,8 @@ ApplicationWindow {
 
     TransactionDialog {}
 
+    WelcomeScreen {}
+
     Dialog {
         id: quitDialog
 
