@@ -55,7 +55,7 @@ QSet<QString> ownedOf(const QSet<QString>& paths) {
     QHash<QString, QString> real;  // a package may name a folder through a link, like usr/sbin
     QSet<QString> owned;
     bool any = false;
-    handle->for_each_installed_file([&](std::string_view file) {
+    handle->for_each_installed_file([&](std::string_view file, std::string_view) {
         any              = true;
         const auto slash = file.rfind('/');
         if (slash == std::string_view::npos || slash + 1 == file.size()) {

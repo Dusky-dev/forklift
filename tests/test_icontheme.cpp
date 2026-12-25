@@ -17,7 +17,7 @@ class TestIconTheme : public QObject {
         write(u"icons/child/index.theme"_s, R"([Icon Theme]
 Name=Child
 Inherits=parent,hicolor
-Directories=apps/16,apps/48,actions/48,legacy/32
+Directories=apps/16,apps/48,actions/48,types/48,legacy/32
 
 [apps/16]
 Size=16
@@ -34,6 +34,11 @@ Size=48
 Context=Actions
 Type=Scalable
 
+[types/48]
+Size=48
+Context=MimeTypes
+Type=Scalable
+
 [legacy/32]
 Size=32
 Type=Fixed
@@ -42,6 +47,8 @@ Type=Fixed
         write(u"icons/child/apps/48/editor.svg"_s);
         write(u"icons/child/apps/16/org.kde.kate.png"_s);
         write(u"icons/child/actions/48/go-up.svg"_s);
+        write(u"icons/child/types/48/text-x-python.svg"_s);
+        write(u"icons/child/types/48/video-mp4.svg"_s);
         write(u"icons/child/legacy/32/old.png"_s);
         write(u"icons/child/apps/48/notes.txt"_s);
         write(u"local/child/apps/48/later.svg"_s);
@@ -85,6 +92,8 @@ Type=Fixed
         QTest::newRow("fallback directory") << u"legacy-tool"_s << u"pixmaps/legacy-tool.png"_s;
         QTest::newRow("loose in a search path, before the fallback") << u"loose"_s << u"icons/loose.svg"_s;
         QTest::newRow("not an application icon") << u"go-up"_s << QString();
+        QTest::newRow("a programming language") << u"text-x-python"_s << u"icons/child/types/48/text-x-python.svg"_s;
+        QTest::newRow("another file type") << u"video-mp4"_s << QString();
         QTest::newRow("not an image") << u"notes"_s << QString();
         QTest::newRow("unknown") << u"nothing"_s << QString();
     }

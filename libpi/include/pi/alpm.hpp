@@ -224,8 +224,8 @@ class Handle final {
     void for_each_provision(std::function_ref<void(std::string_view)> visit) const;
 
     /// Visit every file and folder of every installed package, as the package names it: from
-    /// the root folder, without the leading slash.
-    void for_each_installed_file(std::function_ref<void(std::string_view)> visit) const;
+    /// the root folder, without the leading slash. The files of one package come sorted.
+    void for_each_installed_file(std::function_ref<void(std::string_view file, std::string_view package)> visit) const;
 
     /// Dependencies unresolved by installed packages, configured repositories or AssumeInstalled.
     [[nodiscard]] auto unsatisfied(std::span<const std::string> depends) const -> std::vector<std::string>;

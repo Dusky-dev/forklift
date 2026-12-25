@@ -13,6 +13,7 @@
 #include "sourceclient.hpp"
 #include "packagemodel.hpp"
 #include "pendingchanges.hpp"
+#include "projectpictures.hpp"
 #include "pythonclient.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
@@ -60,6 +61,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged FINAL)
     Q_PROPERTY(QString error READ error NOTIFY loadingChanged FINAL)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged FINAL)
+    /// Goes up when an icon that was asked for before may look different now.
+    Q_PROPERTY(int iconRevision READ iconRevision NOTIFY iconRevisionChanged FINAL)
     Q_PROPERTY(QList<CuratedSection> curated READ curated NOTIFY curatedChanged FINAL)
     Q_PROPERTY(int curatedCount READ curatedCount NOTIFY curatedChanged FINAL)
     Q_PROPERTY(int updateCount READ updateCount NOTIFY revisionChanged FINAL)
@@ -122,6 +125,7 @@ class Backend : public QObject {
     bool loading() const { return m_loading; }
     QString error() const { return m_error; }
     int revision() const { return m_revision; }
+    int iconRevision() const { return m_iconRevision; }
     /// The curated shelves, holding only the names the repositories have.
     QList<CuratedSection> curated() const { return m_curated; }
     int curatedCount() const { return static_cast<int>(m_curated.size()); }
@@ -260,6 +264,7 @@ class Backend : public QObject {
  signals:
     void loadingChanged();
     void revisionChanged();
+    void iconRevisionChanged();
     void curatedChanged();
     void checkingUpdatesChanged();
     void secondCopiesChanged();
@@ -295,6 +300,8 @@ class Backend : public QObject {
     void connectSource();
     /// The network and subprocess checks that follow a database load.
     void refreshSources();
+    /// Has QML ask again for the icons it shows.
+    void renewIcons();
     /// Reads the lists of what came from files and projects and looks for newer releases.
     void refreshProjects();
     void checkUpdates();
@@ -328,6 +335,8 @@ class Backend : public QObject {
     quint64 m_copiesGeneration = 0;
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;
+    ProjectPictures m_pictures;
+    QSet<QString> m_fromProjects;  ///< packages that came from a project
     QSettings m_settings;
     QProcess m_checkUpdates;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app
@@ -339,6 +348,7 @@ class Backend : public QObject {
     QHash<QString, QString> m_newVersions;  ///< name and new version, as checkupdates last listed them
     QString m_error;
     int m_revision         = 0;
+    int m_iconRevision     = 0;
     bool m_loading         = false;
     bool m_reloadQueued    = false;
     bool m_loadedOnce      = false;

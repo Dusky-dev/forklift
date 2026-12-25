@@ -345,11 +345,12 @@ void Handle::for_each_provision(std::function_ref<void(std::string_view)> visit)
     });
 }
 
-void Handle::for_each_installed_file(std::function_ref<void(std::string_view)> visit) const {
+void Handle::for_each_installed_file(std::function_ref<void(std::string_view file, std::string_view package)> visit) const {
     detail::for_each_item<alpm_pkg_t>(alpm_db_get_pkgcache(alpm_get_localdb(m_raw.get())), [&](alpm_pkg_t* pkg) {
-        const auto* list = alpm_pkg_get_files(pkg);
+        const std::string_view name = alpm_pkg_get_name(pkg);
+        const auto* list            = alpm_pkg_get_files(pkg);
         for (const auto& file : std::span{list->files, list->count}) {
-            visit(file.name);
+            visit(file.name, name);
         }
     });
 }

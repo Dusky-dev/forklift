@@ -2,13 +2,16 @@
 #pragma once
 
 #include "catalog.hpp"
+#include "packagekind.hpp"
 
 #include <QCache>
 #include <QImage>
 #include <QQuickAsyncImageProvider>
 #include <QThreadPool>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 struct IconRequest;
 
@@ -20,6 +23,11 @@ struct IconRequest;
 /// the same again for shortened names ("foo-bar-bin" -> "foo-bar" -> "foo", which
 /// covers AUR variants and split packages), and finally a generated tile so
 /// nothing is ever blank.
+/// What the installed app itself names as its icon comes before the shortened names.
+/// Before the tile come the name without its version ("python312" -> "python"), the picture of
+/// the project a package came from, and a drawing for its kind.
+///
+/// An id may end in "?" and a number, which only makes QML ask again.
 ///
 /// A list asks for dozens of icons at once. Asking QIcon would search the
 /// theme directories and render SVGs on the GUI thread, a few milliseconds per name.
@@ -36,6 +44,16 @@ class IconProvider : public QQuickAsyncImageProvider {
     void setAppImageIndex(IconIndex index);
     /// The icon theme's application icons by name, from icontheme::appIcons().
     void setThemeIndex(QHash<QString, QString> index);
+    /// Icon files of installed packages that AppStream has none for, by package.
+    /// Returns whether they changed.
+    bool setLocalIndex(QHash<QString, QString> index);
+
+    /// What else is known about a package that has no icon. Both are called on the GUI thread.
+    struct Hints {
+        std::function<QString(const QString&)> picture;  ///< an image file, or an empty string
+        std::function<packagekind::Kind(const QString&)> kind;
+    };
+    void setHints(Hints hints) { m_hints = std::move(hints); }
 
  private:
     using Request = std::shared_ptr<IconRequest>;
@@ -49,14 +67,16 @@ class IconProvider : public QQuickAsyncImageProvider {
     void decoded(const Key& key, const QImage& image);
     /// The theme's file for the stock icon of `ref`, or for `name`.
     [[nodiscard]] QString themed(const IconRef& ref, const QString& name) const;
-    /// Answers with a letter tile, painted on a worker thread.
-    void generate(const Request& request, const QString& name);
-    static QImage generated(const QString& name, int extent);
+    /// Answers with a tile that has a letter or the drawing of `kind`, painted on a worker thread.
+    void generate(const Request& request, const QString& name, packagekind::Kind kind = packagekind::Kind::Unknown);
+    static QImage generated(const QString& name, int extent, packagekind::Kind kind);
 
     IconIndex m_index;
     IconIndex m_flatpak;
     IconIndex m_appImages;
     QHash<QString, QString> m_theme;
+    QHash<QString, QString> m_local;
+    Hints m_hints;
     QList<Request> m_queue;
     bool m_draining = false;
     QCache<Key, QImage> m_decoded;
