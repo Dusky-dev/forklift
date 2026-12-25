@@ -111,6 +111,12 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         emit gitUpdateCountChanged();
     });
     connect(this, &Backend::gitEnabledChanged, this, &Backend::gitUpdateCountChanged);
+    m_gitUpdates.setEnabled(m_gitEnabled);
+    connect(this, &Backend::gitEnabledChanged, &m_gitUpdates, [this] { m_gitUpdates.setEnabled(m_gitEnabled); });
+    // a package of a project is installed by a transaction, and the package list is read anew after it
+    const auto hold = [this] { m_gitUpdates.setHeld(m_loading || m_transaction.state() != Transaction::Idle); };
+    connect(this, &Backend::loadingChanged, &m_gitUpdates, hold);
+    connect(&m_transaction, &Transaction::stateChanged, &m_gitUpdates, hold);
     connectSource();
     m_checkUpdates.setProcessEnvironment(plainEnvironment());
     connect(&m_checkUpdates, &QProcess::finished, this, &Backend::onUpdatesChecked);

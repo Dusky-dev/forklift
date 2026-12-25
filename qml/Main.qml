@@ -100,7 +100,7 @@ ApplicationWindow {
 
     function badge(name: string): int {
         switch (name) {
-        case "updates": return Backend.updateCount + Backend.aur.updateCount + Backend.python.updateCount;
+        case "updates": return Backend.updateCount + Backend.aur.updateCount + Backend.python.updateCount + Backend.gitUpdates.items.length;
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
         case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
@@ -124,7 +124,7 @@ ApplicationWindow {
     // What waits in the repositories goes first, in one operation, then the Flatpak apps and the Python
     // packages. The AUR
     // packages come last with their review. Each step starts once the one before it has worked out.
-    readonly property bool canApply: Backend.error.length === 0
+    readonly property bool canApply: Backend.error.length === 0 && !Backend.gitUpdates.running
         && (Backend.pendingCount > Backend.pendingAur.length || !hasAurReview)
     property list<string> steps
     // What was ticked of the AUR on the Updates page, reviewed after the system update.
@@ -144,13 +144,15 @@ ApplicationWindow {
         nextStep();
     }
 
-    // The repositories first, then the Python packages and what was ticked of the AUR, one review after the other.
-    function updateSelected(repositories: bool, items: list<aurPackage>, python: bool): void {
+    // The repositories first, then the Python packages, the git projects and what was ticked of the AUR, one review after the other.
+    function updateSelected(repositories: bool, items: list<aurPackage>, python: bool, git: bool): void {
         const todo = [];
         if (repositories)
             todo.push("upgrade");
         if (python)
             todo.push("pythonUpdates");
+        if (git)
+            todo.push("gitUpdates");
         if (items.length > 0 && !hasAurReview)
             todo.push("aurUpdates");
         aurToUpdate = items;
@@ -166,6 +168,8 @@ ApplicationWindow {
             Backend.upgradeAll();
         else if (step === "pythonUpdates")
             Backend.updatePython(Backend.chosenPythonUpdates);
+        else if (step === "gitUpdates")
+            Backend.gitUpdates.updateChosen();
         else if (step === "aurUpdates")
             openPage(aurDetailsPage, {"item": aurToUpdate[0], "queue": aurToUpdate, "updates": true});
         else if (step === "flatpak")
@@ -186,6 +190,9 @@ ApplicationWindow {
         target: Backend.transaction
         function onStateChanged(): void {
             const tx = Backend.transaction;
+            // a package of a project is installed: one part of a step
+            if (Backend.gitUpdates.running)
+                return;
             if (tx.state === Transaction.Finished && !tx.success) {
                 root.steps = [];
             } else if (tx.state === Transaction.Idle && root.steps.length > 0) {
@@ -195,6 +202,16 @@ ApplicationWindow {
                 else
                     root.steps = [];
             }
+        }
+    }
+
+    Connections {
+        target: Backend.gitUpdates
+        function onFinished(stopped: bool): void {
+            if (stopped)
+                root.steps = [];
+            else if (root.steps.length > 0)
+                root.nextStep();
         }
     }
 
@@ -546,7 +563,7 @@ ApplicationWindow {
         UpdatesPage {
             canReviewAur: !root.hasAurReview
             onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
-            onUpdateSelected: (repositories, items, python) => root.updateSelected(repositories, items, python)
+            onUpdateSelected: (repositories, items, python, git) => root.updateSelected(repositories, items, python, git)
             onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
             onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)

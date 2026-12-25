@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
 Item {
@@ -12,17 +13,21 @@ Item {
     signal openAur(item: aurPackage)
     signal openGit
     signal openPython(string key)
-    signal updateSelected(repositories: bool, items: list<aurPackage>, python: bool)
+    signal updateSelected(repositories: bool, items: list<aurPackage>, python: bool, git: bool)
 
     readonly property list<aurPackage> aurUpdates: Backend.aur.updates
     readonly property list<pythonUpdate> pythonUpdates: Backend.pythonEnabled ? Backend.python.updates : []
     readonly property int chosenPython: Backend.chosenPythonUpdates.length
-    readonly property int totalCount: filter.count + aurUpdates.length + pythonUpdates.length
+    readonly property list<gitUpdate> gitUpdates: Backend.gitUpdates.items
+    readonly property int chosenGit: Backend.gitUpdates.chosen.length
+    // these have no update of their own, only news
+    readonly property int followedNews: Backend.gitEnabled ? Backend.git.projects.filter(project => project.news).length : 0
+    readonly property int totalCount: filter.count + aurUpdates.length + pythonUpdates.length + gitUpdates.length
     readonly property int skippedCount: Backend.skippedUpdates.length
-    readonly property int skippedTotal: skippedCount + Backend.skippedAurUpdates.length + pythonUpdates.length - chosenPython
+    readonly property int skippedTotal: skippedCount + Backend.skippedAurUpdates.length + pythonUpdates.length - chosenPython + gitUpdates.length - chosenGit
     readonly property int chosenCount: filter.count - skippedCount
     readonly property int chosenTotal: totalCount - skippedTotal
-    readonly property bool checking: Backend.checkingUpdates || Backend.aur.checkingUpdates || Backend.python.checkingUpdates
+    readonly property bool checking: Backend.checkingUpdates || Backend.aur.checkingUpdates || Backend.python.checkingUpdates || Backend.gitUpdates.checking
 
     function chosenAur(): list<aurPackage> {
         return aurUpdates.filter(item => !Backend.skippedAurUpdates.includes(item.name));
@@ -40,15 +45,18 @@ Item {
         subtitle: Backend.checkingUpdates ? qsTr("Checking the repositories…")
             : Backend.aur.checkingUpdates ? qsTr("Checking the AUR…")
             : Backend.python.checkingUpdates ? qsTr("Checking the Python packages…")
+            : Backend.gitUpdates.checking ? qsTr("Checking the git projects…")
+            : root.gitUpdates.length > 0 && filter.count + root.aurUpdates.length + root.pythonUpdates.length === 0 ? qsTr("Tick what you want to update.")
             : qsTr("Untick what should stay as it is.")
         actions: [
             PillButton {
                 tone: "soft"
                 text: qsTr("Check again")
-                enabled: !Backend.loading && !root.checking
+                enabled: !Backend.loading && !root.checking && !Backend.gitUpdates.running
                 onClicked: {
                     if (Backend.pythonEnabled)
                         Backend.python.checkUpdates(true);
+                    Backend.gitUpdates.check();
                     Backend.reload();
                 }
             },
@@ -61,12 +69,13 @@ Item {
                     Backend.skipUpdates(all ? [] : filter.shownNames());
                     Backend.skipAurUpdates(all ? [] : root.aurUpdates.map(item => item.name));
                     Backend.choosePythonUpdates(root.pythonUpdates.map(item => item.key), all);
+                    Backend.gitUpdates.choose(root.gitUpdates.map(item => item.key), all);
                 }
             },
             PillButton {
                 text: root.skippedTotal > 0 ? qsTr("Update %1 of %2").arg(root.chosenTotal).arg(root.totalCount) : qsTr("Update all")
-                enabled: root.chosenCount + root.chosenPython > 0 || (root.canReviewAur && root.chosenTotal > 0)
-                onClicked: root.updateSelected(root.chosenCount > 0, root.chosenAur(), root.chosenPython > 0)
+                enabled: !Backend.gitUpdates.running && (root.chosenCount + root.chosenPython + root.chosenGit > 0 || (root.canReviewAur && root.chosenTotal > 0))
+                onClicked: root.updateSelected(root.chosenCount > 0, root.chosenAur(), root.chosenPython > 0, root.chosenGit > 0)
             }
         ]
 
@@ -86,10 +95,59 @@ Item {
             text: Backend.python.updateFailures.length > 0 ? qsTr("Some Python updates may be missing, because this did not answer: %1").arg(Backend.python.updateFailures.join(", ")) : ""
         }
 
-        // these are not part of a system update
         Notice {
             width: pageHeader.width
-            text: Backend.gitUpdateCount > 0 ? qsTr("%n project(s) on the Git page have something new.", "", Backend.gitUpdateCount) : ""
+            tone: Notice.Warning
+            text: Backend.gitUpdates.checkFailures.length > 0 ? qsTr("Some git updates may be missing: %1").arg(Backend.gitUpdates.checkFailures.join("\n")) : ""
+        }
+
+        Notice {
+            width: pageHeader.width
+            tone: Notice.Danger
+            text: Backend.gitUpdates.failures.join("\n")
+        }
+
+        // it waits for an answer when the malware scan recognised something
+        AppImageStatus {
+            visible: Backend.gitUpdates.running && client.undecided
+            width: pageHeader.width
+        }
+
+        Row {
+            id: gitRun
+            visible: Backend.gitUpdates.running && Backend.gitUpdates.subject.length > 0 && !Backend.appImages.undecided
+            width: pageHeader.width
+            spacing: 10
+
+            BusyIndicator {
+                width: 22
+                height: 22
+                running: gitRun.visible
+            }
+
+            Muted {
+                anchors.verticalCenter: parent.verticalCenter
+                width: gitRun.width - stopGit.width - 42
+                text: qsTr("Updating %1 (%2 of %3)…").arg(Backend.gitUpdates.subject).arg(Backend.gitUpdates.position).arg(Backend.gitUpdates.total)
+                    + (Backend.gitUpdates.progress < 0 ? "" : qsTr(" %1 %").arg(Backend.gitUpdates.progress))
+                font.pixelSize: Look.fontBody
+                elide: Text.ElideMiddle
+            }
+
+            PillButton {
+                id: stopGit
+                size: "small"
+                tone: "soft"
+                text: qsTr("Stop")
+                Accessible.name: qsTr("Stop updating the git projects")
+                onClicked: Backend.gitUpdates.stop()
+            }
+        }
+
+        // these are not installed, so there is nothing to update
+        Notice {
+            width: pageHeader.width
+            text: root.followedNews > 0 ? qsTr("%n project(s) you follow without installing have a new release.", "", root.followedNews) : ""
 
             PillButton {
                 size: "small"
@@ -132,7 +190,7 @@ Item {
         // Built one by one after the repository updates, each with its review.
         footer: Column {
             width: list.rowWidth
-            visible: root.aurUpdates.length + root.pythonUpdates.length > 0
+            visible: root.aurUpdates.length + root.pythonUpdates.length + root.gitUpdates.length > 0
             height: visible ? implicitHeight : 0
             topPadding: filter.count > 0 ? 18 : 0
             spacing: list.spacing
@@ -205,6 +263,47 @@ Item {
                     selected: Backend.chosenPythonUpdates.includes(modelData.key)
                     onToggleSelection: Backend.choosePythonUpdates([modelData.key], !selected)
                     onClicked: root.openPython(modelData.key)
+                }
+            }
+
+            SectionTitle {
+                visible: root.gitUpdates.length > 0
+                topPadding: root.aurUpdates.length + root.pythonUpdates.length > 0 ? 18 : 0
+                text: qsTr("Git projects")
+            }
+
+            Muted {
+                visible: root.gitUpdates.length > 0
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: qsTr("These come straight from their projects, so tick those you want. You review each Arch package before it is installed.")
+            }
+
+            Repeater {
+                model: root.gitUpdates
+
+                delegate: PackageRow {
+                    required property gitUpdate modelData
+                    readonly property bool packaged: modelData.kind === "package" || modelData.kind === "source"
+
+                    width: list.rowWidth
+                    pkgName: modelData.kind === "appimage" ? "appimage/" + modelData.id : modelData.name
+                    title: modelData.name
+                    summary: modelData.place
+                    source: modelData.kind
+                    trailing: modelData.commits > 0 ? qsTr("New commits: %1").arg(modelData.commits)
+                        : modelData.installed.length === 0 ? modelData.release
+                        : modelData.installed + "  →  " + modelData.release
+                    trailingColor: selected ? Look.accent : Look.textMuted
+                    selectable: true
+                    selected: Backend.gitUpdates.chosen.includes(modelData.key)
+                    onToggleSelection: Backend.gitUpdates.choose([modelData.key], !selected)
+                    onClicked: {
+                        if (packaged)
+                            root.openPackage(modelData.id);
+                        else
+                            root.openGit();
+                    }
                 }
             }
         }

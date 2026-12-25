@@ -164,6 +164,7 @@ qt_add_executable(${PROJECT_NAME}
     src/cloneclient.hpp src/cloneclient.cpp
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
+    src/gitupdates.hpp src/gitupdates.cpp
     src/pythonrules.hpp src/pythonrules.cpp
     src/pythonimports.hpp src/pythonimports.cpp
     src/pythonpackages.hpp src/pythonpackages.cpp
@@ -514,6 +515,34 @@ if(BUILD_TESTING)
     target_include_directories(test-clones PRIVATE src)
     target_link_libraries(test-clones PRIVATE pi-appimage pi::pi project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME clones COMMAND test-clones)
+
+    qt_add_executable(test-gitupdates tests/test_gitupdates.cpp
+        src/gitupdates.hpp src/gitupdates.cpp
+        src/appimageclient.hpp src/appimageclient.cpp
+        src/binaryclient.hpp src/binaryclient.cpp
+        src/cloneclient.hpp src/cloneclient.cpp
+        src/gitclient.hpp src/gitclient.cpp
+        src/sourceclient.hpp src/sourceclient.cpp
+        src/projectrecord.hpp src/projectrecord.cpp
+        src/releasechecker.hpp src/releasechecker.cpp
+        src/assetdownload.hpp src/assetdownload.cpp
+        src/filescanner.hpp src/filescanner.cpp
+        src/cachefolder.hpp src/cachefolder.cpp
+        src/gitrun.hpp src/gitrun.cpp
+        src/sandbox.hpp src/sandbox.cpp
+        src/packagelist.hpp src/packagelist.cpp
+        src/alpmdb.hpp src/alpmdb.cpp
+        src/catalog.hpp src/catalog.cpp
+        src/icontheme.hpp src/icontheme.cpp
+        src/pythonpackages.hpp src/pythonpackages.cpp
+        src/pythonrules.hpp src/pythonrules.cpp)
+    target_include_directories(test-gitupdates PRIVATE src)
+    target_compile_definitions(test-gitupdates PRIVATE PI_VERSION="${PROJECT_VERSION}" PI_SCAN_PATH="/missing" PI_HELPER_PATH="/missing")
+    target_link_libraries(test-gitupdates PRIVATE pi-appimage pi-scan pi::pi project_options project_warnings
+        Qt6::Test Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent AppStreamQt PkgConfig::LIBALPM PkgConfig::LIBARCHIVE ryml::ryml)
+    add_test(NAME gitupdates COMMAND test-gitupdates)
+    # both write the record of the projects
+    set_tests_properties(clones gitupdates PROPERTIES RESOURCE_LOCK project-record)
 
     qt_add_executable(test-python tests/test_python.cpp
         src/pythonrules.hpp src/pythonrules.cpp

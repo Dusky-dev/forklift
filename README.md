@@ -48,6 +48,7 @@ settings of its own, so both can be installed.
 - **Updates** are all ticked at first. Untick a package to leave it as it is this time;
   the app warns about it, as Arch and CachyOS only support updating everything. When
   another update needs the one that is left out, nothing is updated and the app says which.
+  Updates of git projects are listed too but not ticked at first.
 - **AUR** is opt-in. Search and PKGBUILD review happen in the app; building is
   delegated to `paru`. A package is cloned for the review, and that checkout is
   what gets built, so a later change in the AUR cannot slip in. AUR packages it
@@ -115,8 +116,8 @@ settings of its own, so both can be installed.
   and logins there, but runs no hooks and never asks for a password. Nothing in the
   folder is built or run. "Remove" only takes a clone off the list, unless you choose to
   move a folder Forklift made to the trash too. The page lists everything
-  that came from a project, AppImages included, and the Updates page points to it
-  when there is something new. Projects, packages, programs and clones are recorded in
+  that came from a project, AppImages included. Their updates are on the Updates page too, where you
+  tick those you want; they are updated one after the other. Projects, packages, programs and clones are recorded in
   `~/.local/share/forklift/git-projects.json`.
 - **Python** is opt-in and experimental. The page lists what pip, pipx and uv installed, where
   each package came from (the package index, a git link, a folder, or pip run with sudo) and
