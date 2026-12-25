@@ -88,6 +88,18 @@ class TestTagStore : public QObject {
         QCOMPARE(store.tags().at(1).color, u"#112233"_s);
     }
 
+    void keepsIcons() {
+        TagStore store(m_path);
+        QVERIFY(store.create(u"Work"_s));
+        QVERIFY(store.tags().at(0).icon.isEmpty());
+        QVERIFY(store.setIcon(u"Work"_s, u"star"_s));
+        QVERIFY(!store.setIcon(u"Work"_s, u"../Nonsense"_s));
+        QVERIFY(store.rename(u"Work"_s, u"Job"_s));
+        QCOMPARE(TagStore(m_path).tags().at(0).icon, u"star"_s);
+        QVERIFY(store.setIcon(u"Job"_s, {}));
+        QVERIFY(TagStore(m_path).tags().at(0).icon.isEmpty());
+    }
+
     void removes() {
         TagStore store(m_path);
         QSignalSpy changed(&store, &TagStore::changed);

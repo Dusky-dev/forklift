@@ -17,10 +17,13 @@ struct Tag {
     Q_PROPERTY(QString name MEMBER name FINAL)
     /// "#rrggbb"
     Q_PROPERTY(QString color MEMBER color FINAL)
+    /// which of the built-in icons stands for it; empty for a plain dot
+    Q_PROPERTY(QString icon MEMBER icon FINAL)
 
  public:
     QString name;
     QString color;
+    QString icon{};
     bool operator==(const Tag&) const = default;
 };
 
@@ -70,6 +73,8 @@ class TagStore : public QObject {
     Q_INVOKABLE bool create(const QString& name, const QString& color = {});
     Q_INVOKABLE bool rename(const QString& name, const QString& newName);
     Q_INVOKABLE bool recolor(const QString& name, const QString& color);
+    /// An empty icon takes it away.
+    Q_INVOKABLE bool setIcon(const QString& name, const QString& icon);
     Q_INVOKABLE bool remove(const QString& name);
     Q_INVOKABLE bool assign(const QString& tag, const QStringList& packageNames, bool on);
 

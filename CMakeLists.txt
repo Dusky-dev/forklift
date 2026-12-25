@@ -203,6 +203,7 @@ set(PI_QML_FILES
     qml/AppearanceSettings.qml
     qml/Glyph.qml
     qml/AppIcon.qml
+    qml/TagMark.qml
     qml/AppCard.qml
     qml/PackageRow.qml
     qml/PillButton.qml
@@ -257,7 +258,13 @@ set(PI_QML_FILES
     qml/Toggle.qml
     qml/InfoItem.qml
     qml/WebLink.qml
+    qml/SettingsAppearance.qml
+    qml/SettingsMirrors.qml
     qml/SettingsPage.qml
+    qml/SettingsSafety.qml
+    qml/SettingsSection.qml
+    qml/SettingsSources.qml
+    qml/SettingsTags.qml
     qml/CodeView.qml
     qml/PlainText.qml
     qml/Heading.qml
@@ -283,7 +290,7 @@ set(PI_QML_FILES
     qml/FilterBox.qml
     qml/TagPill.qml
     qml/TagDialog.qml
-    qml/TagManager.qml
+    qml/TagEditor.qml
     qml/TextInputField.qml
     qml/TextMenu.qml
     qml/ToggleCard.qml
@@ -531,7 +538,6 @@ if(BUILD_TESTING)
     add_test(NAME clones COMMAND test-clones)
 
     qt_add_executable(test-gitupdates tests/test_gitupdates.cpp
-        src/localapps.hpp src/localapps.cpp
         src/gitupdates.hpp src/gitupdates.cpp
         src/appimageclient.hpp src/appimageclient.cpp
         src/binaryclient.hpp src/binaryclient.cpp
@@ -548,6 +554,7 @@ if(BUILD_TESTING)
         src/packagelist.hpp src/packagelist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/catalog.hpp src/catalog.cpp
+        src/localapps.hpp src/localapps.cpp
         src/icontheme.hpp src/icontheme.cpp
         src/pythonpackages.hpp src/pythonpackages.cpp
         src/pythonrules.hpp src/pythonrules.cpp)
