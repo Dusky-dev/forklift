@@ -190,7 +190,8 @@ FlatpakClient::FlatpakClient(QObject* parent) : QObject(parent) {
             return;
         }
         m_updates.clear();
-        const auto lines = status == QProcess::NormalExit && exitCode == 0
+        m_updateCheckFailed = status != QProcess::NormalExit || exitCode != 0;
+        const auto lines = !m_updateCheckFailed
             ? QString::fromUtf8(m_checkUpdates.readAllStandardOutput()).split(u'\n', Qt::SkipEmptyParts)
             : QStringList();
         // the listing does not say which installation; an app counts if any copy of it is one
@@ -221,7 +222,13 @@ FlatpakClient::FlatpakClient(QObject* parent) : QObject(parent) {
         emit updatesChanged();
         rebuild();
     });
-    connect(&m_checkUpdates, &QProcess::errorOccurred, this, [this] { emit updatesChanged(); });
+    connect(&m_checkUpdates, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        // the others end in finished(), which says it
+        if (error == QProcess::FailedToStart) {
+            m_updateCheckFailed = true;
+            emit updatesChanged();
+        }
+    });
 }
 
 FlatpakClient::~FlatpakClient() {
@@ -258,6 +265,7 @@ void FlatpakClient::clear() {
     m_results.clear();
     m_installed.clear();
     m_updates.clear();
+    m_updateCheckFailed = false;
     ++m_revision;
     emit changed();
     emit resultsChanged();

@@ -123,9 +123,9 @@ settings of its own, so both can be installed.
   "Git projects" under Settings, Sources (on already if you had some). Turned off again, the
   folders stay as they are, and are listed again once it is on. "Remove" only takes a clone off
   the list, unless you choose to move a folder Forklift made to the trash too. The page lists
-  everything that came from a project, AppImages included. Their updates are on the Updates page
-  too, where you tick those you want; they are updated one after the other. Projects, packages,
-  programs and clones are recorded in
+  everything that came from a project. AppImages are listed on the AppImage page instead, and here
+  only while that page is off. Their updates are on the Updates page too, where you tick those you
+  want; they are updated one after the other. Projects, packages, programs and clones are recorded in
   `~/.local/share/forklift/git-projects.json`.
 - **Python** is opt-in and experimental. The page lists what pip, pipx and uv installed, where
   each package came from (the package index, a git link, a folder, or pip run with sudo) and

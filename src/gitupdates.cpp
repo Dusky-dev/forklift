@@ -57,6 +57,11 @@ void GitUpdates::setEnabled(bool enabled) {
     rebuild();
 }
 
+void GitUpdates::setAppImagesEnabled(bool enabled) {
+    m_appImagesEnabled = enabled;
+    rebuild();
+}
+
 void GitUpdates::setHeld(bool held) {
     m_held = held;
     nextLater();
@@ -71,7 +76,7 @@ void GitUpdates::rebuild() {
     for (const auto& app : m_clients.appImages.apps()) {
         const bool running = !own.appImage.isEmpty() && QFileInfo(app.path) == QFileInfo(own.appImage);
         ownTracked = ownTracked || (ownPage && app.source.compare(ownPage->page(), Qt::CaseInsensitive) == 0);
-        if ((m_enabled || running) && !app.update.isEmpty()) {
+        if ((anyEnabled() || running) && !app.update.isEmpty()) {
             auto& item     = items.emplace_back(makeUpdate(u"appimage"_s, app.id, app.name));
             item.place     = app.source;
             item.installed = app.version;
@@ -140,10 +145,10 @@ void GitUpdates::choose(const QStringList& keys, bool chosen) {
 }
 
 bool GitUpdates::checking() const {
-    if (!m_enabled) {
-        return !m_clients.git.own().version.isEmpty() && (m_clients.appImages.checking() || m_clients.git.checking());
-    }
-    return m_clients.appImages.checking() || m_clients.binaries.checking() || m_clients.clones.checking() || m_clients.git.checking();
+    const bool own = !m_clients.git.own().version.isEmpty();
+    return ((anyEnabled() || !m_clients.git.own().appImage.isEmpty()) && m_clients.appImages.checking())
+        || (m_enabled && (m_clients.binaries.checking() || m_clients.clones.checking()))
+        || ((m_enabled || own) && m_clients.git.checking());
 }
 
 void GitUpdates::clearErrors() {
@@ -165,7 +170,7 @@ QStringList GitUpdates::errors() const {
 
 void GitUpdates::check() {
     const auto& own = m_clients.git.own();
-    if ((!m_enabled && own.version.isEmpty()) || m_running || checking()) {
+    if ((!anyEnabled() && own.version.isEmpty()) || m_running || checking()) {
         return;
     }
     clearErrors();
@@ -173,14 +178,18 @@ void GitUpdates::check() {
     m_failures.clear();
     emit runChanged();
     m_asked = true;
-    if (m_enabled) {
+    if (anyEnabled()) {
         m_clients.appImages.checkUpdates();
-        m_clients.binaries.checkUpdates();
-        m_clients.clones.checkUpdates();
     } else if (!own.appImage.isEmpty()) {
         m_clients.appImages.checkUpdates(true, own.appImage);
     }
-    m_clients.git.checkUpdates();
+    if (m_enabled) {
+        m_clients.binaries.checkUpdates();
+        m_clients.clones.checkUpdates();
+    }
+    if (m_enabled || !own.version.isEmpty()) {
+        m_clients.git.checkUpdates();
+    }
     onCheckingChanged();  // there may be nothing to ask about
 }
 

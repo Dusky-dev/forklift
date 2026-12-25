@@ -90,8 +90,9 @@ class GitUpdates : public QObject {
     int progress() const;
     QStringList failures() const { return m_failures; }
 
-    /// While the Git page is off there are no updates.
+    /// While the Git page is off there are only the updates of AppImages, and without their page none.
     void setEnabled(bool enabled);
+    void setAppImagesEnabled(bool enabled);
     /// Something else is going on, so the next one has to wait.
     void setHeld(bool held);
 
@@ -113,6 +114,7 @@ class GitUpdates : public QObject {
  private:
     void rebuild();
     void onCheckingChanged();
+    [[nodiscard]] bool anyEnabled() const { return m_enabled || m_appImagesEnabled; }
     /// A client is at work, or waits for the user.
     bool busy() const;
     /// Calls next() once the client that has just sent a signal is done with it.
@@ -132,6 +134,7 @@ class GitUpdates : public QObject {
     int m_position   = 0;
     int m_total      = 0;
     bool m_enabled   = false;
+    bool m_appImagesEnabled = false;
     bool m_held      = false;
     bool m_asked     = false;  ///< check() waits for its answers
     bool m_running   = false;
