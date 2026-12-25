@@ -30,8 +30,6 @@ ScrollPage {
                 ListElement { name: "appearance"; label: qsTr("Appearance") }
                 ListElement { name: "sources"; label: qsTr("Sources") }
                 ListElement { name: "tags"; label: qsTr("Tags") }
-                ListElement { name: "safety"; label: qsTr("Safety") }
-                ListElement { name: "mirrors"; label: qsTr("Mirrors") }
             }
 
             Chip {
@@ -57,18 +55,18 @@ ScrollPage {
         width: Math.min(root.width - 2 * Look.pagePadding, 914)
     }
 
-    SettingsTags {
-        visible: root.category === "tags"
-        width: Math.min(root.width - 2 * Look.pagePadding, 914)
-    }
-
     SettingsSafety {
-        visible: root.category === "safety"
+        visible: root.category === "sources"
         width: Math.min(root.width - 2 * Look.pagePadding, 914)
     }
 
     SettingsMirrors {
-        visible: root.category === "mirrors"
+        visible: root.category === "sources"
+        width: Math.min(root.width - 2 * Look.pagePadding, 914)
+    }
+
+    SettingsTags {
+        visible: root.category === "tags"
         width: Math.min(root.width - 2 * Look.pagePadding, 914)
     }
 }

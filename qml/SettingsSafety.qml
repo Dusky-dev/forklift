@@ -6,6 +6,7 @@ import CachyOS.PackageInstaller
 // The malware scan, on the settings page.
 SettingsSection {
     id: safety
+    title: qsTr("Safety")
 
     ToggleCard {
         width: safety.width

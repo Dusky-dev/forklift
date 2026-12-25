@@ -6,6 +6,7 @@ import CachyOS.PackageInstaller
 // Ranking the mirrors, on the settings page.
 SettingsSection {
     id: mirrors
+    title: qsTr("Mirrors")
 
     SettingCard {
         width: mirrors.width

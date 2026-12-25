@@ -269,7 +269,7 @@ Item {
             SectionTitle {
                 visible: root.gitUpdates.length > 0
                 topPadding: root.aurUpdates.length + root.pythonUpdates.length > 0 ? 18 : 0
-                text: qsTr("Git projects")
+                text: qsTr("Git")
             }
 
             Muted {

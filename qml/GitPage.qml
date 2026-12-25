@@ -39,8 +39,8 @@ Item {
         visible: !root.ready
         anchors.centerIn: root
         glyph: "M7 8.5v7M7 8.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM7 19.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM17 8.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM17 8.5c0 4-4 4-8.5 5"
-        title: qsTr("Git projects are turned off")
-        text: qsTr("Turn them on in the settings to install apps from GitHub, Codeberg and GitLab and to follow their releases.")
+        title: qsTr("Git is turned off")
+        text: qsTr("Turn it on in the settings to install apps from GitHub, Codeberg and GitLab and to follow their releases.")
         action: qsTr("Open settings")
         onTriggered: root.openSettings()
     }
@@ -304,7 +304,7 @@ Item {
             spacing: 8
 
             SectionTitle {
-                text: qsTr("Cloned folders")
+                text: qsTr("Git projects")
             }
 
             PillButton {

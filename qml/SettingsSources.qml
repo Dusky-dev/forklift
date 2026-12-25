@@ -6,6 +6,7 @@ import CachyOS.PackageInstaller
 // Where software comes from, on the settings page.
 SettingsSection {
     id: sources
+    title: qsTr("Sources")
 
     ToggleCard {
         width: sources.width
@@ -36,7 +37,7 @@ SettingsSection {
 
     ToggleCard {
         width: sources.width
-        title: qsTr("Git projects")
+        title: qsTr("Git")
         description: qsTr("Apps from the release pages of projects on GitHub, Codeberg and GitLab, and news about their releases. Nobody checks them for you. The sites are asked about the projects you add, a few times a day at most.")
         active: Backend.gitEnabled
         onToggled: Backend.gitEnabled = !Backend.gitEnabled
@@ -44,7 +45,7 @@ SettingsSection {
 
     ToggleCard {
         width: sources.width
-        title: qsTr("Cloned folders")
+        title: qsTr("Git projects")
         description: qsTr("Clone the source code of projects into your folders, and look there for new commits to pull. Turned off, Forklift leaves those folders alone and no longer lists them. Nothing in them is changed or removed.")
         enabled: Backend.gitEnabled
         opacity: enabled ? 1 : 0.5
