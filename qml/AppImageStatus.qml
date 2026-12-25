@@ -10,6 +10,8 @@ Column {
 
     // something else is looking for releases too
     property bool alsoChecking: false
+    // follows the message that an app was added, to say where it is listed
+    property string addedNote
     readonly property bool looking: status.client.checking || alsoChecking
     readonly property bool working: (status.client.busy && !status.client.undecided) || looking
 
@@ -56,7 +58,7 @@ Column {
                 : status.client.scan.running ? qsTr("Scanning %1 for malware…").arg(status.client.subject)
                 : status.client.busy ? qsTr("Adding %1…").arg(status.client.subject)
                 : status.looking ? qsTr("Looking for newer releases…")
-                : [status.client.error, status.client.added].filter(part => part.length > 0).join("\n")
+                : [status.client.error, status.client.added, status.client.added.length > 0 ? status.addedNote : ""].filter(part => part.length > 0).join("\n")
             color: status.working ? Look.textMuted : status.client.error.length > 0 ? Look.danger : Look.accent
             wrapMode: Text.WordWrap
         }
