@@ -199,6 +199,7 @@ set(PI_QML_FILES
     qml/AppearanceSettings.qml
     qml/Glyph.qml
     qml/AppIcon.qml
+    qml/TagMark.qml
     qml/AppCard.qml
     qml/PackageRow.qml
     qml/PillButton.qml

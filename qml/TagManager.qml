@@ -3,18 +3,24 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
-// Renames, recolours and deletes tags.
+// Renames, recolours and deletes tags, and gives them icons.
 Dialog {
     id: root
 
     readonly property TagStore store: Backend.tags
     /// the tag that a second click deletes
     property string deleting
-    /// the tag whose colours are shown
+    /// the tag whose colours and icons are shown
     property string coloring
 
     maxWidth: 480
     onOpened: deleting = coloring = ""
+
+    // only for the list of icons there are
+    TagMark {
+        id: marks
+        visible: false
+    }
 
     contentItem: Column {
         id: body
@@ -42,7 +48,7 @@ Dialog {
         ListView {
             id: tagList
             width: body.width
-            height: Math.min(contentHeight, 340)
+            height: Math.min(contentHeight, 380)
             spacing: 8
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -67,7 +73,7 @@ Dialog {
                         id: colorButton
                         width: 40
                         height: 40
-                        Accessible.name: qsTr("Change the colour of %1").arg(row.modelData.name)
+                        Accessible.name: qsTr("Change the colour and icon of %1").arg(row.modelData.name)
                         onClicked: root.coloring = row.open ? "" : row.modelData.name
 
                         background: Rectangle {
@@ -77,12 +83,12 @@ Dialog {
                             border.color: Look.accent
                         }
                         contentItem: Item {
-                            Rectangle {
+                            TagMark {
                                 anchors.centerIn: parent
-                                width: 18
-                                height: 18
-                                radius: 9
+                                size: 20
+                                dotSize: 18
                                 color: row.modelData.color
+                                icon: row.modelData.icon
                             }
                         }
 
@@ -158,6 +164,53 @@ Dialog {
                                     height: 22
                                     radius: 11
                                     color: swatch.modelData
+                                }
+                            }
+
+                            HoverHandler {
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                        }
+                    }
+                }
+
+                Flow {
+                    visible: row.open
+                    x: 4
+                    width: row.width - 4
+                    spacing: 6
+
+                    Repeater {
+                        // the first is for no icon
+                        model: [""].concat(marks.names)
+
+                        AbstractButton {
+                            id: choice
+                            required property string modelData
+                            readonly property bool chosen: row.modelData.icon === modelData
+
+                            width: 32
+                            height: 32
+                            Accessible.name: modelData.length > 0 ? modelData : qsTr("No icon")
+                            Accessible.checkable: true
+                            Accessible.checked: chosen
+                            ToolTip.visible: hovered && modelData.length === 0
+                            ToolTip.text: qsTr("No icon")
+                            onClicked: root.store.setIcon(row.modelData.name, modelData)
+
+                            background: Rectangle {
+                                radius: width / 2
+                                color: choice.hovered ? Look.surfaceAlt : "transparent"
+                                border.width: 2
+                                border.color: choice.chosen || choice.visualFocus ? Look.text : "transparent"
+                            }
+                            contentItem: Item {
+                                TagMark {
+                                    anchors.centerIn: parent
+                                    size: 18
+                                    dotSize: 10
+                                    color: row.modelData.color
+                                    icon: choice.modelData
                                 }
                             }
 

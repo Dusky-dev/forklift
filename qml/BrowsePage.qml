@@ -277,7 +277,7 @@ Item {
                 visible: root.installedOnly
                 label: qsTr("Tag")
                 value: root.tag
-                options: Backend.tags.tags.map(tag => ({"value": tag.name, "text": tag.name, "color": tag.color}))
+                options: Backend.tags.tags.map(tag => ({"value": tag.name, "text": tag.name, "color": tag.color, "icon": tag.icon}))
                     .concat([{"value": root.untagged, "text": qsTr("Untagged")}])
                 onPicked: value => root.tag = value
             }

@@ -187,6 +187,7 @@ ScrollPage {
                 maxWidth: 300
                 text: modelData.name
                 dotColor: modelData.color
+                icon: modelData.icon
             }
         }
 

@@ -116,15 +116,14 @@ Dialog {
                         }
                     }
 
-                    Rectangle {
+                    TagMark {
                         id: dot
                         anchors.left: box.right
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 10
-                        height: 10
-                        radius: 5
+                        dotSize: 10
                         color: row.modelData.color
+                        icon: row.modelData.icon
                     }
 
                     PlainText {
