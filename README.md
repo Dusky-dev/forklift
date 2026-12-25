@@ -24,8 +24,13 @@ settings of its own, so both can be installed.
   you confirm an operation.
 - **Icons and app metadata** come from the system AppStream catalog
   (`archlinux-appstream-data`, and any other catalog in `/usr/share/swcatalog`).
-  Packages without AppStream data fall back to the icon theme and then to a
-  generated tile, so every package has an icon.
+  For installed packages without AppStream data, such as most of the AUR, the app's own
+  menu entry and metainfo file fill in the icon, name, description, categories and
+  screenshots. What is left falls back to the icon theme (`python312` gets the icon of
+  Python), for packages installed from a project to the project's or its owner's picture
+  on GitHub, GitLab or Codeberg, and then to a generated tile with a drawing for
+  libraries, plugins, fonts, drivers and command line tools or else a letter, so every
+  package has an icon.
 - **Installed packages** can be narrowed down by type (apps, explicit, dependencies,
   orphans, foreign), category, repository, package group and your own tags. Orphans
   are what `pacman -Qdt` lists; removing them goes through the usual review.
@@ -48,6 +53,7 @@ settings of its own, so both can be installed.
 - **Updates** are all ticked at first. Untick a package to leave it as it is this time;
   the app warns about it, as Arch and CachyOS only support updating everything. When
   another update needs the one that is left out, nothing is updated and the app says which.
+  Updates of git projects are listed too but not ticked at first.
 - **AUR** is opt-in. Search and PKGBUILD review happen in the app; building is
   delegated to `paru`. A package is cloned for the review, and that checkout is
   what gets built, so a later change in the AUR cannot slip in. AUR packages it
@@ -117,9 +123,9 @@ settings of its own, so both can be installed.
   "Cloned folders" under Settings, Sources (on already if you had some). Turned off again, the
   folders stay as they are, and are listed again once it is on. "Remove" only takes a clone off
   the list, unless you choose to move a folder Forklift made to the trash too. The page lists
-  everything
-  that came from a project, AppImages included, and the Updates page points to it
-  when there is something new. Projects, packages, programs and clones are recorded in
+  everything that came from a project, AppImages included. Their updates are on the Updates page
+  too, where you tick those you want; they are updated one after the other. Projects, packages,
+  programs and clones are recorded in
   `~/.local/share/forklift/git-projects.json`.
 - **Python** is opt-in and experimental. The page lists what pip, pipx and uv installed, where
   each package came from (the package index, a git link, a folder, or pip run with sudo) and
@@ -329,6 +335,8 @@ the package database, so they are only done in the app.
 | `libpi/include/pi/theme.hpp` | Qt-free theme format and inheritance |
 | `themes/` | packaged colour palettes and home banners |
 | `src/iconprovider.*` | `image://pkgicon/<name>` icon lookup |
+| `src/localapps.*` | icon and details from the files of an installed app |
+| `src/packagekind.*`, `src/projectpictures.*` | what stands in for a missing icon: a drawing for the kind of package, a project's picture |
 | `src/packagemodel.*` | list model and its search and filters |
 | `src/tagstore.*` | the user's tags and their file |
 | `src/aurclient.*` | AUR RPC search, details and PKGBUILD download |

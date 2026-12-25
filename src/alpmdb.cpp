@@ -44,6 +44,45 @@ class Texts final {
     std::unordered_map<std::string_view, QString> m_shared;
 };
 
+/// See Databases::appFiles. Every file of the system passes here, so little is converted.
+auto appFiles(const pi::alpm::Handle& handle) -> QHash<QString, QStringList> {
+    QHash<QString, QStringList> result;
+    QStringList files;
+    QStringList images;
+    std::string current;
+    bool described   = false;  // in the menu or by metainfo
+    const auto store = [&] {
+        if (described) {
+            result.insert(qt_utils::to_qstring(current), files + images);
+        }
+        files.clear();
+        images.clear();
+        described = false;
+    };
+    handle.for_each_installed_file([&](std::string_view file, std::string_view package) {
+        if (package != current) {
+            store();
+            current = package;
+        }
+        constexpr std::string_view SHARE = "usr/share/";
+        if (!file.starts_with(SHARE)) {
+            return;
+        }
+        const auto rest     = file.substr(SHARE.size());
+        const auto absolute = [&] { return u'/' + qt_utils::to_qstring(file); };
+        if ((rest.starts_with("applications/") && rest.ends_with(".desktop"))
+            || ((rest.starts_with("metainfo/") || rest.starts_with("appdata/")) && rest.ends_with(".xml"))) {
+            files << absolute();
+            described = true;
+        } else if (described && (rest.starts_with("icons/") || rest.starts_with("pixmaps/")) && !rest.ends_with('/')) {
+            // "applications" sorts first, so an icon theme's thousands of images are passed over
+            images << absolute();
+        }
+    });
+    store();
+    return result;
+}
+
 auto toPackage(const pi::alpm::PackageView& pkg, Texts& texts) -> Package {
     Package p;
     p.name             = texts(pkg.name);
@@ -198,6 +237,7 @@ auto load() -> std::expected<Databases, QString> {
         .provided = {},
         .dbPath   = qt_utils::to_qstring(config->db_path),
         .repos    = qt_utils::to_qstring_list(config->repos),
+        .appFiles = {},
     };
 
     Texts texts;
@@ -206,6 +246,7 @@ auto load() -> std::expected<Databases, QString> {
     });
     result.packages.squeeze();
     handle->for_each_provision([&](std::string_view name) { result.provided.insert(texts.shared(name)); });
+    result.appFiles = appFiles(*handle);
     return result;
 }
 

@@ -106,7 +106,7 @@ ScrollPage {
             x: 20
             width: updatesStrip.width - 34
             anchors.verticalCenter: updatesStrip.verticalCenter
-            count: Backend.updateCount + Backend.aur.updateCount + Backend.python.updateCount
+            count: Backend.updateCount + Backend.aur.updateCount + Backend.python.updateCount + Backend.gitUpdates.items.length
             action: qsTr("Review updates")
             onTriggered: root.showUpdates()
         }

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "alpmdb.hpp"
+#include "localapps.hpp"
 #include "packagelist.hpp"
 
 #include <QHash>
@@ -46,6 +47,8 @@ struct LoadResult {
     QString dbPath;
     QStringList repos;
     IconIndex icons;
+    /// Icons the installed apps name in their menu entries, by package, where AppStream has no file.
+    QHash<QString, localapps::Icon> localIcons;
 };
 
 /// pkglist.yaml: the curated sections, and the companions installed together with an

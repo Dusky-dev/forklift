@@ -164,8 +164,19 @@ std::expected<LoadResult, QString> load() {
         stamp = now;
     }
 
+    QHash<QString, localapps::Icon> localIcons;
     for (auto& pkg : databases->packages) {
         const auto found = cache.apps.constFind(pkg.name);
+        const auto files = databases->appFiles.constFind(pkg.name);
+        if (files != databases->appFiles.cend() && (found == cache.apps.cend() || cache.icons.value(pkg.name).path.isEmpty())) {
+            const auto app = localapps::read(pkg.name, *files);
+            if (!app.icon.name.isEmpty()) {
+                localIcons.insert(pkg.name, app.icon);
+            }
+            if (found == cache.apps.cend()) {
+                localapps::complete(pkg, app.details);
+            }
+        }
         if (found == cache.apps.cend()) {
             continue;
         }
@@ -190,6 +201,7 @@ std::expected<LoadResult, QString> load() {
         .dbPath   = databases->dbPath,
         .repos    = databases->repos,
         .icons    = cache.icons,
+        .localIcons = std::move(localIcons),
     };
 }
 

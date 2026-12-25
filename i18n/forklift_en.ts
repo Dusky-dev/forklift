@@ -289,10 +289,10 @@
     </message>
     <message numerus="yes">
         <location filename="../qml/UpdatesPage.qml" line="92"/>
-        <source>%n project(s) on the Git page have something new.</source>
+        <source>%n project(s) you follow without installing have a new release.</source>
         <translation>
-            <numerusform>%n project on the Git page has something new.</numerusform>
-            <numerusform>%n projects on the Git page have something new.</numerusform>
+            <numerusform>%n project you follow without installing has a new release.</numerusform>
+            <numerusform>%n projects you follow without installing have a new release.</numerusform>
         </translation>
     </message>
 </context>

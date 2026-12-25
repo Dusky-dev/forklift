@@ -151,6 +151,7 @@ qt_add_executable(${PROJECT_NAME}
     src/main.cpp src/files.hpp src/process.hpp src/qt_utils.hpp src/memory.hpp
     src/alpmdb.hpp src/alpmdb.cpp
     src/catalog.hpp src/catalog.cpp
+    src/localapps.hpp src/localapps.cpp
     src/packagelist.hpp src/packagelist.cpp
     src/packagemodel.hpp src/packagemodel.cpp
     src/packagerelations.hpp src/packagerelations.cpp
@@ -164,6 +165,7 @@ qt_add_executable(${PROJECT_NAME}
     src/cloneclient.hpp src/cloneclient.cpp
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
+    src/gitupdates.hpp src/gitupdates.cpp
     src/pythonrules.hpp src/pythonrules.cpp
     src/pythonimports.hpp src/pythonimports.cpp
     src/pythonpackages.hpp src/pythonpackages.cpp
@@ -178,6 +180,8 @@ qt_add_executable(${PROJECT_NAME}
     src/assetdownload.hpp src/assetdownload.cpp
     src/releasechecker.hpp src/releasechecker.cpp
     src/originaldata.hpp src/originaldata.cpp
+    src/packagekind.hpp src/packagekind.cpp
+    src/projectpictures.hpp src/projectpictures.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
@@ -436,12 +440,23 @@ if(BUILD_TESTING)
     qt_add_executable(test-pkglist tests/test_pkglist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/packagelist.hpp src/packagelist.cpp
+        src/localapps.hpp src/localapps.cpp
         src/catalog.hpp src/catalog.cpp)
     target_compile_definitions(test-pkglist PRIVATE PKGLIST_FILE="${CMAKE_CURRENT_SOURCE_DIR}/pkglist.yaml")
     target_include_directories(test-pkglist PRIVATE src)
-    target_link_libraries(test-pkglist PRIVATE project_options project_warnings pi::pi
+    target_link_libraries(test-pkglist PRIVATE project_options project_warnings pi::pi pi-appimage
         Qt6::Test Qt6::Qml AppStreamQt PkgConfig::LIBALPM ryml::ryml)
     add_test(NAME pkglist COMMAND test-pkglist)
+
+    qt_add_executable(test-localapps tests/test_localapps.cpp
+        src/alpmdb.hpp src/alpmdb.cpp
+        src/packagelist.hpp src/packagelist.cpp
+        src/localapps.hpp src/localapps.cpp
+        src/catalog.hpp src/catalog.cpp)
+    target_include_directories(test-localapps PRIVATE src)
+    target_link_libraries(test-localapps PRIVATE project_options project_warnings pi::pi pi-appimage
+        Qt6::Test Qt6::Qml AppStreamQt PkgConfig::LIBALPM ryml::ryml)
+    add_test(NAME localapps COMMAND test-localapps)
 
     qt_add_executable(test-packagemodel tests/test_packagemodel.cpp
         src/alpmdb.hpp src/alpmdb.cpp
@@ -517,6 +532,34 @@ if(BUILD_TESTING)
     target_link_libraries(test-clones PRIVATE pi-appimage pi::pi project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME clones COMMAND test-clones)
 
+    qt_add_executable(test-gitupdates tests/test_gitupdates.cpp
+        src/gitupdates.hpp src/gitupdates.cpp
+        src/appimageclient.hpp src/appimageclient.cpp
+        src/binaryclient.hpp src/binaryclient.cpp
+        src/cloneclient.hpp src/cloneclient.cpp
+        src/gitclient.hpp src/gitclient.cpp
+        src/sourceclient.hpp src/sourceclient.cpp
+        src/projectrecord.hpp src/projectrecord.cpp
+        src/releasechecker.hpp src/releasechecker.cpp
+        src/assetdownload.hpp src/assetdownload.cpp
+        src/filescanner.hpp src/filescanner.cpp
+        src/cachefolder.hpp src/cachefolder.cpp
+        src/gitrun.hpp src/gitrun.cpp
+        src/sandbox.hpp src/sandbox.cpp
+        src/packagelist.hpp src/packagelist.cpp
+        src/alpmdb.hpp src/alpmdb.cpp
+        src/catalog.hpp src/catalog.cpp
+        src/icontheme.hpp src/icontheme.cpp
+        src/pythonpackages.hpp src/pythonpackages.cpp
+        src/pythonrules.hpp src/pythonrules.cpp)
+    target_include_directories(test-gitupdates PRIVATE src)
+    target_compile_definitions(test-gitupdates PRIVATE PI_VERSION="${PROJECT_VERSION}" PI_SCAN_PATH="/missing" PI_HELPER_PATH="/missing")
+    target_link_libraries(test-gitupdates PRIVATE pi-appimage pi-scan pi::pi project_options project_warnings
+        Qt6::Test Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent AppStreamQt PkgConfig::LIBALPM PkgConfig::LIBARCHIVE ryml::ryml)
+    add_test(NAME gitupdates COMMAND test-gitupdates)
+    # both write the record of the projects
+    set_tests_properties(clones gitupdates PROPERTIES RESOURCE_LOCK project-record)
+
     qt_add_executable(test-python tests/test_python.cpp
         src/pythonrules.hpp src/pythonrules.cpp
         src/pythonimports.hpp src/pythonimports.cpp
@@ -554,6 +597,13 @@ if(BUILD_TESTING)
     target_link_libraries(test-windowframe PRIVATE project_options project_warnings pi::pi Qt6::Test Qt6::Qml Qt6::Quick)
     add_test(NAME windowframe COMMAND test-windowframe)
     set_tests_properties(windowframe PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
+    qt_add_executable(test-iconhints tests/test_iconhints.cpp
+        src/packagekind.hpp src/packagekind.cpp
+        src/projectpictures.hpp src/projectpictures.cpp)
+    target_compile_definitions(test-iconhints PRIVATE PI_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(test-iconhints PRIVATE pi-appimage project_options project_warnings Qt6::Test Qt6::Gui Qt6::Network)
+    add_test(NAME iconhints COMMAND test-iconhints)
 
     qt_add_executable(test-icontheme tests/test_icontheme.cpp src/icontheme.hpp src/icontheme.cpp)
     target_include_directories(test-icontheme PRIVATE src)

@@ -36,6 +36,12 @@ bool holdsApps(const QSettings& index, const QString& dir) {
     return context.isEmpty() ? dir.split(u'/').contains("apps"_L1) : context == "Applications"_L1;
 }
 
+/// Whether it has the icons of file types.
+bool holdsTypes(const QSettings& index, const QString& dir) {
+    const auto context = index.value(dir + u"/Context"_s).toString();
+    return context.isEmpty() ? dir.split(u'/').contains("mimetypes"_L1) : context == "MimeTypes"_L1;
+}
+
 void addTheme(const icontheme::Theme& theme, const QString& name, QSet<QString>& seen, Icons& icons) {
     // take own icons first, then the ones it inherits in order
     if (name.isEmpty() || seen.contains(name)) {
@@ -61,7 +67,8 @@ void addTheme(const icontheme::Theme& theme, const QString& name, QSet<QString>&
     QHash<QString, Found> found;
     const auto dirs = index.value(u"Icon Theme/Directories"_s).toStringList() + index.value(u"Icon Theme/ScaledDirectories"_s).toStringList();
     for (const auto& dir : dirs) {
-        if (!holdsApps(index, dir)) {
+        const bool types = holdsTypes(index, dir);
+        if (!types && !holdsApps(index, dir)) {
             continue;
         }
         const int32_t dirRank = rank(index, dir);
@@ -72,7 +79,11 @@ void addTheme(const icontheme::Theme& theme, const QString& name, QSet<QString>&
         for (const auto& base : theme.searchPaths) {
             for (const auto& entry : QDirListing(base + u'/' + name + u'/' + dir, kImages, kListing)) {
                 // "org.kde.kate.svg" is named "org.kde.kate"
-                auto& best = found[entry.completeBaseName()];
+                const auto icon = entry.completeBaseName();
+                if (types && !icon.startsWith("text-x-"_L1)) {
+                    continue;
+                }
+                auto& best = found[icon];
                 if (dirRank > best.rank) {
                     best = {.rank = dirRank, .path = entry.filePath()};
                 }
