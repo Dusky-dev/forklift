@@ -8,6 +8,7 @@ Column {
     id: root
 
     readonly property TagStore store: Backend.tags
+    property bool explained: true
 
     TagEditor {
         id: editor
@@ -26,6 +27,7 @@ Column {
     spacing: 10
 
     Muted {
+        visible: root.explained
         width: root.width
         text: qsTr("Tags are your own categories, such as “Work” or “Music”. The Installed page can be filtered by them.")
         wrapMode: Text.WordWrap

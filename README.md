@@ -144,6 +144,9 @@ settings of its own, so both can be installed.
   It only reads them, and does not see imports that are put together while a script runs.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at
   (see below). It is a reading aid and never declares a package safe.
+- **First start**: a walkthrough of the settings, one step at a time: colours, window,
+  sources, safety, tags and a few tips. Each choice works at once, and it can be skipped.
+  "Show the walkthrough" in Settings opens it again.
 - **Appearance**: the settings page switches between colour themes (four of our
   own plus Nord, Dracula, three flavours of Catppuccin, Tokyo Night, Solarized,
   Gruvbox, Rosé Pine and Everforest, credited in `THIRD-PARTY.md`) and between

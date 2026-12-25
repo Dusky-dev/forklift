@@ -7,13 +7,19 @@ import CachyOS.PackageInstaller
 Column {
     id: root
 
+    /// what is shown: "colours", "window" or, when empty, everything
+    property string part
+    readonly property bool showsColours: part !== "window"
+    readonly property bool showsWindow: part !== "colours"
+
     spacing: 22
 
     SettingsSection {
         id: appearance
-        width: Math.min(root.width, 914)
+        width: Math.min(root.width, root.part.length > 0 ? 928 : 914)
 
         Row {
+            visible: root.showsColours
             spacing: 8
 
             Repeater {
@@ -38,6 +44,7 @@ Column {
         }
 
         ToggleCard {
+            visible: root.showsWindow
             width: appearance.width
             title: qsTr("System title bar")
             description: qsTr("Use the title bar of your desktop instead of the one that follows the theme of this app.")
@@ -47,6 +54,7 @@ Column {
         }
 
         ToggleCard {
+            visible: root.showsWindow
             width: appearance.width
             title: qsTr("Follow system appearance")
             description: qsTr("Give the title bar of this app the colours of your desktop instead of the theme. On Plasma, the window buttons are those of your window decoration either way.")
@@ -57,6 +65,7 @@ Column {
         }
 
         ToggleCard {
+            visible: root.showsWindow
             width: appearance.width
             title: qsTr("Transparent background")
             description: qsTr("Show the desktop through the window and sidebar. Your compositor controls the blur.")
@@ -67,6 +76,7 @@ Column {
 
         SettingCard {
             id: opacityCard
+            visible: root.showsWindow
             width: appearance.width
             title: qsTr("Background opacity")
             description: qsTr("Drag the slider or enter a percentage. Lower values show more of the desktop.")
@@ -143,11 +153,14 @@ Column {
 
     SettingsSection {
         id: colours
+        visible: root.showsColours
         width: root.width
-        title: qsTr("Colours")
+        // the walkthrough has a title of its own
+        title: root.part.length > 0 ? "" : qsTr("Colours")
         actions: PillButton {
             size: "small"
             tone: "soft"
+            visible: root.part.length === 0
             text: qsTr("Reload themes")
             onClicked: Look.reloadThemes()
         }

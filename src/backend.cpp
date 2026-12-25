@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
+#include "firststart.hpp"
 #include "binaries.hpp"
 #include "strays.hpp"
 #include "pythonrules.hpp"
@@ -172,6 +173,10 @@ Backend* Backend::create(QQmlEngine* /*qmlEngine*/, QJSEngine* /*jsEngine*/) {
     Q_ASSERT(s_instance != nullptr);
     QQmlEngine::setObjectOwnership(s_instance, QQmlEngine::CppOwnership);
     return s_instance;
+}
+
+void Backend::finishWalkthrough() {
+    firststart::finish(m_settings);
 }
 
 void Backend::setScanFiles(bool enabled) {

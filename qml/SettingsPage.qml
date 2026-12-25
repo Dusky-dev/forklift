@@ -11,6 +11,8 @@ ScrollPage {
     /// which part of the settings is shown
     property string category: "appearance"
 
+    signal openWalkthrough
+
     /// Shows the switches for the AUR and Flatpak.
     function revealSources(): void {
         category = "sources";
@@ -18,8 +20,23 @@ ScrollPage {
 
     onCategoryChanged: contentY = 0
 
-    Heading {
-        text: qsTr("Settings")
+    Item {
+        width: Math.min(root.width - 2 * Look.pagePadding, 914)
+        height: walkthrough.height
+
+        Heading {
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Settings")
+        }
+
+        PillButton {
+            id: walkthrough
+            anchors.right: parent.right
+            size: "small"
+            tone: "soft"
+            text: qsTr("Show the walkthrough")
+            onClicked: root.openWalkthrough()
+        }
     }
 
     Row {
