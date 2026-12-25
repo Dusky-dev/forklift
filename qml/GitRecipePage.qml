@@ -13,14 +13,21 @@ ScrollPage {
     readonly property bool changesOnly: info.changes.length > 0
     readonly property bool dangerous: info.findings.some(finding => finding.severity === "danger")
 
+    property bool leaving: false
+
     signal back
 
     inset: Look.pagePadding - 8
     spacing: 20
 
     // the package was installed, or the project is not wanted any more
-    onInfoChanged: if (info.name.length === 0) Qt.callLater(back)
+    onInfoChanged: if (info.name.length === 0 && !leaving) Qt.callLater(back)
     Component.onCompleted: if (info.name.length === 0) Qt.callLater(back)
+    // left with the back key or for another tab
+    Component.onDestruction: {
+        leaving = true;
+        client.end();
+    }
 
     function labelOf(recipe: string): string {
         return recipe === ":release" ? qsTr("PKGBUILD of the release files") : recipe;

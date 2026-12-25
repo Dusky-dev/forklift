@@ -9,6 +9,7 @@
 #include "filescan.hpp"
 #include "flatpakclient.hpp"
 #include "gitclient.hpp"
+#include "gitupdates.hpp"
 #include "sourceclient.hpp"
 #include "packagemodel.hpp"
 #include "pendingchanges.hpp"
@@ -96,6 +97,8 @@ class Backend : public QObject {
     /// AUR packages to build; each one is reviewed before it is built.
     Q_PROPERTY(QList<AurPackage> pendingAur READ pendingAur NOTIFY pendingChanged FINAL)
     Q_PROPERTY(QList<PendingFlatpak> pendingFlatpak READ pendingFlatpak NOTIFY pendingChanged FINAL)
+    /// The updates of what is on the Git page, for the Updates page.
+    Q_PROPERTY(GitUpdates* gitUpdates READ gitUpdates CONSTANT FINAL)
     /// Python updates that are ticked on the Updates page, by the key of the package.
     Q_PROPERTY(QStringList chosenPythonUpdates READ chosenPythonUpdates NOTIFY chosenPythonUpdatesChanged FINAL)
     /// Python packages to change.
@@ -146,6 +149,7 @@ class Backend : public QObject {
     bool appImagesEnabled() const { return m_appImagesEnabled; }
     void setAppImagesEnabled(bool enabled);
     GitClient* git() { return &m_git; }
+    GitUpdates* gitUpdates() { return &m_gitUpdates; }
     SourceClient* source() { return &m_source; }
     BinaryClient* binaries() { return &m_binaries; }
     CloneClient* clones() { return &m_clones; }
@@ -315,6 +319,7 @@ class Backend : public QObject {
     SourceClient m_source{&m_list};
     BinaryClient m_binaries;
     CloneClient m_clones;
+    GitUpdates m_gitUpdates{{.appImages = m_appImages, .binaries = m_binaries, .clones = m_clones, .git = m_git, .source = m_source}};
     PythonClient m_python;
     std::unique_ptr<QTemporaryDir> m_pythonScratch;
     QStringList m_flippedPythonUpdates;  ///< ticked or unticked by hand
