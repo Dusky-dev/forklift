@@ -258,7 +258,13 @@ set(PI_QML_FILES
     qml/Toggle.qml
     qml/InfoItem.qml
     qml/WebLink.qml
+    qml/SettingsAppearance.qml
+    qml/SettingsMirrors.qml
     qml/SettingsPage.qml
+    qml/SettingsSafety.qml
+    qml/SettingsSection.qml
+    qml/SettingsSources.qml
+    qml/SettingsTags.qml
     qml/CodeView.qml
     qml/PlainText.qml
     qml/Heading.qml
@@ -285,7 +291,6 @@ set(PI_QML_FILES
     qml/TagPill.qml
     qml/TagDialog.qml
     qml/TagEditor.qml
-    qml/TagSettings.qml
     qml/TextInputField.qml
     qml/TextMenu.qml
     qml/ToggleCard.qml
@@ -549,6 +554,7 @@ if(BUILD_TESTING)
         src/packagelist.hpp src/packagelist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/catalog.hpp src/catalog.cpp
+        src/localapps.hpp src/localapps.cpp
         src/icontheme.hpp src/icontheme.cpp
         src/pythonpackages.hpp src/pythonpackages.cpp
         src/pythonrules.hpp src/pythonrules.cpp)

@@ -9,7 +9,9 @@ Column {
 
     readonly property TagStore store: Backend.tags
 
-    signal edit(name: string)
+    TagEditor {
+        id: editor
+    }
 
     function add(): void {
         if (store.isFree(nameField.text) && store.create(nameField.text))
@@ -46,7 +48,7 @@ Column {
             width: root.width
             height: 52
             Accessible.name: qsTr("Edit the tag %1").arg(modelData.name)
-            onClicked: root.edit(modelData.name)
+            onClicked: editor.edit(modelData.name)
 
             background: Card {
                 hovered: row.hovered
