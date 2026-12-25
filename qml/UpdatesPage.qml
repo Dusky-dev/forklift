@@ -11,23 +11,28 @@ Item {
 
     signal openPackage(string name)
     signal openAur(item: aurPackage)
+    signal openFlatpak(string appId)
     signal openGit
+    signal openAppImages
     signal openPython(string key)
-    signal updateSelected(repositories: bool, items: list<aurPackage>, python: bool, git: bool)
+    signal updateSelected(repositories: bool, items: list<aurPackage>, flatpak: bool, python: bool, git: bool)
 
     readonly property list<aurPackage> aurUpdates: Backend.aur.updates
+    readonly property list<flatpakItem> flatpakUpdates: Backend.flatpakEnabled ? Backend.flatpak.updates : []
+    readonly property int chosenFlatpak: flatpakUpdates.filter(item => !Backend.skippedFlatpakUpdates.includes(item.ref)).length
     readonly property list<pythonUpdate> pythonUpdates: Backend.pythonEnabled ? Backend.python.updates : []
     readonly property int chosenPython: Backend.chosenPythonUpdates.length
     readonly property list<gitUpdate> gitUpdates: Backend.gitUpdates.items
     readonly property int chosenGit: Backend.gitUpdates.chosen.length
     // these have no update of their own, only news
     readonly property int followedNews: Backend.gitEnabled ? Backend.git.projects.filter(project => project.news).length : 0
-    readonly property int totalCount: filter.count + aurUpdates.length + pythonUpdates.length + gitUpdates.length
+    readonly property int totalCount: filter.count + aurUpdates.length + flatpakUpdates.length + pythonUpdates.length + gitUpdates.length
     readonly property int skippedCount: Backend.skippedUpdates.length
-    readonly property int skippedTotal: skippedCount + Backend.skippedAurUpdates.length + pythonUpdates.length - chosenPython + gitUpdates.length - chosenGit
+    readonly property int skippedTotal: skippedCount + Backend.skippedAurUpdates.length + flatpakUpdates.length - chosenFlatpak + pythonUpdates.length - chosenPython + gitUpdates.length - chosenGit
     readonly property int chosenCount: filter.count - skippedCount
     readonly property int chosenTotal: totalCount - skippedTotal
-    readonly property bool checking: Backend.checkingUpdates || Backend.aur.checkingUpdates || Backend.python.checkingUpdates || Backend.gitUpdates.checking
+    readonly property bool checkingFlatpak: Backend.flatpakEnabled && (Backend.flatpak.loading || Backend.flatpak.checkingUpdates)
+    readonly property bool checking: Backend.checkingUpdates || Backend.aur.checkingUpdates || checkingFlatpak || Backend.python.checkingUpdates || Backend.gitUpdates.checking
 
     function chosenAur(): list<aurPackage> {
         return aurUpdates.filter(item => !Backend.skippedAurUpdates.includes(item.name));
@@ -44,9 +49,10 @@ Item {
         title: root.totalCount > 0 ? qsTr("%n update(s) available", "", root.totalCount) : qsTr("Updates")
         subtitle: Backend.checkingUpdates ? qsTr("Checking the repositories…")
             : Backend.aur.checkingUpdates ? qsTr("Checking the AUR…")
+            : root.checkingFlatpak ? qsTr("Checking Flatpak…")
             : Backend.python.checkingUpdates ? qsTr("Checking the Python packages…")
-            : Backend.gitUpdates.checking ? qsTr("Checking the git projects…")
-            : root.gitUpdates.length > 0 && filter.count + root.aurUpdates.length + root.pythonUpdates.length === 0 ? qsTr("Tick what you want to update.")
+            : Backend.gitUpdates.checking ? (Backend.gitEnabled ? qsTr("Checking the git projects…") : qsTr("Checking the AppImages…"))
+            : root.gitUpdates.length > 0 && filter.count + root.aurUpdates.length + root.flatpakUpdates.length + root.pythonUpdates.length === 0 ? qsTr("Tick what you want to update.")
             : qsTr("Untick what should stay as it is.")
         actions: [
             PillButton {
@@ -54,6 +60,8 @@ Item {
                 text: qsTr("Check again")
                 enabled: !Backend.loading && !root.checking && !Backend.gitUpdates.running
                 onClicked: {
+                    if (Backend.flatpakEnabled)
+                        Backend.flatpak.refresh();
                     if (Backend.pythonEnabled)
                         Backend.python.checkUpdates(true);
                     Backend.gitUpdates.check();
@@ -68,14 +76,15 @@ Item {
                     const all = root.skippedTotal > 0;
                     Backend.skipUpdates(all ? [] : filter.shownNames());
                     Backend.skipAurUpdates(all ? [] : root.aurUpdates.map(item => item.name));
+                    Backend.skipFlatpakUpdates(all ? [] : root.flatpakUpdates.map(item => item.ref));
                     Backend.choosePythonUpdates(root.pythonUpdates.map(item => item.key), all);
                     Backend.gitUpdates.choose(root.gitUpdates.map(item => item.key), all);
                 }
             },
             PillButton {
                 text: root.skippedTotal > 0 ? qsTr("Update %1 of %2").arg(root.chosenTotal).arg(root.totalCount) : qsTr("Update all")
-                enabled: !Backend.gitUpdates.running && (root.chosenCount + root.chosenPython + root.chosenGit > 0 || (root.canReviewAur && root.chosenTotal > 0))
-                onClicked: root.updateSelected(root.chosenCount > 0, root.chosenAur(), root.chosenPython > 0, root.chosenGit > 0)
+                enabled: !Backend.gitUpdates.running && (root.chosenCount + root.chosenFlatpak + root.chosenPython + root.chosenGit > 0 || (root.canReviewAur && root.chosenTotal > 0))
+                onClicked: root.updateSelected(root.chosenCount > 0, root.chosenAur(), root.chosenFlatpak > 0, root.chosenPython > 0, root.chosenGit > 0)
             }
         ]
 
@@ -92,13 +101,19 @@ Item {
         Notice {
             width: pageHeader.width
             tone: Notice.Warning
+            text: Backend.flatpakEnabled && Backend.flatpak.updateCheckFailed ? qsTr("Flatpak could not look for updates, so its updates may be missing.") : ""
+        }
+
+        Notice {
+            width: pageHeader.width
+            tone: Notice.Warning
             text: Backend.python.updateFailures.length > 0 ? qsTr("Some Python updates may be missing, because this did not answer: %1").arg(Backend.python.updateFailures.join(", ")) : ""
         }
 
         Notice {
             width: pageHeader.width
             tone: Notice.Warning
-            text: Backend.gitUpdates.checkFailures.length > 0 ? qsTr("Some git updates may be missing: %1").arg(Backend.gitUpdates.checkFailures.join("\n")) : ""
+            text: Backend.gitUpdates.checkFailures.length > 0 ? (Backend.gitEnabled ? qsTr("Some git updates may be missing: %1") : qsTr("Some AppImage updates may be missing: %1")).arg(Backend.gitUpdates.checkFailures.join("\n")) : ""
         }
 
         Notice {
@@ -190,7 +205,7 @@ Item {
         // Built one by one after the repository updates, each with its review.
         footer: Column {
             width: list.rowWidth
-            visible: root.aurUpdates.length + root.pythonUpdates.length + root.gitUpdates.length > 0
+            visible: root.aurUpdates.length + root.flatpakUpdates.length + root.pythonUpdates.length + root.gitUpdates.length > 0
             height: visible ? implicitHeight : 0
             topPadding: filter.count > 0 ? 18 : 0
             spacing: list.spacing
@@ -232,8 +247,40 @@ Item {
             }
 
             SectionTitle {
-                visible: root.pythonUpdates.length > 0
+                visible: root.flatpakUpdates.length > 0
                 topPadding: root.aurUpdates.length > 0 ? 18 : 0
+                text: qsTr("Flatpak")
+            }
+
+            Repeater {
+                model: root.flatpakUpdates
+
+                delegate: PackageRow {
+                    required property flatpakItem modelData
+
+                    width: list.rowWidth
+                    pkgName: "flatpak/" + modelData.id
+                    title: modelData.title
+                    summary: modelData.isApp ? modelData.id : qsTr("Runtime or extension that apps share")
+                    source: "flatpak"
+                    // runtimes often have no version number
+                    trailing: modelData.version.length === 0 ? qsTr("Update")
+                        : modelData.installedVersion.length === 0 ? modelData.version
+                        : modelData.installedVersion + "  →  " + modelData.version
+                    trailingColor: selected ? Look.accent : Look.textMuted
+                    selectable: true
+                    selected: !Backend.skippedFlatpakUpdates.includes(modelData.ref)
+                    onToggleSelection: Backend.toggleFlatpakUpdate(modelData.ref)
+                    onClicked: {
+                        if (modelData.isApp)
+                            root.openFlatpak(modelData.id);
+                    }
+                }
+            }
+
+            SectionTitle {
+                visible: root.pythonUpdates.length > 0
+                topPadding: root.aurUpdates.length + root.flatpakUpdates.length > 0 ? 18 : 0
                 text: qsTr("Python packages")
             }
 
@@ -268,15 +315,17 @@ Item {
 
             SectionTitle {
                 visible: root.gitUpdates.length > 0
-                topPadding: root.aurUpdates.length + root.pythonUpdates.length > 0 ? 18 : 0
-                text: qsTr("Git")
+                topPadding: root.aurUpdates.length + root.flatpakUpdates.length + root.pythonUpdates.length > 0 ? 18 : 0
+                // with Git off there is nothing but AppImages here
+                text: Backend.gitEnabled ? qsTr("Git") : qsTr("AppImages")
             }
 
             Muted {
                 visible: root.gitUpdates.length > 0
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: qsTr("These come straight from their projects, so tick those you want. You review each Arch package before it is installed.")
+                text: Backend.gitEnabled ? qsTr("These come straight from their projects, so tick those you want. You review each Arch package before it is installed.")
+                    : qsTr("These come straight from their projects, so tick those you want.")
             }
 
             Repeater {
@@ -302,7 +351,7 @@ Item {
                         if (packaged)
                             root.openPackage(modelData.id);
                         else
-                            root.openGit();
+                            Backend.gitEnabled ? root.openGit() : root.openAppImages();
                     }
                 }
             }

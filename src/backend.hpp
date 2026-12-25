@@ -70,6 +70,8 @@ class Backend : public QObject {
     Q_PROPERTY(QStringList skippedUpdates READ skippedUpdates NOTIFY skippedUpdatesChanged FINAL)
     /// AUR updates that are left unticked on the Updates page. Empty after a start, like skippedUpdates.
     Q_PROPERTY(QStringList skippedAurUpdates READ skippedAurUpdates NOTIFY skippedAurUpdatesChanged FINAL)
+    /// Flatpak updates that are left unticked on the Updates page, by ref. Empty after a start.
+    Q_PROPERTY(QStringList skippedFlatpakUpdates READ skippedFlatpakUpdates NOTIFY skippedFlatpakUpdatesChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
@@ -91,8 +93,6 @@ class Backend : public QObject {
     Q_PROPERTY(bool gitEnabled READ gitEnabled WRITE setGitEnabled NOTIFY gitEnabledChanged FINAL)
     Q_PROPERTY(PythonClient* python READ python CONSTANT FINAL)
     Q_PROPERTY(bool pythonEnabled READ pythonEnabled WRITE setPythonEnabled NOTIFY pythonEnabledChanged FINAL)
-    /// How many of the things on the Git page have a newer release; 0 while the page is off.
-    Q_PROPERTY(int gitUpdateCount READ gitUpdateCount NOTIFY gitUpdateCountChanged FINAL)
     /// The app was started with an AppImage file to add.
     Q_PROPERTY(bool hasStartupFile READ hasStartupFile NOTIFY startupFileChanged FINAL)
     Q_PROPERTY(QStringList pendingInstall READ pendingInstall NOTIFY pendingChanged FINAL)
@@ -135,6 +135,7 @@ class Backend : public QObject {
     Q_INVOKABLE void toggleUpdate(const QString& name);
     Q_INVOKABLE void skipUpdates(const QStringList& names);
     QStringList skippedAurUpdates() const { return m_skippedAurUpdates; }
+    QStringList skippedFlatpakUpdates() const { return m_skippedFlatpakUpdates; }
     Q_INVOKABLE void toggleAurUpdate(const QString& name);
     Q_INVOKABLE void skipAurUpdates(const QStringList& names);
     bool checkingUpdates() const { return m_checkingUpdates; }
@@ -175,7 +176,6 @@ class Backend : public QObject {
     Q_INVOKABLE void fetchSource();
     /// Installs the package that was reviewed, after one more confirmation.
     Q_INVOKABLE void installReviewed(const QStringList& strays = {});
-    int gitUpdateCount() const { return m_gitEnabled ? m_git.newsCount() + m_binaries.updateCount() + m_clones.updateCount() + m_appImages.updateCount() : 0; }
     bool hasStartupFile() const { return !m_startupFile.isEmpty(); }
     void setStartupFile(const QUrl& file) { m_startupFile = file; }
     /// The file from the command line; handed out once.
@@ -258,6 +258,10 @@ class Backend : public QObject {
 
     /// Updates every installed Flatpak app and runtime.
     Q_INVOKABLE void updateFlatpaks();
+    /// Updates the ticked ones only; false when there was nothing to start.
+    Q_INVOKABLE bool updateChosenFlatpaks();
+    Q_INVOKABLE void toggleFlatpakUpdate(const QString& ref);
+    Q_INVOKABLE void skipFlatpakUpdates(const QStringList& refs);
     /// Sets up Flathub as a system-wide remote.
     Q_INVOKABLE void addFlathub();
 
@@ -270,6 +274,7 @@ class Backend : public QObject {
     void secondCopiesChanged();
     void skippedUpdatesChanged();
     void skippedAurUpdatesChanged();
+    void skippedFlatpakUpdatesChanged();
     void aurEnabledChanged();
     void scanFilesChanged();
     void paruAvailableChanged();
@@ -277,7 +282,6 @@ class Backend : public QObject {
     void appImagesEnabledChanged();
     void gitEnabledChanged();
     void pythonEnabledChanged();
-    void gitUpdateCountChanged();
     void chosenPythonUpdatesChanged();
     void startupFileChanged();
     void pendingChanged();
@@ -345,6 +349,7 @@ class Backend : public QObject {
     QList<CuratedSection> m_curated;
     QStringList m_skippedUpdates;
     QStringList m_skippedAurUpdates;
+    QStringList m_skippedFlatpakUpdates;
     QHash<QString, QString> m_newVersions;  ///< name and new version, as checkupdates last listed them
     QString m_error;
     int m_revision         = 0;

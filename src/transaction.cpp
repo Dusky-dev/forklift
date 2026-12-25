@@ -128,7 +128,9 @@ QString Transaction::summary() const {
         return tr("Flatpak will download the app and the runtime it needs, and install them for all users. It asks for permission itself if that is required.");
     case FlatpakRemove:
         return tr("The app will be removed, and with it the runtimes that no other app needs. Its data in your home directory is kept.");
-    case FlatpakUpdate: return tr("Every installed Flatpak app and runtime will be updated.");
+    case FlatpakUpdate:
+        return m_targets.isEmpty() ? tr("Every installed Flatpak app and runtime will be updated.")
+                                   : tr("These will be updated, with what they need: %1.").arg(m_targets.join(", "_L1));
     case FlatpakSetup: return tr("Flathub will be added as an app source for all users.");
     case FlatpakApply: {
         QStringList lines;
