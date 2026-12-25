@@ -1135,10 +1135,13 @@ void AppImageClient::decide(bool add) {
     setBusy(false);
 }
 
-void AppImageClient::checkUpdates(bool now) {
+void AppImageClient::checkUpdates(bool now, const QString& only) {
     QList<ReleaseChecker::Question> questions;
     const auto entries = managedEntries();
     for (const auto& keys : entries) {
+        if (!only.isEmpty() && QFileInfo(keys.value(appimage::PATH_KEY)) != QFileInfo(only)) {
+            continue;
+        }
         if (const auto wanted = question(appimage::tracking(keys))) {
             questions << *wanted;
         }

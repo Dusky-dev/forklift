@@ -4,7 +4,11 @@
 #include "binaryclient.hpp"
 #include "cloneclient.hpp"
 #include "gitclient.hpp"
+#include "appimagesource.hpp"
 #include "sourceclient.hpp"
+
+#include <QFileInfo>
+#include <QUrl>
 
 #include <algorithm>
 #include <utility>
@@ -65,14 +69,18 @@ void GitUpdates::setHeld(bool held) {
 
 void GitUpdates::rebuild() {
     QList<GitUpdate> items;
-    if (anyEnabled()) {
-        for (const auto& app : m_clients.appImages.apps()) {
-            if (!app.update.isEmpty()) {
-                auto& item     = items.emplace_back(makeUpdate(u"appimage"_s, app.id, app.name));
-                item.place     = app.source;
-                item.installed = app.version;
-                item.release   = app.update;
-            }
+    // Forklift itself is listed with Git turned off too
+    const auto& own = m_clients.git.own();
+    bool ownTracked = false;  // its AppImage came from the project, so it is updated like any other
+    const auto ownPage = own.appImage.isEmpty() ? std::nullopt : appimage::sourceFromValue(OwnRelease::SOURCE);
+    for (const auto& app : m_clients.appImages.apps()) {
+        const bool running = !own.appImage.isEmpty() && QFileInfo(app.path) == QFileInfo(own.appImage);
+        ownTracked = ownTracked || (ownPage && app.source.compare(ownPage->page(), Qt::CaseInsensitive) == 0);
+        if ((anyEnabled() || running) && !app.update.isEmpty()) {
+            auto& item     = items.emplace_back(makeUpdate(u"appimage"_s, app.id, app.name));
+            item.place     = app.source;
+            item.installed = app.version;
+            item.release   = app.update;
         }
     }
     if (m_enabled) {
@@ -92,14 +100,21 @@ void GitUpdates::rebuild() {
                 item.commits = clone.behind;
             }
         }
-        for (const auto& package : m_clients.git.packages()) {
-            if (!package.update.isEmpty()) {
-                auto& item     = items.emplace_back(makeUpdate(package.fromSource ? u"source"_s : u"package"_s, package.name, package.name));
-                item.place     = package.page;
-                item.installed = package.version;
-                item.release   = package.update;
-            }
+    }
+    for (const auto& package : m_clients.git.packages()) {
+        if ((m_enabled || m_clients.git.isOwnPackage(package.name)) && !package.update.isEmpty()) {
+            auto& item     = items.emplace_back(makeUpdate(package.fromSource ? u"source"_s : u"package"_s, package.name, package.name));
+            item.place     = package.page;
+            item.installed = package.version;
+            item.release   = package.update;
         }
+    }
+    // an AppImage that was downloaded by hand: there is nothing to replace it with here
+    if (const auto newer = m_clients.git.ownAppImageUpdate(); ownPage && !ownTracked && !newer.isEmpty()) {
+        auto& item     = items.emplace_back(makeUpdate(u"release"_s, appimage::releasesPage(*ownPage).toString(), u"Forklift"_s));
+        item.place     = ownPage->page();
+        item.installed = own.version;
+        item.release   = newer;
     }
     if (items == m_items) {
         return;
@@ -116,6 +131,9 @@ void GitUpdates::rebuild() {
 void GitUpdates::choose(const QStringList& keys, bool chosen) {
     QStringList now;
     for (const auto& item : std::as_const(m_items)) {
+        if (item.kind == "release"_L1) {
+            continue;  // only a notice
+        }
         if (keys.contains(item.key) ? chosen : m_chosen.contains(item.key)) {
             now << item.key;
         }
@@ -127,8 +145,10 @@ void GitUpdates::choose(const QStringList& keys, bool chosen) {
 }
 
 bool GitUpdates::checking() const {
-    return (anyEnabled() && m_clients.appImages.checking())
-        || (m_enabled && (m_clients.binaries.checking() || m_clients.clones.checking() || m_clients.git.checking()));
+    const bool own = !m_clients.git.own().version.isEmpty();
+    return ((anyEnabled() || !m_clients.git.own().appImage.isEmpty()) && m_clients.appImages.checking())
+        || (m_enabled && (m_clients.binaries.checking() || m_clients.clones.checking()))
+        || ((m_enabled || own) && m_clients.git.checking());
 }
 
 void GitUpdates::clearErrors() {
@@ -149,7 +169,8 @@ QStringList GitUpdates::errors() const {
 }
 
 void GitUpdates::check() {
-    if (!anyEnabled() || m_running || checking()) {
+    const auto& own = m_clients.git.own();
+    if ((!anyEnabled() && own.version.isEmpty()) || m_running || checking()) {
         return;
     }
     clearErrors();
@@ -157,10 +178,16 @@ void GitUpdates::check() {
     m_failures.clear();
     emit runChanged();
     m_asked = true;
-    m_clients.appImages.checkUpdates();
+    if (anyEnabled()) {
+        m_clients.appImages.checkUpdates();
+    } else if (!own.appImage.isEmpty()) {
+        m_clients.appImages.checkUpdates(true, own.appImage);
+    }
     if (m_enabled) {
         m_clients.binaries.checkUpdates();
         m_clients.clones.checkUpdates();
+    }
+    if (m_enabled || !own.version.isEmpty()) {
         m_clients.git.checkUpdates();
     }
     onCheckingChanged();  // there may be nothing to ask about

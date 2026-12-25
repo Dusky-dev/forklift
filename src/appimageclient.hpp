@@ -235,8 +235,9 @@ class AppImageClient : public QObject {
     /// Downloads file number `file` of `offer` and adds it like a file the user picked.
     Q_INVOKABLE void addOffered(int file);
     /// Looks for newer releases of the apps that came from a repository. Without `now`,
-    /// they are only asked when the last answers are some hours old.
-    Q_INVOKABLE void checkUpdates(bool now = true);
+    /// they are only asked when the last answers are some hours old. With `only`, just the
+    /// app of that file is asked about.
+    Q_INVOKABLE void checkUpdates(bool now = true, const QString& only = {});
     /// Downloads the newer release of an app and replaces its file.
     Q_INVOKABLE void update(const QString& id);
     /// Whether pre-releases are updates of an app, and which file of a release is taken, as a
