@@ -153,15 +153,14 @@ QString Transaction::summary() const {
         return tr("The lists of files in every repository package will be downloaded, a few tens of megabytes. No package is installed or changed.");
     case MarkExplicit:
         return tr("%1 will be marked as explicitly installed. It then stays when the packages that need it are removed, and is never listed as an orphan.").arg(m_targets.join(", "_L1));
-    case MarkDependency:
-        return tr("%1 will be marked as installed for other packages. Once none of them needs it, it is listed as an orphan and can be removed along with them.").arg(m_targets.join(", "_L1));
     case AurInstall:
         return m_targets.size() > 1
             ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
             : tr("paru will download the sources, build the package as your user and then ask for permission to install it. This can take a while.");
     case PythonRemove:
     case PythonUpdate:
-    case PythonApply: return m_consequences;
+    case PythonApply:
+    case MarkDependency: return m_consequences;
     case Remove: return tr("%n package(s) will be removed:", "", planCount());
     case InstallNeeded:
         return tr("%n package(s) will be installed from the repositories (%1 to download) and marked as dependencies, so that you can remove them as orphans when nothing needs them:", "", planCount())
@@ -273,7 +272,9 @@ void Transaction::appendLog(const QString& text) {
 
 void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Addon>& companions) {
     // AUR packages are only built from reviewed checkouts, see prepareAur()
-    if (m_state != Idle || !std::ranges::contains(HELPER_KINDS, kind) || kind == InstallFile || kind == RemoveFile || kind == Apply) {
+    // a dependency mark has to say what needs the package, see prepareDependency()
+    if (m_state != Idle || !std::ranges::contains(HELPER_KINDS, kind) || kind == InstallFile || kind == RemoveFile || kind == Apply
+        || kind == MarkDependency) {
         return;
     }
     m_program = u"pkexec"_s;
@@ -284,6 +285,32 @@ void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Add
     m_workingDirectory = u"/"_s;
     m_companions       = companions;
     begin(kind, targets);
+}
+
+void Transaction::prepareDependency(const QString& name, const QStringList& requiredBy, const QStringList& optionalFor) {
+    if (m_state != Idle || (requiredBy.isEmpty() && optionalFor.isEmpty())) {
+        return;
+    }
+    // thousands of packages need the likes of glibc
+    const auto listed = [](const QStringList& names) {
+        constexpr qsizetype LIMIT = 20;
+        const auto text = names.first(std::min(LIMIT, names.size())).join(", "_L1);
+        return names.size() > LIMIT ? tr("%1 and %n more", "", static_cast<int>(names.size() - LIMIT)).arg(text) : text;
+    };
+    QStringList lines;
+    if (!requiredBy.isEmpty()) {
+        lines << tr("%1 is needed by: %2.").arg(name, listed(requiredBy));
+    }
+    if (!optionalFor.isEmpty()) {
+        lines << tr("%1 is an optional dependency of: %2.").arg(name, listed(optionalFor));
+    }
+    lines << tr("It will be marked as installed for them. Once none of them is installed, it is listed as an orphan and can be removed.");
+    m_consequences     = lines.join("\n\n"_L1);
+    m_program          = u"pkexec"_s;
+    m_args             = {helperPath(), helperVerb(MarkDependency), name};
+    m_workingDirectory = u"/"_s;
+    m_companions.clear();
+    begin(MarkDependency, {name});
 }
 
 void Transaction::prepareChanges(const QStringList& install, const QStringList& remove, const QList<Addon>& companions) {

@@ -1015,9 +1015,15 @@ void Backend::removeMany(const QStringList& names) {
     }
 }
 
-void Backend::markExplicit(const QString& name, bool isExplicit) {
-    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && pkg->dependency == isExplicit) {
-        m_transaction.prepare(isExplicit ? Transaction::MarkExplicit : Transaction::MarkDependency, {name});
+void Backend::markExplicit(const QString& name) {
+    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && pkg->dependency) {
+        m_transaction.prepare(Transaction::MarkExplicit, {name});
+    }
+}
+
+void Backend::markDependency(const QString& name, const QStringList& requiredBy, const QStringList& optionalFor) {
+    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && !pkg->dependency) {
+        m_transaction.prepareDependency(name, requiredBy, optionalFor);
     }
 }
 

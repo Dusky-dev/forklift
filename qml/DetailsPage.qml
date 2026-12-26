@@ -224,10 +224,13 @@ ScrollPage {
         }
 
         PillButton {
+            // on a package that nothing needs, the mark would only make it an orphan
+            visible: root.pkg.dependency || relations.requiredBy.length > 0 || relations.optionalFor.length > 0
             tone: "soft"
             size: "small"
             text: root.pkg.dependency ? qsTr("Mark as explicitly installed") : qsTr("Mark as dependency")
-            onClicked: Backend.markExplicit(root.pkgName, root.pkg.dependency)
+            onClicked: root.pkg.dependency ? Backend.markExplicit(root.pkgName)
+                : Backend.markDependency(root.pkgName, relations.requiredBy, relations.optionalFor)
         }
     }
 

@@ -143,6 +143,8 @@ struct Relations {
     std::vector<std::string> provides;
     /// Sorted names: installed dependents of an installed package, else dependents in the repositories.
     std::vector<std::string> required_by;
+    /// Sorted names of the installed packages that only optionally depend on an installed package.
+    std::vector<std::string> optional_for;
     /// Absolute paths, directories with a trailing slash. Empty when not installed.
     std::vector<std::string> files;
 };

@@ -256,7 +256,9 @@ class Backend : public QObject {
     /// Removes installed packages after the usual review.
     Q_INVOKABLE void removeMany(const QStringList& names);
     /// Records that an installed package was wanted for itself, or only for others.
-    Q_INVOKABLE void markExplicit(const QString& name, bool isExplicit);
+    Q_INVOKABLE void markExplicit(const QString& name);
+    /// `requiredBy` and `optionalFor` are the installed packages that need it, see PackageRelations.
+    Q_INVOKABLE void markDependency(const QString& name, const QStringList& requiredBy, const QStringList& optionalFor);
     /// Every update but the skipped ones.
     Q_INVOKABLE void upgradeAll();
     /// Sorts the mirror lists by speed with cachyos-rate-mirrors.

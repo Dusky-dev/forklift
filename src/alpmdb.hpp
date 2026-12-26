@@ -121,6 +121,7 @@ std::expected<Needs, QString> needs(const QStringList& depends);
 struct Relations {
     QStringList provides;
     QStringList requiredBy;
+    QStringList optionalFor;
     QStringList files;
 };
 

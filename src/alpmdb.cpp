@@ -149,9 +149,10 @@ auto relations(const QString& name) -> Relations {
     }
     const auto found = handle->relations(qt_utils::to_std(name));
     return {
-        .provides   = qt_utils::to_qstring_list(found.provides),
-        .requiredBy = qt_utils::to_qstring_list(found.required_by),
-        .files      = qt_utils::to_qstring_list(found.files),
+        .provides    = qt_utils::to_qstring_list(found.provides),
+        .requiredBy  = qt_utils::to_qstring_list(found.required_by),
+        .optionalFor = qt_utils::to_qstring_list(found.optional_for),
+        .files       = qt_utils::to_qstring_list(found.files),
     };
 }
 

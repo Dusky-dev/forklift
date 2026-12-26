@@ -256,11 +256,22 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
 
     // Changing the install reason touches no package, so there is nothing to plan.
     for (const auto& [kind, verb] : {std::pair{Transaction::MarkExplicit, u"mark-explicit"_s}, std::pair{Transaction::MarkDependency, u"mark-dependencies"_s}}) {
-        tx.prepare(kind, {u"legacy"_s});
+        if (kind == Transaction::MarkDependency) {
+            // never without something that needs the package
+            tx.prepare(kind, {u"legacy"_s});
+            tx.prepareDependency(u"legacy"_s, {}, {});
+            REQUIRE(tx.state() == Transaction::Idle);
+            tx.prepareDependency(u"legacy"_s, {u"app"_s, u"tool"_s}, {u"viewer"_s});
+            CHECK(tx.summary().contains(u"legacy is needed by: app, tool."_s));
+            CHECK(tx.summary().contains(u"legacy is an optional dependency of: viewer."_s));
+            CHECK(tx.summary().contains(u"will be marked"_s));
+        } else {
+            tx.prepare(kind, {u"legacy"_s});
+            CHECK(tx.summary().startsWith(u"legacy will be marked"_s));
+        }
         REQUIRE(tx.state() == Transaction::Confirm);
         CHECK(tx.planCount() == 0);
         CHECK(tx.title().contains(u"legacy"_s));
-        CHECK(tx.summary().startsWith(u"legacy will be marked"_s));
         CHECK_FALSE(tx.cancellable());
         tx.confirm();
         REQUIRE(done.wait());
