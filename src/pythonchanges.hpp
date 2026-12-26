@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "pythonenvironments.hpp"
 #include "pythonremoval.hpp"
 
 #include <QByteArray>
@@ -89,6 +90,7 @@ struct Changes {
     QList<PythonPackage> move;
     QList<PythonPackage> repair;
     QList<EnvironmentChange> environments;
+    QList<ProjectChange> projects;
     QStringList install;  ///< new apps, as uv takes them: "black" or "black[d]"
 
     /// Those that pip, pipx or uv uninstall.

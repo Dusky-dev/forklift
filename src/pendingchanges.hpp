@@ -43,7 +43,7 @@ struct PendingPython {
     QString name;
     QString summary;
     QString origin;
-    QString action;  ///< "remove", "move" (from pip to uv), "repair" (install it for the current Python), "install", "add" (to an environment) or "take" (out of one)
+    QString action;  ///< "remove", "move" (from pip to uv), "repair" (install it for the current Python), "install", "add" (to an environment), "take" (out of one) or "update" (in one of a project)
     QString environment;  ///< the PythonPackage whose environment is to change
     QString app;          ///< the name of that one
 

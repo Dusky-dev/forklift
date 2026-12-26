@@ -118,6 +118,7 @@ void PythonClient::collectUpdates() {
 
 void PythonClient::refresh() {
     m_dropped = false;
+    m_environments.refresh(m_codeFolders);
     if (const bool uv = !python::programFor({u"uv"_s, {}, {}}).isEmpty(); uv != m_uvAvailable) {
         m_uvAvailable = uv;
         emit uvAvailableChanged();
@@ -172,6 +173,7 @@ QStringList PythonClient::shortPaths(const QStringList& paths) const {
 }
 
 void PythonClient::clear() {
+    m_environments.clear();
     m_again   = false;
     m_dropped = m_scanning.isRunning();
     m_checkAfter = false;
@@ -252,13 +254,27 @@ QString PythonClient::fixedReason(const QString& key) const {
 
 bool PythonClient::canAdd(const QString& key, const QString& name) const {
     const auto role = part(key, name).role;
-    return canExtend(key) && (role.isEmpty() || (package(key).origin == "uv"_L1 && role != "app"_L1 && role != "added"_L1));
+    return canExtend(key) && (role.isEmpty() || (host(key).origin != "pipx"_L1 && role != "app"_L1 && role != "added"_L1));
+}
+
+bool PythonClient::canTake(const QString& key, const QString& name) const {
+    return host(key).origin == "project"_L1 ? m_environments.canTake(key, name) : canExtend(key) && part(key, name).role == "added"_L1;
+}
+
+PythonPackage PythonClient::host(const QString& key) const {
+    auto app = package(key);
+    if (const auto environment = app.name.isEmpty() ? m_environments.environment(key) : PythonEnvironment(); !environment.key.isEmpty()) {
+        app.key    = key;
+        app.name   = environment.name;
+        app.origin = u"project"_s;
+    }
+    return app;
 }
 
 PythonPart PythonClient::part(const QString& key, const QString& name) const {
     const auto parts = package(key).inside;
     const auto found = std::ranges::find(parts, python::normalized(name), &PythonPart::id);
-    return found != parts.end() ? *found : PythonPart();
+    return found != parts.end() ? *found : m_environments.part(key, name);
 }
 
 QString PythonClient::consequences(const QStringList& keys, bool replaced) const {

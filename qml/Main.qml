@@ -631,6 +631,7 @@ ApplicationWindow {
             onOpenPackage: name => root.openPackage(name)
             onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
             onOpenFlatpak: (appId, copy) => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": copy})
+            onOpenEnvironment: key => root.openPage(pythonEnvironmentPage, {"key": key})
             onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
             onApply: root.applyPending()
         }
@@ -722,6 +723,20 @@ ApplicationWindow {
             onOpenSettings: root.showSources()
             onOpenPackage: key => root.openPage(pythonDetailsPage, {"key": key})
             onOpenUpdates: root.show("updates")
+            onOpenEnvironments: root.openPage(pythonEnvironmentsPage, {})
+        }
+    }
+    Component {
+        id: pythonEnvironmentsPage
+        PythonEnvironmentsPage {
+            onBack: root.back()
+            onOpenEnvironment: key => root.openPage(pythonEnvironmentPage, {"key": key})
+        }
+    }
+    Component {
+        id: pythonEnvironmentPage
+        PythonEnvironmentPage {
+            onBack: root.back()
         }
     }
     Component {

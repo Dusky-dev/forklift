@@ -16,6 +16,7 @@ Item {
 
     signal openPackage(string key)
     signal openSettings
+    signal openEnvironments
     signal openUpdates
 
     // pip leaves no message when it is run in a terminal
@@ -81,6 +82,13 @@ Item {
                 implicitHeight: 30
                 text: qsTr("Install an app")
                 onClicked: installDialog.open()
+            },
+            PillButton {
+                tone: "soft"
+                implicitHeight: 30
+                text: qsTr("Projects")
+                Accessible.name: qsTr("Show the Python environments of your projects")
+                onClicked: root.openEnvironments()
             },
             PillButton {
                 tone: "soft"

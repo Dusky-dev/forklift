@@ -15,7 +15,7 @@ ScrollPage {
     readonly property list<historyItem> added: run.added.filter(item => item.requested)
     /// What the button puts back. A package of a project has to be picked from its releases.
     readonly property list<historyItem> waiting: removed.filter(item => item.returnable && !comesFromProject(item)
-        && !present(item, Backend.revision, Backend.flatpak.revision, Backend.python.revision)
+        && !present(item, Backend.revision, Backend.flatpak.revision, Backend.python.revision + Backend.python.environments.revision)
         && !returning(item, Backend.pendingCount))
 
     signal back
@@ -98,7 +98,7 @@ ScrollPage {
                     height: 104
                     item: modelData
                     gone: apps.gone
-                    present: root.present(modelData, Backend.revision, Backend.flatpak.revision, Backend.python.revision)
+                    present: root.present(modelData, Backend.revision, Backend.flatpak.revision, Backend.python.revision + Backend.python.environments.revision)
                     otherCopy: apps.gone ? Backend.otherCopy(modelData, Backend.python.revision) : ""
                     queued: apps.gone && root.returning(modelData, Backend.pendingCount)
                     onReturnToggled: root.toggle(card.modelData)

@@ -12,6 +12,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
+#include <optional>
 
 /// A package on either end of a dependency.
 struct PythonLink {
@@ -55,12 +56,13 @@ struct PythonPart {
     QString version;
     QString summary;
     /// Why it is there:
-    /// "app": the environment is for it
+    /// "app": the environment is for it, or it is part of every environment, like pip
     /// "added": the user asked for it to be put in
     /// "needed": it came along with one of those
     /// "stray": none of those needs it
     QString role;
     QStringList neededBy;  ///< names of others in there
+    QList<PythonLink> limits;  ///< the versions they ask for; without a name for those of the project itself
     qint64 size = 0;
 
     bool operator==(const PythonPart&) const = default;
@@ -167,6 +169,21 @@ QString versionAt(const QString& path);
 /// Everything in `places`, sorted by name, and what `code` uses of it. Only reads files: starting Python could run code of
 /// the packages. Not for the GUI thread.
 QList<PythonPackage> scan(const Places& places, const OwnedOf& ownedOf, const Code& code = {});
+
+/// What is in an environment.
+struct Contents {
+    QString folder;  ///< with the packages
+    QString python;  ///< such as "3.14"
+    bool working = false;  ///< that Python is still there
+    int count    = 0;
+    QList<PythonPart> inside;
+    QList<PythonLink> unmet;  ///< what is missing in there, or does not fit
+};
+
+/// Reads the environment of a project. `asked` are the normalized names of what was asked for,
+/// without it what pip or uv noted. The package of the project itself is the app in there.
+/// `inside` and `unmet` take longer, and stay empty without `full`.
+Contents contentsOf(const QString& environment, const std::optional<QStringList>& asked, const QString& project, bool full);
 
 /// The files that the Python packages below `prefixes` put into those `bin` folders, such as
 /// ~/.local/bin for the packages in ~/.local, whatever they are: pip's own scripts, the scripts

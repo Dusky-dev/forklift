@@ -3,6 +3,7 @@
 
 #include "pythonpackages.hpp"
 #include "pythonchanges.hpp"
+#include "pythonenvironments.hpp"
 #include "pythonindex.hpp"
 #include "pythonupdates.hpp"
 
@@ -39,6 +40,8 @@ class PythonClient : public QObject {
     /// False when there was too much to look through all of it.
     Q_PROPERTY(bool codeComplete READ codeComplete NOTIFY codeChanged FINAL)
     Q_PROPERTY(PythonIndex* index READ index CONSTANT FINAL)
+    /// The environments of projects.
+    Q_PROPERTY(PythonEnvironments* environments READ environments CONSTANT FINAL)
 
  public:
     explicit PythonClient(QObject* parent = nullptr);
@@ -65,6 +68,7 @@ class PythonClient : public QObject {
     /// Paths as people write them, with ~ for the home folder.
     Q_INVOKABLE QStringList shortPaths(const QStringList& paths) const;
     PythonIndex* index() { return &m_index; }
+    PythonEnvironments* environments() { return &m_environments; }
 
     /// Asks for newer versions once the packages are read, unless that was done in the last hour.
     Q_INVOKABLE void checkUpdates(bool again = false);
@@ -88,8 +92,13 @@ class PythonClient : public QObject {
     /// Why it can't be removed, unless that is because it takes root.
     Q_INVOKABLE QString obstacle(const QString& key) const;
 
-    /// Whether packages can be put into the environment of this app.
-    Q_INVOKABLE bool canExtend(const QString& key) const { return python::fixedReason(package(key)) == python::Fixed::No; }
+    /// The app, or the environment of a project, that `key` stands for: only its key, its name, its
+    /// origin ("project" for those), and what an app was asked for with.
+    PythonPackage host(const QString& key) const;
+    /// Whether packages can be put into the environment of this app or project.
+    Q_INVOKABLE bool canExtend(const QString& key) const { return python::fixedReason(package(key)) == python::Fixed::No || m_environments.canChange(key); }
+    /// Whether that one can be taken out of there.
+    bool canTake(const QString& key, const QString& name) const;
     /// Whether that one can be. uv also takes what is there for others already, pipx does not.
     bool canAdd(const QString& key, const QString& name) const;
     /// Why not, unless that is because it takes root or does not work.
@@ -137,6 +146,7 @@ class PythonClient : public QObject {
     int m_codeCount = 0;
     PythonUpdates m_checker;
     PythonIndex m_index;
+    PythonEnvironments m_environments;
     QList<PythonUpdate> m_updates;
     QElapsedTimer m_sinceCheck;
     bool m_checkAfter  = false;  ///< once the packages are read

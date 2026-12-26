@@ -263,6 +263,9 @@ QList<Run> changeRuns(const Changes& changes, const QString& current, const QStr
             runs << Run{u"pipx"_s, QStringList{u"inject"_s, environmentName(package)} + add, inFolderOf(package)};
         }
     }
+    for (const auto& change : changes.projects) {
+        runs << projectRuns(change);
+    }
     return runs;
 }
 

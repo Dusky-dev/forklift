@@ -285,50 +285,6 @@ ScrollPage {
         width: parent.width
         spacing: 10
 
-        component Part: Item {
-            id: part
-
-            property string name
-            property string version
-            property string note
-            property string action
-            property bool marked: false
-            signal triggered
-
-            width: environment.width
-            height: action.length > 0 ? 40 : 28
-
-            PlainText {
-                id: partName
-                anchors.verticalCenter: part.verticalCenter
-                width: Math.min(implicitWidth, part.width * 0.4)
-                text: part.name
-                font.weight: part.action.length > 0 ? Font.DemiBold : Font.Normal
-                elide: Text.ElideRight
-            }
-            Muted {
-                anchors.left: partName.right
-                anchors.leftMargin: 8
-                anchors.right: partButton.visible ? partButton.left : part.right
-                anchors.rightMargin: 10
-                anchors.verticalCenter: part.verticalCenter
-                text: [part.version, part.note].filter(text => text.length > 0).join(" · ")
-                color: part.marked ? Look.accent : Look.textMuted
-                elide: Text.ElideRight
-            }
-            PillButton {
-                id: partButton
-                visible: part.action.length > 0
-                anchors.right: part.right
-                anchors.verticalCenter: part.verticalCenter
-                size: "small"
-                tone: "soft"
-                text: part.action
-                Accessible.name: part.action + ": " + part.name
-                onClicked: part.triggered()
-            }
-        }
-
         SectionTitle {
             text: qsTr("In its environment")
         }
@@ -343,7 +299,8 @@ ScrollPage {
         Repeater {
             model: environment.added
 
-            Part {
+            PythonPartRow {
+                width: environment.width
                 required property pythonPart modelData
                 readonly property bool leaving: environment.changes.some(item => item.action === "take" && item.key === root.key + ":" + modelData.id)
 
@@ -365,7 +322,8 @@ ScrollPage {
         Repeater {
             model: environment.changes.filter(item => item.action === "add")
 
-            Part {
+            PythonPartRow {
+                width: environment.width
                 required property pendingPython modelData
 
                 name: modelData.name
@@ -399,7 +357,8 @@ ScrollPage {
         Repeater {
             model: environment.all ? environment.others : environment.others.slice(0, environment.shown)
 
-            Part {
+            PythonPartRow {
+                width: environment.width
                 required property pythonPart modelData
 
                 name: modelData.name

@@ -3,6 +3,7 @@
 #include "pythonpackages.hpp"
 #include "pythonremoval.hpp"
 #include "pythonchanges.hpp"
+#include "pythonenvironments.hpp"
 #include "pythonindex.hpp"
 #include "pythonrules.hpp"
 
@@ -653,6 +654,90 @@ class TestPython : public QObject {
         QCOMPARE(odd.inside.at(0).role, u"added"_s);
         QVERIFY(QFile::remove(computer.path("uv/httpie/bin/python")));
         QCOMPARE(python::fixedReason(receipt({})), python::Fixed::Broken);
+    }
+
+    void declared() {
+        const auto found = python::declaredIn("[project]\nname = \"x\"\ndependencies = [\n    \"Rich[jupyter]<14\", # \"six\"\n    'toolz',\n]\nkeywords = [\"cowsay\"]\n"
+                                              "[project.optional-dependencies]\nfast = [\"numpy>=2; python_version >= '3'\"]\n"
+                                              "[tool.uv]\ndev-dependencies = [\"mypy\"]\nindex = [{ url = \"https://x\" }]\n"
+                                              "[dependency-groups]\ntest = [{ include-group = \"lint\" }, \"pytest\"]\n[tool.other]\ndependencies = [\"no\"]\n");
+        QStringList lines;
+        for (const auto& entry : found) {
+            lines << QStringList{entry.id, entry.specifier, entry.where.join(u' ')}.join(u'|');
+        }
+        QCOMPARE(lines, (QStringList{u"rich|<14|"_s, u"toolz||"_s, u"numpy|>=2|--optional fast"_s, u"mypy||--dev"_s, u"pytest||--group test"_s}));
+        QVERIFY(python::declaredIn("[project]\ndependencies = [\n    \"broken").isEmpty());
+    }
+
+    void findingProjects() {
+        Computer computer;
+        for (const auto* folder : {"home/code/app/.venv", "home/code/app/node_modules/x/venv", "home/.virtualenvs/old", "home/tools/ruff", "home/mess", "home/mess/bin/no", "home/mess/other/venv"}) {
+            QVERIFY(write(computer.path(folder) + "/pyvenv.cfg"_L1, "home = /usr/bin\n"));
+        }
+        QVERIFY(QFile::link(computer.path("home/code"), computer.path("home/link")));
+        const auto find = [&computer](bool everywhere) {
+            auto found = python::findEnvironments({computer.path("home")}, everywhere, {QFileInfo(computer.path("home/tools")).canonicalFilePath()}, [] { return false; });
+            for (auto& path : found) {
+                path = path.section(u"/home/"_s, -1);
+            }
+            return found;
+        };
+        QCOMPARE(find(false), (QStringList{u"code/app/.venv"_s, u"mess"_s, u"mess/other/venv"_s}));
+        QCOMPARE(find(true), (QStringList{u".virtualenvs/old"_s, u"code/app/.venv"_s, u"mess"_s, u"mess/other/venv"_s}));
+        QVERIFY(python::findEnvironments({computer.path("home")}, true, {}, [] { return true; }).isEmpty());
+    }
+
+    void projectEnvironments() {
+        Computer computer;
+        const auto folder = computer.path("app/.venv");
+        const auto add    = [&computer](const Computer::Package& package) { computer.add(u"app/.venv"_s, package); };
+        add({.name = "app", .needs = {"rich<14"}, .directUrl = "{\"url\": \"file://" + computer.path("app").toUtf8() + "\", \"dir_info\": {\"editable\": true}}"});
+        add({.name = "rich", .needs = {"pygments>=2"}, .version = "13.0"});
+        add({.name = "pygments", .requested = false, .version = "2.1"});
+        add({.name = "pytest"});
+        add({.name = "byhand"});
+        add({.name = "pip", .commands = {"pip"}});
+        QVERIFY(QFile::link(computer.path("usr/bin/python3.14"), folder + "/bin/python"_L1));
+        QVERIFY(write(folder + "/pyvenv.cfg"_L1, "home = /usr/bin\n"));
+        const auto roles = [](const PythonEnvironment& environment) {
+            QStringList all;
+            for (const auto& part : environment.inside) {
+                all << part.name + u' ' + part.role;
+            }
+            return all;
+        };
+        auto plain = python::readEnvironment(folder, true);
+        QCOMPARE(plain.name, u"app"_s);
+        QCOMPARE(plain.manager, u"pip"_s);
+        QVERIFY(plain.working && plain.foreign.isEmpty() && plain.size > 0 && plain.used > 0);
+        QCOMPARE(plain.count, 6);
+        QCOMPARE(roles(plain), (QStringList{u"app app"_s, u"byhand added"_s, u"pip app"_s, u"pygments needed"_s, u"pytest added"_s, u"rich added"_s}));
+        QVERIFY(python::readEnvironment(folder, false).inside.isEmpty());
+        QCOMPARE(python::environmentConstraints(plain, {}), "pygments>=2\nrich<14\n");
+        QCOMPARE(python::environmentConstraints(plain, {u"rich"_s}), "rich<14\n");
+        const auto python = folder + "/bin/python"_L1;
+        auto runs         = python::projectRuns({.environment = plain, .add = {u"black[d]"_s}, .remove = {u"byhand"_s}, .update = {{u"rich"_s, u"13.9"_s}}, .constraintsFile = u"/c"_s});
+        QCOMPARE(runs.size(), 2);
+        QCOMPARE(runs.at(0).arguments, (QStringList{u"pip"_s, u"uninstall"_s, u"--python"_s, python, u"byhand"_s}));
+        QCOMPARE(runs.at(1).arguments, (QStringList{u"pip"_s, u"install"_s, u"--python"_s, python, u"--constraint"_s, u"/c"_s, u"black[d]"_s, u"rich==13.9"_s}));
+
+        // a project of uv has its own list, which is what counts
+        QVERIFY(write(computer.path("app/uv.lock"), "") && write(computer.path("app/pyproject.toml"), "[project]\ndependencies = [\"rich<14\"]\n[dependency-groups]\ndev = [\"pytest\"]\n"));
+        const auto uv = python::readEnvironment(folder, true);
+        QCOMPARE(uv.manager, u"uv"_s);
+        QCOMPARE(roles(uv), (QStringList{u"app app"_s, u"byhand stray"_s, u"pip app"_s, u"pygments needed"_s, u"pytest added"_s, u"rich added"_s}));
+        runs = python::projectRuns({.environment = uv, .add = {u"six"_s}, .remove = {u"rich"_s, u"pytest"_s}, .update = {{u"pygments"_s, u"3"_s}}, .constraintsFile = {}});
+        const auto project = computer.path("app");
+        QCOMPARE(runs.size(), 4);
+        QCOMPARE(runs.at(0).arguments, (QStringList{u"remove"_s, u"--project"_s, project, u"rich"_s}));
+        QCOMPARE(runs.at(1).arguments, (QStringList{u"remove"_s, u"--project"_s, project, u"--group"_s, u"dev"_s, u"pytest"_s}));
+        QCOMPARE(runs.at(2).arguments, (QStringList{u"add"_s, u"--project"_s, project, u"six"_s}));
+        QCOMPARE(runs.at(3).arguments, (QStringList{u"sync"_s, u"--project"_s, project, u"--inexact"_s, u"--upgrade-package"_s, u"pygments"_s}));
+
+        // code in the same folder must not be deleted with it
+        QVERIFY(write(folder + "/main.py"_L1, "") && write(folder + "/.git/config"_L1, ""));
+        QCOMPARE(python::readEnvironment(folder, false).foreign, (QStringList{u".git"_s, u"main.py"_s}));
+        QVERIFY(python::readEnvironment(computer.path("app"), false).gone);
     }
 
     void insidePipx() {
