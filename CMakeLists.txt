@@ -151,6 +151,7 @@ qt_add_executable(${PROJECT_NAME}
     src/main.cpp src/files.hpp src/process.hpp src/qt_utils.hpp src/memory.hpp
     src/alpmdb.hpp src/alpmdb.cpp
     src/neededby.hpp src/neededby.cpp
+    src/history.hpp src/history.cpp
     src/catalog.hpp src/catalog.cpp
     src/localapps.hpp src/localapps.cpp
     src/packagelist.hpp src/packagelist.cpp
@@ -291,6 +292,9 @@ set(PI_QML_FILES
     qml/ActionBar.qml
     qml/PendingBar.qml
     qml/PendingPage.qml
+    qml/HistoryPage.qml
+    qml/HistoryRunPage.qml
+    qml/HistoryCard.qml
     qml/QueueButton.qml
     qml/SortBox.qml
     qml/SelectToggle.qml
@@ -520,6 +524,11 @@ if(BUILD_TESTING)
     target_include_directories(test-neededby PRIVATE src)
     target_link_libraries(test-neededby PRIVATE project_options project_warnings Qt6::Test)
     add_test(NAME neededby COMMAND test-neededby)
+
+    qt_add_executable(test-history tests/test_history.cpp src/history.hpp src/history.cpp)
+    target_include_directories(test-history PRIVATE src)
+    target_link_libraries(test-history PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
+    add_test(NAME history COMMAND test-history)
 
     qt_add_executable(test-tagstore tests/test_tagstore.cpp src/tagstore.hpp src/tagstore.cpp)
     target_include_directories(test-tagstore PRIVATE src)

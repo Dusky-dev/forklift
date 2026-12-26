@@ -23,6 +23,11 @@ Item {
     signal openSettings
     signal openPackage(string name)
 
+    /// Offers what a project has to install.
+    function addProject(link: string): void {
+        projectDialog.openWith(link);
+    }
+
     Component.onCompleted: {
         client.clearError();
         source.clearError();

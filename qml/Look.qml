@@ -149,4 +149,15 @@ QtObject {
     function formatSize(bytes: real): string {
         return Qt.locale().formattedDataSize(bytes, 1, Locale.DataSizeIecFormat)
     }
+
+    /// A moment in seconds since the epoch, with the day in words when it was not long ago.
+    function formatMoment(seconds: real): string {
+        const date = new Date(seconds * 1000);
+        const midnight = day => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+        // rounded, as a day can have 23 or 25 hours
+        const days = Math.round((midnight(new Date()) - midnight(date)) / 86400000);
+        const time = date.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
+        return days === 0 ? qsTr("Today, %1").arg(time) : days === 1 ? qsTr("Yesterday, %1").arg(time)
+            : qsTr("%1, %2").arg(date.toLocaleDateString(Qt.locale(), Locale.ShortFormat)).arg(time);
+    }
 }
