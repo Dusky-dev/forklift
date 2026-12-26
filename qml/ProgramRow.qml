@@ -17,10 +17,13 @@ Card {
     // in a folder of the system: an update is a package that takes its place, and root deletes it
     readonly property bool system: modelData.system
 
+    readonly property string about: tracked ? Backend.notes.descriptions[modelData.page] ?? "" : ""
+
+    signal whatsNew
     signal link
     signal remove
 
-    height: tracked ? 72 : 60
+    height: about.length > 0 ? 90 : tracked ? 72 : 60
 
     Column {
         id: texts
@@ -52,6 +55,13 @@ Card {
         }
 
         Muted {
+            visible: text.length > 0
+            width: texts.width
+            text: row.about
+            elide: Text.ElideRight
+        }
+
+        Muted {
             width: texts.width
             text: row.unknown && row.hasUpdate ? qsTr("Version unknown, newest is %1 from %2").arg(row.modelData.update).arg(row.modelData.page)
                 : row.hasUpdate ? qsTr("Release %1 is available from %2").arg(row.modelData.update).arg(row.modelData.page)
@@ -68,6 +78,15 @@ Card {
         anchors.rightMargin: 12
         anchors.verticalCenter: row.verticalCenter
         spacing: 8
+
+        PillButton {
+            visible: row.hasUpdate
+            size: "small"
+            tone: "soft"
+            text: qsTr("What’s new")
+            Accessible.name: qsTr("What’s new in %1").arg(row.modelData.name)
+            onClicked: row.whatsNew()
+        }
 
         PillButton {
             visible: row.hasUpdate

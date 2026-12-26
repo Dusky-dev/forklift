@@ -167,6 +167,7 @@ Item {
             width: list.rowWidth
             onTune: optionsDialog.openFor(modelData)
             onRemove: removeDialog.openFor(modelData)
+            onWhatsNew: whatsNewDialog.openFor(modelData.name, modelData.source, modelData.release, modelData.update, true)
         }
     }
 
@@ -321,6 +322,10 @@ Item {
 
     ProjectDialog {
         id: projectDialog
+    }
+
+    WhatsNewDialog {
+        id: whatsNewDialog
     }
 
     AppImageOptionsDialog {

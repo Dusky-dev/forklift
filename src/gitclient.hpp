@@ -51,6 +51,7 @@ struct GitPackage {
     Q_PROPERTY(QString version MEMBER version FINAL)
     Q_PROPERTY(QString summary MEMBER summary FINAL)
     Q_PROPERTY(QString page MEMBER page FINAL)
+    Q_PROPERTY(QString release MEMBER release FINAL)
     Q_PROPERTY(QString update MEMBER update FINAL)
     Q_PROPERTY(bool fromSource MEMBER fromSource FINAL)
 
@@ -59,6 +60,7 @@ struct GitPackage {
     QString version;
     QString summary;
     QString page;    ///< "github.com/owner/repo"
+    QString release;  ///< the installed one
     QString update;  ///< the newer release that can be reviewed; empty when there is none known
     bool fromSource = false;  ///< it was built on this computer
 

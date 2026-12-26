@@ -18,7 +18,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 GitUpdate makeUpdate(const QString& kind, const QString& id, const QString& name) {
-    return {.key = kind + u':' + id, .kind = kind, .id = id, .name = name, .place = {}, .installed = {}, .release = {}, .commits = 0};
+    return {.key = kind + u':' + id, .kind = kind, .id = id, .name = name, .place = {}, .installed = {}, .release = {}, .commits = 0, .page = {}, .from = {}};
 }
 
 }  // namespace
@@ -81,6 +81,8 @@ void GitUpdates::rebuild() {
             item.place     = app.source;
             item.installed = app.version;
             item.release   = app.update;
+            item.page      = app.source;
+            item.from      = app.release;
         }
     }
     if (m_enabled) {
@@ -91,6 +93,8 @@ void GitUpdates::rebuild() {
                 item.place     = program.location + u" · "_s + program.page;
                 item.installed = program.release;
                 item.release   = program.update;
+                item.page      = program.page;
+                item.from      = program.release;
             }
         }
         for (const auto& clone : m_clients.clones.clones()) {
@@ -107,6 +111,8 @@ void GitUpdates::rebuild() {
             item.place     = package.page;
             item.installed = package.version;
             item.release   = package.update;
+            item.page      = package.page;
+            item.from      = package.release;
         }
     }
     // an AppImage that was downloaded by hand: there is nothing to replace it with here
@@ -115,6 +121,8 @@ void GitUpdates::rebuild() {
         item.place     = ownPage->page();
         item.installed = own.version;
         item.release   = newer;
+        item.page      = item.place;
+        item.from      = own.version;
     }
     if (items == m_items) {
         return;

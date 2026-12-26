@@ -58,7 +58,8 @@ Backend* s_instance = nullptr;
 Backend::Backend(IconProvider* icons, QObject* parent)
   : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1),
     m_neededBy(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/needed-by.json"_L1), m_aur(&m_list), m_icons(icons),
-    m_pictures(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-pictures"_L1) {
+    m_pictures(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-pictures"_L1),
+    m_notes(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-notes"_L1) {
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
@@ -135,6 +136,14 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             renewIcons();
         }
     });
+    // what is installed from a project has a copy of its description and release notes
+    connect(&m_git, &GitClient::projectsChanged, this, &Backend::keepNotes);
+    connect(&m_appImages, &AppImageClient::appsChanged, this, &Backend::keepNotes);
+    connect(&m_binaries, &BinaryClient::changed, this, &Backend::keepNotes);
+    connect(&m_clones, &CloneClient::changed, this, &Backend::keepNotes);
+    connect(this, &Backend::gitEnabledChanged, this, &Backend::keepNotes);
+    connect(this, &Backend::appImagesEnabledChanged, this, &Backend::keepNotes);
+
     m_gitUpdates.setEnabled(m_gitEnabled);
     m_gitUpdates.setAppImagesEnabled(m_appImagesEnabled);
     connect(this, &Backend::appImagesEnabledChanged, &m_gitUpdates, [this] { m_gitUpdates.setAppImagesEnabled(m_appImagesEnabled); });
@@ -411,6 +420,33 @@ void Backend::applyPendingFlatpak() {
         }
     }
     m_transaction.prepareFlatpakChanges(install, remove, runs, cleanups);
+}
+
+void Backend::keepNotes() {
+    QList<ProjectNotes::Installed> installed;
+    const auto add = [&installed](const QString& page, const QString& release, const QString& update) {
+        installed << ProjectNotes::Installed{.page = page, .tag = update.isEmpty() ? release : update};
+    };
+    for (const auto& package : m_git.packages()) {
+        // Forklift itself is looked after with Git off too
+        if (m_gitEnabled || m_git.isOwnPackage(package.name)) {
+            add(package.page, package.release, package.update);
+        }
+    }
+    if (m_gitEnabled) {
+        for (const auto& program : m_binaries.tracked()) {
+            add(program.page, program.release, program.update);
+        }
+        for (const auto& clone : m_clones.clones()) {
+            add(clone.page, {}, {});
+        }
+    }
+    if (m_gitEnabled || m_appImagesEnabled) {
+        for (const auto& app : m_appImages.apps()) {
+            add(app.source, app.release, app.update);
+        }
+    }
+    m_notes.keep(installed);
 }
 
 void Backend::findSecondCopies() {
