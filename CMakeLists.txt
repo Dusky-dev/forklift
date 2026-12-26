@@ -275,6 +275,8 @@ set(PI_QML_FILES
     qml/SettingsTags.qml
     qml/CodeView.qml
     qml/PlainText.qml
+    qml/CopyText.qml
+    qml/LogView.qml
     qml/Heading.qml
     qml/SectionTitle.qml
     qml/Muted.qml

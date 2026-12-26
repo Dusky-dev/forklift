@@ -299,6 +299,27 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.dismiss();
 
     // Python packages are removed by different programs in one operation.
+    QString shown;  // the log as the dialog puts it together
+    QObject::connect(&tx, &Transaction::logCleared, &tx, [&shown] { shown.clear(); });
+    QObject::connect(&tx, &Transaction::logChanged, &tx, [&shown](const QString& added, int dropped) {
+        shown += shown.isEmpty() ? added : u'\n' + added;
+        shown.remove(0, dropped);
+    });
+    const auto logged = [&tx] {
+        QStringList lines;
+        for (int i = 0; i < tx.log()->rowCount(); ++i) {
+            lines << tx.log()->index(i, 0).data().toString();
+        }
+        return lines.join(u'\n');
+    };
+    script("long", "i=0\nwhile [ $i -lt 12000 ]; do i=$((i + 1)); echo $i; done");
+    tx.preparePython(Transaction::PythonRemove, {{u"six"_s, u"2"_s, true, true, true}}, {{u"long"_s, {}, {}}}, {});
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.log()->rowCount() == 5000);
+    CHECK(shown.endsWith(u"\n12000"_s));
+    CHECK(shown == logged());
+    tx.dismiss();
     script("uv", "echo \"uv $UV_TOOL_DIR $*\"");
     script("pip", "echo \"pip $UV_TOOL_DIR $*\"\ncase \"$*\" in *broken*) exit 1;; esac");
     const python::Run ruff{u"uv"_s, {u"tool"_s, u"uninstall"_s, u"ruff"_s}, {u"UV_TOOL_DIR=/tools"_s}};

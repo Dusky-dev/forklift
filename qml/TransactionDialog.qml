@@ -19,11 +19,22 @@ Dialog {
     readonly property bool awaitsNotice: upgrade && Backend.updateNotice.checking
     readonly property bool failedSilently: phase === Transaction.Finished && !tx.success && tx.failureReason.length === 0
     property bool showLog: false
+    readonly property bool logShown: showLog || failedSilently
+    readonly property real windowWidth: Overlay.overlay?.width ?? 760
+    readonly property real windowHeight: Overlay.overlay?.height ?? 520
 
     visible: phase !== Transaction.Idle
-    onVisibleChanged: if (visible) showLog = false
+    onVisibleChanged: {
+        if (visible) {
+            showLog = false
+            body.forceActiveFocus()
+        }
+    }
+    // hiding the log would take the keyboard along
+    onLogShownChanged: if (visible && !logShown) body.forceActiveFocus()
     closePolicy: Popup.NoAutoClose
-    maxWidth: 640
+    // output has long lines, and a list only needs some more room in a large window
+    maxWidth: phase === Transaction.Idle ? 640 : Math.max(640, logShown ? windowWidth * 0.75 : Math.min(860, windowWidth * 0.5))
 
     contentItem: Column {
         id: body
@@ -41,6 +52,7 @@ Dialog {
         }
 
         Heading {
+            id: heading
             width: body.width
             text: root.tx.title
             elide: Text.ElideRight
@@ -84,7 +96,7 @@ Dialog {
             id: preview
             visible: root.reviewing
             width: body.width
-            height: Math.min(contentHeight, Math.max(100, (root.Overlay.overlay?.height ?? 520)
+            height: Math.min(contentHeight, Math.max(100, root.windowHeight
                 - 200 - (warning.visible ? warning.height + body.spacing : 0)))
             contentWidth: availableWidth
             clip: true
@@ -153,7 +165,7 @@ Dialog {
                 id: extraList
                 visible: extras.visible && extras.checked
                 width: confirm.width
-                height: Math.min(contentHeight, 168)
+                height: Math.min(contentHeight, Math.max(168, root.windowHeight * 0.25))
                 clip: true
                 model: root.tx.optionals
                 boundsBehavior: Flickable.StopAtBounds
@@ -245,21 +257,19 @@ Dialog {
 
                 ScrollBar.vertical: ScrollBar {}
 
-                PlainText {
+                CopyText {
                     id: planError
                     width: confirm.width - Look.gutter
                     text: root.tx.planError
                     color: Look.danger
-                    wrapMode: Text.WordWrap
                 }
             }
 
-            Muted {
+            CopyText {
                 visible: !root.hasPlanError
                 width: confirm.width
                 text: root.awaitsNotice ? qsTr("Looking for an update notice…") : root.tx.summary
-                font.pixelSize: Look.fontBody
-                wrapMode: Text.WordWrap
+                color: Look.textMuted
             }
 
             Column {
@@ -290,7 +300,7 @@ Dialog {
             ListView {
                 visible: changes.visible && changes.checked
                 width: confirm.width
-                height: Math.min(contentHeight, 224)
+                height: Math.min(contentHeight, Math.max(224, root.windowHeight * 0.45))
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.tx.plan
@@ -374,71 +384,49 @@ Dialog {
                 }
             }
 
-            PlainText {
+            CopyText {
+                id: result
                 visible: root.phase === Transaction.Finished
                 width: progressArea.width
                 text: root.tx.success ? qsTr("Done.")
                     : root.tx.failureReason.length > 0 ? root.tx.failureReason : qsTr("The operation did not complete.")
-                wrapMode: Text.WordWrap
                 color: root.tx.success ? Look.accent : Look.danger
                 font.pixelSize: Look.fontTitle
                 font.weight: Font.DemiBold
             }
 
             SecondCopyNotice {
+                id: copies
                 visible: root.phase === Transaction.Finished && root.tx.success && Backend.secondCopies.length > 0
                 width: progressArea.width
             }
 
             Muted {
+                id: lastLine
                 visible: root.phase === Transaction.Running
                 width: progressArea.width
                 text: root.tx.lastLine
                 elide: Text.ElideRight
             }
 
-            Rectangle {
+            LogView {
+                id: logView
                 // open by default only when the log is the sole explanation of a failure
-                visible: root.showLog || root.failedSilently
+                visible: root.logShown
+                source: root.tx
                 width: progressArea.width
-                height: 240
-                radius: Look.radiusSmall
-                color: Look.window
-                border.width: 1
-                border.color: Look.border
+                height: Math.max(120, Math.min(root.windowHeight * 0.6, root.windowHeight - 80 - 2 * root.padding - logView.others))
 
-                ListView {
-                    id: logView
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    leftMargin: 10
-                    rightMargin: 10
-                    topMargin: 10
-                    bottomMargin: 10
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    reuseItems: true
-                    model: root.tx.log
-
-                    ScrollBar.vertical: ScrollBar {}
-
-                    delegate: PlainText {
-                        required property string display
-
-                        width: logView.width - 20
-                        text: display
-                        font.family: "monospace"
-                        font.pixelSize: Look.fontSmall
-                        wrapMode: Text.WrapAnywhere
-                    }
-
-                    // rows get their text only after they are inserted, so wait until they are laid out
-                    onCountChanged: Qt.callLater(positionViewAtEnd)
-                }
+                /// what is above and below it
+                readonly property real others: heading.height + buttons.height + 2 * body.spacing + progressArea.spacing
+                    + (progress.visible ? progress.height + lastLine.height + progressArea.spacing : 0)
+                    + (result.visible ? result.height : 0)
+                    + (copies.visible ? copies.height + progressArea.spacing : 0)
             }
         }
 
         Row {
+            id: buttons
             anchors.right: body.right
             spacing: 10
 
@@ -450,7 +438,7 @@ Dialog {
             }
 
             PillButton {
-                visible: root.showLog && logView.count > 0
+                visible: root.logShown && !logView.empty
                 tone: "soft"
                 text: qsTr("Copy log")
                 onClicked: root.tx.copyLog()
