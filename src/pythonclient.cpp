@@ -236,6 +236,31 @@ QString PythonClient::obstacle(const QString& key) const {
     return {};
 }
 
+QString PythonClient::fixedReason(const QString& key) const {
+    const auto app = package(key);
+    switch (python::fixedReason(app)) {
+    case python::Fixed::Command:
+        return tr("Nothing can be added now, because another program has put its own command in place of one of its commands (%1), and uv would write over that.").arg(app.lost.join(", "_L1));
+    case python::Fixed::Request:
+        return tr("Nothing can be added from here, because it was installed with options that would get lost. Use uv in a terminal for that.");
+    case python::Fixed::Root:
+    case python::Fixed::Broken:
+    case python::Fixed::No: break;
+    }
+    return {};
+}
+
+bool PythonClient::canAdd(const QString& key, const QString& name) const {
+    const auto role = part(key, name).role;
+    return canExtend(key) && (role.isEmpty() || (package(key).origin == "uv"_L1 && role != "app"_L1 && role != "added"_L1));
+}
+
+PythonPart PythonClient::part(const QString& key, const QString& name) const {
+    const auto parts = package(key).inside;
+    const auto found = std::ranges::find(parts, python::normalized(name), &PythonPart::id);
+    return found != parts.end() ? *found : PythonPart();
+}
+
 QString PythonClient::consequences(const QStringList& keys, bool replaced) const {
     constexpr qsizetype SHOWN = 12;
     const auto listed = [](const QStringList& names) {

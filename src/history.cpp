@@ -28,6 +28,7 @@ constexpr std::array FIELDS{
     std::pair{"page"_L1, &HistoryItem::page},
     std::pair{"request"_L1, &HistoryItem::request},
     std::pair{"place"_L1, &HistoryItem::place},
+    std::pair{"environment"_L1, &HistoryItem::environment},
     std::pair{"kept"_L1, &HistoryItem::kept},
 };
 

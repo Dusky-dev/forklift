@@ -52,7 +52,9 @@ QString requestFor(const PythonPackage& package) {
 QStringList withOthers(const PythonPackage& package) {
     QStringList arguments;
     for (const auto& other : package.with) {
-        arguments << u"--with"_s << other;
+        const auto known    = python::parseRequirement(other);
+        const bool commands = known && package.commandsFrom.contains(known->key);
+        arguments << (commands ? u"--with-executables-from"_s : u"--with"_s) << other;
     }
     return arguments;
 }
@@ -192,6 +194,19 @@ bool canRepair(const PythonPackage& package, const QList<PythonPackage>& package
     });
 }
 
+Fixed fixedReason(const PythonPackage& app) {
+    if (app.system) {
+        return Fixed::Root;
+    }
+    if (isPip(app) || app.status != "wanted"_L1 || obstacle(app, {}) == Obstacle::Name) {
+        return Fixed::Broken;
+    }
+    if (isPipx(app)) {
+        return Fixed::No;
+    }
+    return !app.lost.isEmpty() ? Fixed::Command : app.request.isEmpty() || app.tuned ? Fixed::Request : Fixed::No;
+}
+
 QList<PythonPackage> Changes::uninstalled() const {
     auto all = remove + move;
     std::ranges::copy_if(repair, std::back_inserter(all), isPip);
@@ -227,6 +242,25 @@ QList<Run> changeRuns(const Changes& changes, const QString& current, const QStr
             runs << Run{u"uv"_s, QStringList{u"tool"_s, u"install"_s, u"--reinstall"_s, requestFor(package) + package.pin} + withOthers(package), inFolderOf(package)};
         } else if (isPipx(package)) {
             runs << Run{u"pipx"_s, {u"reinstall"_s, environmentName(package)}, inFolderOf(package)};
+        }
+    }
+    for (const auto& [package, add, remove] : changes.environments) {
+        if (isUv(package)) {
+            // it has no command for this: the app is asked for again, with all that is to be in there. The versions stay.
+            auto app = package;
+            app.with.removeIf([&remove](const QString& other) {
+                const auto known = parseRequirement(other);
+                return known && remove.contains(known->key);
+            });
+            app.with << add;
+            runs << Run{u"uv"_s, QStringList{u"tool"_s, u"install"_s, requestFor(app) + app.pin} + withOthers(app) + (app.wantedPython.isEmpty() ? QStringList() : QStringList{u"--python"_s, app.wantedPython}), inFolderOf(app)};
+            continue;
+        }
+        if (!remove.isEmpty()) {
+            runs << Run{u"pipx"_s, QStringList{u"uninject"_s, environmentName(package)} + remove, inFolderOf(package)};
+        }
+        if (!add.isEmpty()) {
+            runs << Run{u"pipx"_s, QStringList{u"inject"_s, environmentName(package)} + add, inFolderOf(package)};
         }
     }
     return runs;

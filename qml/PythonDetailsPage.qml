@@ -20,6 +20,8 @@ ScrollPage {
     readonly property bool pending: isPending([key], Backend.pendingPython)
     readonly property bool leftoversPending: isPending(removal.leftovers, Backend.pendingPython)
     readonly property var unmet: pkg.needs.filter(link => !link.fits && !link.optional)
+    readonly property bool canExtend: extendable(key, Backend.python.revision)
+    readonly property string app: pkg.name
     readonly property bool ownEnvironment: pkg.origin === "pipx" || pkg.origin === "uv"
 
     // `revision` only makes the binding look the package up again after a change.
@@ -29,6 +31,10 @@ ScrollPage {
 
     function consider(key: string, revision: int): pythonRemoval {
         return Backend.python.removal([key])
+    }
+
+    function extendable(key: string, revision: int): bool {
+        return Backend.python.canExtend(key)
     }
 
     function isPending(keys: list<string>, pending: var): bool {
@@ -264,6 +270,157 @@ ScrollPage {
                 }
             }
         }
+    }
+
+    Column {
+        id: environment
+
+        readonly property var changes: Backend.pendingPython.filter(item => item.environment === root.key)
+        readonly property var added: root.pkg.inside.filter(part => part.role === "added")
+        readonly property var others: root.pkg.inside.filter(part => part.role === "needed" || part.role === "stray")
+        readonly property int shown: 8
+        property bool all: false
+
+        visible: root.ownEnvironment && root.pkg.inside.length > 0
+        width: parent.width
+        spacing: 10
+
+        component Part: Item {
+            id: part
+
+            property string name
+            property string version
+            property string note
+            property string action
+            property bool marked: false
+            signal triggered
+
+            width: environment.width
+            height: action.length > 0 ? 40 : 28
+
+            PlainText {
+                id: partName
+                anchors.verticalCenter: part.verticalCenter
+                width: Math.min(implicitWidth, part.width * 0.4)
+                text: part.name
+                font.weight: part.action.length > 0 ? Font.DemiBold : Font.Normal
+                elide: Text.ElideRight
+            }
+            Muted {
+                anchors.left: partName.right
+                anchors.leftMargin: 8
+                anchors.right: partButton.visible ? partButton.left : part.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: part.verticalCenter
+                text: [part.version, part.note].filter(text => text.length > 0).join(" · ")
+                color: part.marked ? Look.accent : Look.textMuted
+                elide: Text.ElideRight
+            }
+            PillButton {
+                id: partButton
+                visible: part.action.length > 0
+                anchors.right: part.right
+                anchors.verticalCenter: part.verticalCenter
+                size: "small"
+                tone: "soft"
+                text: part.action
+                Accessible.name: part.action + ": " + part.name
+                onClicked: part.triggered()
+            }
+        }
+
+        SectionTitle {
+            text: qsTr("In its environment")
+        }
+
+        Muted {
+            width: Math.min(parent.width, Look.textMaxWidth)
+            text: environment.added.length > 0 ? qsTr("Added by you:")
+                : qsTr("You can add more packages, such as plugins. They go only to %1, and stay when it is updated.").arg(root.app)
+            wrapMode: Text.WordWrap
+        }
+
+        Repeater {
+            model: environment.added
+
+            Part {
+                required property pythonPart modelData
+                readonly property bool leaving: environment.changes.some(item => item.action === "take" && item.key === root.key + ":" + modelData.id)
+
+                name: modelData.name
+                version: modelData.version
+                note: leaving ? (modelData.neededBy.length > 0 ? qsTr("no longer added by you, but %1 needs it").arg(modelData.neededBy[0]) : qsTr("will be taken out"))
+                    : modelData.summary
+                marked: leaving
+                action: !root.canExtend || root.action.length > 0 ? "" : leaving ? qsTr("Keep") : qsTr("Take out")
+                onTriggered: {
+                    if (leaving)
+                        Backend.setPythonPending([root.key + ":" + modelData.id], "");
+                    else
+                        Backend.takeFromPythonApp(root.key, modelData.id);
+                }
+            }
+        }
+
+        Repeater {
+            model: environment.changes.filter(item => item.action === "add")
+
+            Part {
+                required property pendingPython modelData
+
+                name: modelData.name
+                note: qsTr("will be added")
+                marked: true
+                action: qsTr("Undo")
+                onTriggered: Backend.setPythonPending([modelData.key], "")
+            }
+        }
+
+        PillButton {
+            visible: root.canExtend && root.action.length === 0
+            size: "small"
+            text: qsTr("Add a package…")
+            onClicked: addDialog.open()
+        }
+
+        Notice {
+            width: parent.width
+            text: root.known ? Backend.python.fixedReason(root.pkg.key) : ""
+        }
+
+        Muted {
+            visible: environment.others.length > 0
+            topPadding: 6
+            width: Math.min(parent.width, Look.textMaxWidth)
+            text: qsTr("Came along with these (%1), and can't be taken out on their own:").arg(environment.others.length)
+            wrapMode: Text.WordWrap
+        }
+
+        Repeater {
+            model: environment.all ? environment.others : environment.others.slice(0, environment.shown)
+
+            Part {
+                required property pythonPart modelData
+
+                name: modelData.name
+                version: modelData.version
+                note: modelData.role === "stray" ? qsTr("nothing in there needs it") : qsTr("for %1").arg(modelData.neededBy.join(", "))
+            }
+        }
+
+        PillButton {
+            visible: environment.others.length > environment.shown
+            size: "small"
+            tone: "soft"
+            text: environment.all ? qsTr("Show fewer") : qsTr("Show all %1").arg(environment.others.length)
+            onClicked: environment.all = !environment.all
+        }
+    }
+
+    PythonInstallDialog {
+        id: addDialog
+        environment: root.key
+        app: root.app
     }
 
     Column {

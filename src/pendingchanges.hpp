@@ -35,13 +35,19 @@ struct PendingPython {
     Q_PROPERTY(QString summary MEMBER summary FINAL)
     Q_PROPERTY(QString origin MEMBER origin FINAL)
     Q_PROPERTY(QString action MEMBER action FINAL)
+    Q_PROPERTY(QString environment MEMBER environment FINAL)
+    Q_PROPERTY(QString app MEMBER app FINAL)
 
  public:
-    QString key;  ///< of the PythonPackage; of a new app its name after a colon
+    QString key;  ///< of the PythonPackage; of a new app its name after a colon, and for a part of an environment both
     QString name;
     QString summary;
     QString origin;
-    QString action;  ///< "remove", "move" (from pip to uv), "repair" (install it for the current Python) or "install"
+    QString action;  ///< "remove", "move" (from pip to uv), "repair" (install it for the current Python), "install", "add" (to an environment) or "take" (out of one)
+    QString environment;  ///< the PythonPackage whose environment is to change
+    QString app;          ///< the name of that one
+
+    static QString keyIn(const QString& environment, const QString& id) { return environment + QLatin1Char(':') + id; }
 };
 
 /// What the user collected to install and remove. Pending actions survive navigation and are reconciled after a database reload.

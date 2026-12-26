@@ -75,10 +75,12 @@ AbstractButton {
             }
 
             Muted {
+                readonly property int added: row.modelData.inside.filter(part => part.role === "added").length
                 width: texts.width
                 text: [row.modelData.commands.length === 1 && row.modelData.commands[0] === row.modelData.name ? ""
                         : row.modelData.commands.length > 0 && row.modelData.commands.length <= 3 ? row.modelData.commands.join(", ")
                         : row.modelData.commands.length > 3 ? qsTr("%n command(s)", "", row.modelData.commands.length) : "",
+                    added > 0 ? qsTr("%n added", "", added) : "",
                     row.modelData.summary].filter(part => part.length > 0).join(" · ")
                 elide: Text.ElideRight
             }

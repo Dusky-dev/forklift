@@ -226,6 +226,10 @@ class Backend : public QObject {
     Q_INVOKABLE void setPythonPending(const QStringList& keys, const QString& action);
     /// Puts the app that was looked up among those to install.
     Q_INVOKABLE void queuePythonApp(const PythonProject& project);
+    /// Puts a package that was looked up among those to put into the environment of the app `key`.
+    Q_INVOKABLE void addToPythonApp(const QString& key, const PythonProject& project);
+    /// The same for taking out one that was put in, by its name.
+    Q_INVOKABLE void takeFromPythonApp(const QString& key, const QString& name);
     /// The keys of the updates that are ticked. Those that can break something are not at first.
     QStringList chosenPythonUpdates() const;
     Q_INVOKABLE void choosePythonUpdates(const QStringList& keys, bool chosen);
@@ -356,6 +360,7 @@ class Backend : public QObject {
     void prunePendingFlatpak();
     /// Takes off the Python packages that are gone.
     void prunePendingPython();
+    void changePythonApp(const QString& key, PendingPython entry, const QString& id);
     void startPython(Transaction::Kind kind, const QList<PlanEntry>& plan, QList<python::Run> runs, const QString& consequences);
     /// Makes a new folder for one Python operation, with the constraints for pip in it.
     QString pythonConstraints(const QStringList& changing);

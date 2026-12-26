@@ -3,15 +3,24 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
-// Takes the name of an app on PyPI, shows what it is and puts it in the queue
+// Takes the name of a package on PyPI, shows what it is and puts it in the queue: an app to
+// install, or something to put into the environment of an installed one
 Sheet {
     id: root
+
+    /// The key and the name of the app whose environment it is for; empty for an app of its own.
+    property string environment
+    property string app
+    readonly property bool adding: environment.length > 0
+    readonly property pythonPart inside: Backend.python.part(environment, project.name)
 
     readonly property PythonIndex index: Backend.python.index
     readonly property pythonProject project: index.project
     readonly property bool found: project.name.length > 0
     // the same app from pip would be in the way of its commands
     readonly property pythonPackage present: Backend.python.installed(project.name)
+
+    readonly property string unchecked: qsTr("Anyone can publish on PyPI, and some names are made to look like others. Check that this is the project you mean.")
 
     firstButton: nameField
     onOpened: nameField.selectAll()
@@ -23,12 +32,13 @@ Sheet {
 
         Heading {
             width: body.width
-            text: qsTr("Install a Python app")
+            text: root.adding ? qsTr("Add a package to %1").arg(root.app) : qsTr("Install a Python app")
         }
 
         Muted {
             width: body.width
-            text: qsTr("Give the exact name of an app on PyPI, such as “ruff”. PyPI has no search for programs. uv installs it for you alone, in an environment of its own.")
+            text: root.adding ? qsTr("Give the exact name of a package on PyPI, such as a plugin of %1. It goes into the environment of the app, and nothing else on the computer sees it.").arg(root.app)
+                : qsTr("Give the exact name of an app on PyPI, such as “ruff”. PyPI has no search for programs. uv installs it for you alone, in an environment of its own.")
             font.pixelSize: Look.fontBody
             lineHeight: 1.25
             wrapMode: Text.WordWrap
@@ -37,7 +47,7 @@ Sheet {
         Notice {
             width: body.width
             tone: Notice.Warning
-            text: Backend.python.uvAvailable ? "" : qsTr("This needs the package “uv”, which is not installed.")
+            text: root.adding || Backend.python.uvAvailable ? "" : qsTr("This needs the package “uv”, which is not installed.")
 
             PillButton {
                 size: "small"
@@ -114,12 +124,14 @@ Sheet {
 
         Notice {
             width: body.width
-            tone: root.present.name.length > 0 ? Notice.Warning : Notice.Info
+            tone: !root.adding && root.present.name.length > 0 ? Notice.Warning : Notice.Info
             text: !root.found ? ""
+                : root.adding && root.inside.name.length > 0 ? qsTr("Version %1 is in there already.").arg(root.inside.version)
+                : root.adding ? root.unchecked
                 : root.present.origin === "uv" ? qsTr("uv has installed it already.")
                 : root.present.name.length > 0 ? qsTr("It is already installed with %1. Two copies would want the same commands.").arg(root.present.origin === "pipx" ? "pipx" : "pip")
                     + (Backend.python.canMove(root.present.key) ? " " + qsTr("You can move that one to uv on its page.") : "")
-                : qsTr("Anyone can publish on PyPI, and some names are made to look like others. Check that this is the project you mean.")
+                : root.unchecked
         }
 
         Row {
@@ -133,10 +145,13 @@ Sheet {
             }
 
             PillButton {
-                enabled: root.found && root.present.name.length === 0 && Backend.python.uvAvailable
-                text: qsTr("Install")
+                enabled: root.found && (root.adding ? root.inside.name.length === 0 : root.present.name.length === 0 && Backend.python.uvAvailable)
+                text: root.adding ? qsTr("Add") : qsTr("Install")
                 onClicked: {
-                    Backend.queuePythonApp(root.project);
+                    if (root.adding)
+                        Backend.addToPythonApp(root.environment, root.project);
+                    else
+                        Backend.queuePythonApp(root.project);
                     root.close();
                 }
             }

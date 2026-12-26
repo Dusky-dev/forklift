@@ -612,6 +612,75 @@ class TestPython : public QObject {
         QVERIFY(read("[tool]\nrequirements = [{ name = \"httpie\" }]\nconstraints = [{ name = \"six\", specifier = \"<2\" }]\n").request.isEmpty());
     }
 
+    void insideEnvironments() {
+        Computer computer;
+        const auto add = [&computer](const Computer::Package& package) { computer.add(u"uv/httpie"_s, package); };
+        add({.name = "httpie", .needs = {"requests[socks]>=2", "gone>1"}, .requested = false, .commands = {"http"}});
+        add({.name = "requests", .needs = {"pysocks; extra == 'socks'"}, .requested = false, .version = "2.3"});
+        add({.name = "PySocks", .requested = false});
+        add({.name = "Rich", .needs = {"requests>=3"}, .requested = false});
+        add({.name = "cowsay", .requested = false});
+        add({.name = "stray", .needs = {"cowsay", "nothing"}});
+        QVERIFY(QFile::link(computer.path("usr/bin/python3.14"), computer.path("uv/httpie/bin/python")));
+        const auto receipt = [&computer](const QByteArray& rest) {
+            write(computer.path("uv/httpie/uv-receipt.toml"), "[tool]\nrequirements = [{ name = \"httpie\", specifier = \"==1.0\" }, { name = \"rich\", specifier = \"<14\" }, { name = \"cowsay\" }]\n" + rest);
+            return computer.scan().value(0);
+        };
+        const auto app = receipt("entrypoints = [\n    { name = \"cowsay\", install-path = \"/x/cowsay\", from = \"cowsay\" },\n    { name = \"http\", install-path = \"/x/http\", from = \"httpie\" },\n]\n");
+        QStringList roles;
+        for (const auto& part : app.inside) {
+            roles << part.name + u' ' + part.role;
+        }
+        QCOMPARE(roles, (QStringList{u"cowsay added"_s, u"httpie app"_s, u"PySocks needed"_s, u"requests needed"_s, u"Rich added"_s, u"stray stray"_s}));
+        QCOMPARE(app.inside.at(3).neededBy.size(), 2);
+        // what the stray one lacks does not matter
+        auto missing = names(app.needs);
+        missing.sort();
+        QCOMPARE(missing, (QStringList{u"gone"_s, u"requests"_s}));
+        QCOMPARE(python::fixedReason(app), python::Fixed::No);
+
+        // everything else that was asked for is asked for again
+        python::Changes changes;
+        changes.environments = {{.app = app, .add = {u"black[d]"_s}, .remove = {u"rich"_s}}};
+        const auto runs      = python::changeRuns(changes, u"3.14"_s, u"/tmp/s"_s, u"/tmp/c"_s);
+        QCOMPARE(runs.size(), 1);
+        QCOMPARE(runs.at(0).arguments, (QStringList{u"tool"_s, u"install"_s, u"httpie==1.0"_s, u"--with-executables-from"_s, u"cowsay"_s, u"--with"_s, u"black[d]"_s}));
+        QCOMPARE(runs.at(0).environment, QStringList{"UV_TOOL_DIR="_L1 + computer.path("uv")});
+
+        QCOMPARE(python::fixedReason(receipt("[tool.options]\nprerelease = \"allow\"\n")), python::Fixed::Request);
+        const auto odd = receipt("constraints = [{ name = \"six\", specifier = \"<2\" }]\n");
+        QCOMPARE(python::fixedReason(odd), python::Fixed::Request);
+        QCOMPARE(odd.inside.at(0).role, u"added"_s);
+        QVERIFY(QFile::remove(computer.path("uv/httpie/bin/python")));
+        QCOMPARE(python::fixedReason(receipt({})), python::Fixed::Broken);
+    }
+
+    void insidePipx() {
+        Computer computer;
+        computer.add(u"pipx/black-old"_s, {.name = "black", .needs = {"click"}, .commands = {"black"}});
+        computer.add(u"pipx/black-old"_s, {.name = "click", .requested = false});
+        computer.add(u"pipx/black-old"_s, {.name = "six"});
+        QVERIFY(QFile::link(computer.path("usr/bin/python3.14"), computer.path("pipx/black-old/bin/python")));
+        QVERIFY(write(computer.path("pipx/black-old/pipx_metadata.json"),
+            "{\"main_package\": {\"package\": \"black\", \"apps\": [\"black\"]}, \"injected_packages\": {\"six\": {\"package\": \"six\", \"package_or_url\": \"six<2\", \"apps\": []}}}"));
+        const auto app = computer.scan().value(0);
+        QCOMPARE(app.inside.size(), 3);
+        QCOMPARE(app.inside.at(2).role, u"added"_s);
+        QCOMPARE(app.with, QStringList{u"six<2"_s});
+        QCOMPARE(python::fixedReason(app), python::Fixed::No);
+        python::Changes changes;
+        changes.environments = {{.app = app, .add = {u"rich"_s, u"toolz"_s}, .remove = {u"six"_s}}};
+        const auto runs      = python::changeRuns(changes, u"3.14"_s, u"/tmp/s"_s, u"/tmp/c"_s);
+        QCOMPARE(runs.size(), 2);
+        QCOMPARE(runs.at(0).arguments, (QStringList{u"uninject"_s, u"black-old"_s, u"six"_s}));
+        QCOMPARE(runs.at(1).arguments, (QStringList{u"inject"_s, u"black-old"_s, u"rich"_s, u"toolz"_s}));
+
+        Computer other;
+        other.user({.name = "black", .commands = {"black"}});
+        QCOMPARE(python::fixedReason(other.scan().value(0)), python::Fixed::Broken);
+        QCOMPARE(python::fixedReason({}), python::Fixed::Broken);
+    }
+
     void moving() {
         Computer computer;
         computer.user({.name = "black", .needs = {"aiohttp; extra == 'd'", "colorama; extra == 'win' and sys_platform == 'win32'"}, .commands = {"black"}});

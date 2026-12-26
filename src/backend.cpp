@@ -523,7 +523,8 @@ void Backend::setPythonPending(const QStringList& keys, const QString& action) {
             || (action == "repair"_L1 && m_python.canRepair(key));
         const auto queued = std::ranges::find(m_pending.python, key, &PendingPython::key);
         if (allowed && queued == m_pending.python.end()) {
-            m_pending.python.append({key, package.name, package.summary, package.origin, action});
+            m_pending.python.removeIf([&key](const PendingPython& entry) { return entry.environment == key; });
+            m_pending.python.append({key, package.name, package.summary, package.origin, action, {}, {}});
         } else if (allowed && queued->action != action) {
             queued->action = action;
         } else if (action.isEmpty() && queued != m_pending.python.end()) {
@@ -544,7 +545,35 @@ void Backend::queuePythonApp(const PythonProject& project) {
         return;
     }
     m_pending.python.removeIf([&key](const PendingPython& entry) { return entry.key == key; });
-    m_pending.python.append({key, project.request, project.summary, u"uv"_s, u"install"_s});
+    m_pending.python.append({key, project.request, project.summary, u"uv"_s, u"install"_s, {}, {}});
+    emit pendingChanged();
+}
+
+void Backend::addToPythonApp(const QString& key, const PythonProject& project) {
+    const auto id = python::normalized(project.name);
+    if (!project.request.isEmpty() && m_python.canAdd(key, id)) {
+        changePythonApp(key, {{}, project.request, project.summary, {}, u"add"_s, {}, {}}, id);
+    }
+}
+
+void Backend::takeFromPythonApp(const QString& key, const QString& name) {
+    const auto part = m_python.part(key, name);
+    if (m_python.canExtend(key) && part.role == "added"_L1) {
+        changePythonApp(key, {{}, part.name, part.summary, {}, u"take"_s, {}, {}}, part.id);
+    }
+}
+
+void Backend::changePythonApp(const QString& key, PendingPython entry, const QString& id) {
+    if (std::ranges::contains(m_pending.python, key, &PendingPython::key)) {
+        return;  // the app itself is to change
+    }
+    const auto app    = m_python.package(key);
+    entry.key         = PendingPython::keyIn(key, id);
+    entry.origin      = app.origin;
+    entry.environment = key;
+    entry.app         = app.name;
+    m_pending.python.removeIf([&entry](const PendingPython& other) { return other.key == entry.key; });
+    m_pending.python.append(entry);
     emit pendingChanged();
 }
 
@@ -577,12 +606,38 @@ void Backend::applyPendingPython() {
     QStringList keys;
     QStringList moved;
     QList<PlanEntry> plan;
-    bool installs = false;
+    bool installs  = false;
+    bool downloads = false;
+    QStringList taken;
+    QStringList kept;
     for (const auto& entry : std::as_const(m_pending.python)) {
+        if (!entry.environment.isEmpty()) {
+            const auto app = m_python.package(entry.environment);
+            const auto id  = entry.key.sliced(entry.environment.size() + 1);
+            const bool add = entry.action == "add"_L1;
+            if (app.name.isEmpty()) {
+                continue;
+            }
+            auto change = std::ranges::find(changes.environments, app.key, [](const python::EnvironmentChange& other) { return other.app.key; });
+            if (change == changes.environments.end()) {
+                change = changes.environments.insert(changes.environments.end(), {.app = app, .add = {}, .remove = {}});
+            }
+            (add ? change->add : change->remove) << (add ? entry.name : id);
+            const auto shown = tr("%1 in %2").arg(entry.name, app.name);
+            const auto part  = m_python.part(app.key, id);
+            plan.append({shown, part.version, true, !add, !add});
+            installs  = true;
+            downloads = downloads || add;
+            if (!add) {
+                (part.neededBy.isEmpty() ? taken : kept) << shown;
+            }
+            continue;
+        }
         if (entry.action == "install"_L1) {
             changes.install << entry.name;
             plan.append({entry.name, {}, true, false, false});
-            installs = true;
+            installs  = true;
+            downloads = true;
             continue;
         }
         const auto package = m_python.package(entry.key);
@@ -592,7 +647,8 @@ void Backend::applyPendingPython() {
         }
         (remove ? changes.remove : entry.action == "move"_L1 ? changes.move : changes.repair) << package;
         plan.append({package.name, package.version, true, remove, remove});
-        installs = installs || !remove;
+        installs  = installs || !remove;
+        downloads = downloads || !remove;
         if (entry.action == "move"_L1) {
             moved << package.name;
         }
@@ -601,11 +657,24 @@ void Backend::applyPendingPython() {
         keys << package.key;
     }
     QStringList texts;
-    if (installs) {
+    if (downloads) {
         texts << tr("What is installed is downloaded for your user. Nobody has checked it, and installing a package can run its code. An app from uv has an environment of its own.");
     }
     if (!moved.isEmpty()) {
         texts << tr("These move from pip to uv, once uv has shown that it can install them: %1. Your own scripts can't import them any more.").arg(moved.join(", "_L1));
+    }
+    if (!changes.environments.isEmpty()) {
+        QStringList apps;
+        for (const auto& change : std::as_const(changes.environments)) {
+            apps << change.app.name;
+        }
+        texts << tr("The environments of these apps change: %1. The apps keep their version. If what is added does not fit in there, it is not put in.").arg(apps.join(", "_L1));
+    }
+    if (!taken.isEmpty()) {
+        texts << tr("These are taken out, together with what only they needed: %1. An app that uses one of them as a plugin loses that part.").arg(taken.join(", "_L1));
+    }
+    if (!kept.isEmpty()) {
+        texts << tr("These stay in there as long as others in there need them, but no longer because you asked for them: %1.").arg(kept.join(", "_L1));
     }
     if (!keys.isEmpty()) {
         texts << m_python.consequences(keys, !changes.move.isEmpty() || !changes.repair.isEmpty());
@@ -657,6 +726,11 @@ void Backend::prunePendingPython() {
             return std::ranges::any_of(m_python.packages(), [&entry](const PythonPackage& package) {
                 return package.origin == "uv"_L1 && u':' + python::normalized(package.name) == entry.key;
             });
+        }
+        if (!entry.environment.isEmpty()) {
+            const auto id = entry.key.sliced(entry.environment.size() + 1);
+            return entry.action == "add"_L1 ? !m_python.canAdd(entry.environment, id)
+                                            : !m_python.canExtend(entry.environment) || m_python.part(entry.environment, id).role != "added"_L1;
         }
         return !(entry.action == "move"_L1 ? m_python.canMove(entry.key) : entry.action == "repair"_L1 ? m_python.canRepair(entry.key) : m_python.canRemove(entry.key));
     });
@@ -1058,6 +1132,26 @@ void Backend::rememberBefore() {
     case Transaction::PythonApply:
         m_pythonBefore.clear();
         for (const auto& entry : std::as_const(m_pending.python)) {
+            if (!entry.environment.isEmpty()) {
+                const auto app  = m_python.package(entry.environment);
+                const bool take = entry.action == "take"_L1;
+                HistoryItem item;
+                item.kind        = u"python"_s;
+                item.name        = entry.key.sliced(entry.environment.size() + 1);
+                item.title       = tr("%1 in %2").arg(entry.name, entry.app);
+                item.summary     = entry.summary;
+                item.source      = entry.origin;
+                item.version     = m_python.part(entry.environment, item.name).version;
+                item.environment = entry.environment;
+                // as it was asked for, which may have been a certain version
+                const auto asked = std::ranges::find_if(app.with, [&item](const QString& other) {
+                    const auto known = python::parseRequirement(other);
+                    return known && known->key == item.name;
+                });
+                item.request = !take || asked == app.with.end() ? entry.name : *asked;
+                m_pythonBefore.append({item, entry.key, take});
+                continue;
+            }
             const bool removal = entry.action == "remove"_L1;
             if (!removal && entry.action != "install"_L1) {
                 continue;  // it stays installed
@@ -1168,7 +1262,8 @@ void Backend::recordPython() {
     }
     HistoryRun run{.time = QDateTime::currentSecsSinceEpoch(), .added = {}, .removed = {}};
     for (const auto& [item, key, removal] : std::exchange(m_pythonBefore, {})) {
-        if (removal && m_python.package(key).name.isEmpty()) {
+        const bool gone = item.environment.isEmpty() ? m_python.package(key).name.isEmpty() : !isBack(item, 0, 0, 0);
+        if (removal && gone) {
             run.removed << item;
         } else if (!removal && isBack(item, 0, 0, 0)) {
             run.added << item;
@@ -1189,6 +1284,9 @@ bool Backend::isBack(const HistoryItem& item, int /*packages*/, int /*flatpaks*/
     if (item.kind == "flatpak"_L1) {
         return m_flatpak.app(item.name, {}).installed;
     }
+    if (!item.environment.isEmpty()) {
+        return m_python.part(item.environment, item.name).role == "added"_L1;
+    }
     if (item.kind == "python"_L1) {
         return std::ranges::any_of(m_python.packages(), [&item](const PythonPackage& package) {
             return python::normalized(package.name) == item.name && item.isCopy(package.origin, package.location);
@@ -1199,7 +1297,7 @@ bool Backend::isBack(const HistoryItem& item, int /*packages*/, int /*flatpaks*/
 }
 
 QString Backend::otherCopy(const HistoryItem& item, int python) const {
-    if (item.kind != "python"_L1 || isBack(item, 0, 0, python)
+    if (item.kind != "python"_L1 || !item.environment.isEmpty() || isBack(item, 0, 0, python)
         || std::ranges::none_of(m_python.packages(), [&item](const PythonPackage& package) { return python::normalized(package.name) == item.name; })) {
         return {};
     }
@@ -1212,7 +1310,8 @@ bool Backend::isReturning(const HistoryItem& item) const {
         return isFlatpakPending(item.name, {});
     }
     if (item.kind == "python"_L1) {
-        return std::ranges::contains(m_pending.python, u':' + item.name, &PendingPython::key);
+        const auto queued = std::ranges::find(m_pending.python, PendingPython::keyIn(item.environment, item.name), &PendingPython::key);
+        return queued != m_pending.python.end() && queued->action != "take"_L1;
     }
     return m_pending.install.contains(item.name) || std::ranges::contains(m_pending.aur, item.name, &AurPackage::name);
 }
@@ -1238,7 +1337,14 @@ void Backend::putBack(const QList<HistoryItem>& items) {
                 project.name    = item.name;
                 project.request = item.request;
                 project.summary = item.summary;
-                queuePythonApp(project);
+                if (item.environment.isEmpty()) {
+                    queuePythonApp(project);
+                } else {
+                    addToPythonApp(item.environment, project);
+                    if (!isReturning(item)) {
+                        emit notice(tr("%1 can't be put back now. Look at the page of the app it was in.").arg(item.title));
+                    }
+                }
             }
         } else if (m_list.find(item.name) != nullptr) {
             packages << item.name;
@@ -1257,7 +1363,7 @@ void Backend::putBack(const QList<HistoryItem>& items) {
 void Backend::keepRemoved(const HistoryItem& item) {
     const bool any = item.kind == "flatpak"_L1
         ? m_pending.flatpak.removeIf([&item](const PendingFlatpak& app) { return app.is(item.name, {}); }) > 0
-        : item.kind == "python"_L1 ? m_pending.python.removeIf([&item](const PendingPython& entry) { return entry.key == u':' + item.name; }) > 0
+        : item.kind == "python"_L1 ? m_pending.python.removeIf([&item](const PendingPython& entry) { return entry.key == PendingPython::keyIn(item.environment, item.name); }) > 0
                                    : m_pending.install.removeAll(item.name) + m_pending.aur.removeIf([&item](const AurPackage& package) { return package.name == item.name; }) > 0;
     if (any) {
         emit pendingChanged();
