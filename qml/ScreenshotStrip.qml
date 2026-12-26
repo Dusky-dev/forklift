@@ -17,8 +17,13 @@ ListView {
 
         required property string modelData
 
+        // a README shows buttons and other small things too
+        readonly property bool useless: shot.status === Image.Error
+            || (shot.status === Image.Ready && (shot.implicitWidth < 200 || shot.implicitHeight < 150))
+
+        visible: !useless
         height: root.height
-        width: shot.status === Image.Ready ? Math.min(560, shot.implicitWidth * height / Math.max(1, shot.implicitHeight)) : 440
+        width: useless ? 0 : shot.status === Image.Ready ? Math.min(560, shot.implicitWidth * height / Math.max(1, shot.implicitHeight)) : 440
 
         Image {
             id: shot

@@ -14,7 +14,11 @@ Column {
     property string link
     property string linkText
     property alias status: statusText.text
-    property alias screenshots: strip.model
+    /// of the package itself
+    property list<string> screenshots
+    /// the package and its web page, to look for screenshots elsewhere when it has none
+    property string lookFor
+    property string lookAt
     property string description
     default property alias actions: actionColumn.data
 
@@ -130,9 +134,12 @@ Column {
         }
     }
 
-    ScreenshotStrip {
-        id: strip
+    Screenshots {
         width: root.width
+        own: root.screenshots
+        title: root.title
+        lookFor: root.unavailable.length === 0 ? root.lookFor : ""
+        lookAt: root.lookAt
     }
 
     Text {

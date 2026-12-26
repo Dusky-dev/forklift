@@ -58,7 +58,8 @@ Backend* s_instance = nullptr;
 Backend::Backend(IconProvider* icons, QObject* parent)
   : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1),
     m_neededBy(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/needed-by.json"_L1), m_aur(&m_list), m_icons(icons),
-    m_pictures(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-pictures"_L1) {
+    m_pictures(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-pictures"_L1),
+    m_screenshots(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/screenshots"_L1) {
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
@@ -69,6 +70,11 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
     m_pythonEnabled = m_settings.value(u"python/enabled"_s, false).toBool();
     m_python.setCodeFolders(m_settings.value(u"python/codeFolders"_s).toStringList());
+    m_moreScreenshots = m_settings.value(u"screenshots/more"_s, true).toBool();
+    connect(&m_screenshots, &screenshots::Finder::arrived, this, [this] {
+        ++m_screenshotRevision;
+        emit screenshotRevisionChanged();
+    });
     m_paruAvailable  = !QStandardPaths::findExecutable(u"paru"_s).isEmpty();
 
     // Only a build of the release workflow looks for its own releases; see packaging/PKGBUILD
@@ -200,6 +206,10 @@ bool Backend::store(bool& member, bool value, const QString& key, void (Backend:
     m_settings.setValue(key, value);
     emit(this->*changed)();
     return true;
+}
+
+void Backend::setMoreScreenshots(bool enabled) {
+    store(m_moreScreenshots, enabled, u"screenshots/more"_s, &Backend::moreScreenshotsChanged);
 }
 
 void Backend::setAurEnabled(bool enabled) {
@@ -853,6 +863,35 @@ void Backend::onUpdatesChecked(int exitCode, QProcess::ExitStatus status) {
     skipUpdates(m_skippedUpdates);
     ++m_revision;
     emit revisionChanged();
+}
+
+QVariantMap Backend::findScreenshots(const QString& name, const QString& title, const QString& url, bool fromReadme, int /*revision*/) {
+    if (!m_moreScreenshots || name.isEmpty()) {
+        return {};
+    }
+    screenshots::Query query{.package = name, .title = title, .appId = {}, .url = url};
+    if (const auto* pkg = m_list.find(name)) {
+        // a library has nothing to show, and a repository's package no README of its own
+        if (!pkg->foreign() && !pkg->isApp) {
+            return {};
+        }
+        query.appId = pkg->appId;
+        fromReadme  = fromReadme && pkg->foreign();
+        if (query.url.isEmpty()) {
+            query.url = pkg->url;
+        }
+    }
+    // what was installed from a project has its README there, whatever its homepage is
+    const auto projects = m_git.packages();
+    if (const auto project = std::ranges::find(projects, name, &GitPackage::name); m_gitEnabled && project != projects.end()) {
+        query.url  = u"https://"_s + project->page;
+        fromReadme = true;
+    }
+    const auto found = m_screenshots.find(query, fromReadme);
+    if (found.urls.isEmpty()) {
+        return {};
+    }
+    return {{u"urls"_s, found.urls}, {u"from"_s, found.fromFlathub ? tr("Screenshots from Flathub") : tr("Pictures from the project's page")}};
 }
 
 Package Backend::package(const QString& name) const {

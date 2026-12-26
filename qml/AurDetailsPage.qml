@@ -179,6 +179,8 @@ ScrollPage {
         title: root.info.name
         summary: root.info.description
         source: "aur"
+        lookFor: root.info.name
+        lookAt: root.info.url
         link: root.info.pageUrl
         linkText: qsTr("AUR page")
         // an update to newer source code names no version of the AUR: that one is older

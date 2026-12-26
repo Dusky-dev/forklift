@@ -74,6 +74,7 @@ struct Package {
     QString developer;
     QStringList categories;
     QStringList screenshots;
+    QString appId;  ///< of its AppStream entry or its menu entry, to find it elsewhere
 
     bool installed() const { return !installedVersion.isEmpty(); }
     bool foreign() const {

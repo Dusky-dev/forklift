@@ -126,6 +126,7 @@ AppStreamData readAppStream() {
         app.url             = component.url(AppStream::Component::UrlKindHomepage).toString();
         app.categories      = component.categories();
         app.screenshots     = catalog::screenshotUrls(component);
+        app.appId           = component.id();
         const auto icon     = catalog::iconOf(component);
 
         for (const auto& pkgname : component.packageNames()) {
@@ -168,13 +169,18 @@ std::expected<LoadResult, QString> load() {
     for (auto& pkg : databases->packages) {
         const auto found = cache.apps.constFind(pkg.name);
         const auto files = databases->appFiles.constFind(pkg.name);
-        if (files != databases->appFiles.cend() && (found == cache.apps.cend() || cache.icons.value(pkg.name).path.isEmpty())) {
+        const bool noIcon  = found == cache.apps.cend() || cache.icons.value(pkg.name).path.isEmpty();
+        const bool noShots = found == cache.apps.cend() || found->screenshots.isEmpty();
+        if (files != databases->appFiles.cend() && (noIcon || noShots)) {
             const auto app = localapps::read(pkg.name, *files);
-            if (!app.icon.name.isEmpty()) {
+            if (noIcon && !app.icon.name.isEmpty()) {
                 localIcons.insert(pkg.name, app.icon);
             }
             if (found == cache.apps.cend()) {
                 localapps::complete(pkg, app.details);
+            } else {
+                // the catalog names none, the installed app may
+                pkg.screenshots = app.details.screenshots;
             }
         }
         if (found == cache.apps.cend()) {
@@ -193,7 +199,10 @@ std::expected<LoadResult, QString> load() {
         pkg.longDescription = found->longDescription;
         pkg.developer       = found->developer;
         pkg.categories      = found->categories;
-        pkg.screenshots     = found->screenshots;
+        if (!found->screenshots.isEmpty()) {
+            pkg.screenshots = found->screenshots;
+        }
+        pkg.appId = found->appId;
     }
     return LoadResult{
         .packages = PackageList(std::move(databases->packages)),

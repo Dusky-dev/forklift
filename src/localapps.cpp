@@ -158,6 +158,7 @@ App read(const QString& package, const QStringList& files) {
         details.url             = component->url(AppStream::Component::UrlKindHomepage).toString();
         details.categories      = component->categories();
         details.screenshots     = catalog::screenshotUrls(*component);
+        details.appId           = component->id();
     }
 
     const auto name = localized(entry, u"Name"_s);
@@ -167,6 +168,9 @@ App read(const QString& package, const QStringList& files) {
         return app;
     }
     details.isApp = true;
+    if (details.appId.isEmpty()) {
+        details.appId = QFileInfo(path).completeBaseName();
+    }
     if (details.title.isEmpty()) {
         details.title = name;
     }
@@ -207,6 +211,9 @@ void complete(Package& package, const Package& details) {
     }
     if (package.screenshots.isEmpty()) {
         package.screenshots = details.screenshots;
+    }
+    if (package.appId.isEmpty()) {
+        package.appId = details.appId;
     }
 }
 

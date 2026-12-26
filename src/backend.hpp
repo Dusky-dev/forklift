@@ -15,6 +15,7 @@
 #include "pendingchanges.hpp"
 #include "projectpictures.hpp"
 #include "pythonclient.hpp"
+#include "screenshots.hpp"
 #include "neededby.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
@@ -95,6 +96,8 @@ class Backend : public QObject {
     Q_PROPERTY(CloneClient* clones READ clones CONSTANT FINAL)
     Q_PROPERTY(bool gitEnabled READ gitEnabled WRITE setGitEnabled NOTIFY gitEnabledChanged FINAL)
     Q_PROPERTY(PythonClient* python READ python CONSTANT FINAL)
+    Q_PROPERTY(bool moreScreenshots READ moreScreenshots WRITE setMoreScreenshots NOTIFY moreScreenshotsChanged FINAL)
+    Q_PROPERTY(int screenshotRevision READ screenshotRevision NOTIFY screenshotRevisionChanged FINAL)
     Q_PROPERTY(bool pythonEnabled READ pythonEnabled WRITE setPythonEnabled NOTIFY pythonEnabledChanged FINAL)
     /// The app was started with an AppImage file to add.
     Q_PROPERTY(bool hasStartupFile READ hasStartupFile NOTIFY startupFileChanged FINAL)
@@ -169,6 +172,9 @@ class Backend : public QObject {
     void setGitEnabled(bool enabled);
     PythonClient* python() { return &m_python; }
     bool pythonEnabled() const { return m_pythonEnabled; }
+    bool moreScreenshots() const { return m_moreScreenshots; }
+    void setMoreScreenshots(bool enabled);
+    int screenshotRevision() const { return m_screenshotRevision; }
     void setPythonEnabled(bool enabled);
     /// Downloads package number `file` of what a link led to, for a review.
     Q_INVOKABLE void fetchOffered(int file);
@@ -194,6 +200,9 @@ class Backend : public QObject {
     QList<PendingFlatpak> pendingFlatpak() const { return m_pending.flatpak; }
     QList<PendingPython> pendingPython() const { return m_pending.python; }
     int pendingCount() const { return m_pending.count(); }
+    /// Screenshots for an app that came without any, as far as they are known by now:
+    /// "urls", and "from" saying where they are from. Ask again when screenshotRevision changes.
+    Q_INVOKABLE QVariantMap findScreenshots(const QString& name, const QString& title, const QString& url, bool fromReadme, int revision);
     Q_INVOKABLE bool isPending(const QString& name) const;
     Q_INVOKABLE void togglePending(const QString& name);
     /// Adds an AUR package for building, or one that is installed or in a repository like any other package.
@@ -293,6 +302,8 @@ class Backend : public QObject {
     void appImagesEnabledChanged();
     void gitEnabledChanged();
     void pythonEnabledChanged();
+    void moreScreenshotsChanged();
+    void screenshotRevisionChanged();
     void chosenPythonUpdatesChanged();
     void startupFileChanged();
     void pendingChanged();
@@ -352,6 +363,9 @@ class Backend : public QObject {
     UpdateNotice m_updateNotice;
     IconProvider* m_icons;
     ProjectPictures m_pictures;
+    screenshots::Finder m_screenshots;
+    int m_screenshotRevision = 0;
+    bool m_moreScreenshots   = true;
     QSet<QString> m_fromProjects;  ///< packages that came from a project
     QSettings m_settings;
     bool m_walkthroughPending{};
