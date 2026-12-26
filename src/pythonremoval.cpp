@@ -17,11 +17,13 @@ using namespace Qt::StringLiterals;
 namespace {
 
 /// pip only knows the folders of the Python it runs with. This has it look in the folder that
-/// is the first argument before all others, after pip itself is loaded: that folder may hold
-/// another pip. It runs with -s, so that it can't take the user's working copy instead.
+/// is the first argument before all others, but only for what is installed there. Nothing may be
+/// imported from it (None stands for a folder without modules): it can hold another pip, or an
+/// old uuid.py that hides Python's own. It runs with -s, so that it can't take the user's working
+/// copy of pip instead, and with -P to import nothing from the folder it is started in.
 /// pip has to take that folder for the user's own: it would look for the commands in /usr/bin
 /// otherwise, and try to delete those that pacman's copy of a package has put there.
-constexpr auto PIP_ELSEWHERE = "import site, sys; site.USER_SITE = sys.argv[1]; from pip._internal.cli.main import main; sys.path.insert(0, sys.argv.pop(1)); sys.exit(main())"_L1;
+constexpr auto PIP_ELSEWHERE = "import site, sys; site.USER_SITE = folder = sys.argv.pop(1); sys.path.insert(0, folder); sys.path_importer_cache[folder] = None; from pip._internal.cli.main import main; sys.exit(main())"_L1;
 
 bool hasOwnEnvironment(const PythonPackage& package) {
     return package.origin == "pipx"_L1 || package.origin == "uv"_L1;
@@ -190,7 +192,7 @@ QList<Run> removalRuns(const QList<PythonPackage>& packages, const QString& curr
     const auto python    = u"/usr/bin/python3"_s;  // not one of an environment that happens to be active
     const auto uninstall = QStringList{u"uninstall"_s, u"--yes"_s, u"--break-system-packages"_s};
     for (const auto& [folder, names] : elsewhere.asKeyValueRange()) {
-        runs << Run{python, QStringList{u"-s"_s, u"-c"_s, PIP_ELSEWHERE, folder} + uninstall + names, {}};
+        runs << Run{python, QStringList{u"-s"_s, u"-P"_s, u"-c"_s, PIP_ELSEWHERE, folder} + uninstall + names, {}};
     }
     if (!here.isEmpty()) {
         runs << Run{python, QStringList{u"-m"_s, u"pip"_s} + uninstall + here, {}};

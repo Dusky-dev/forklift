@@ -530,14 +530,16 @@ class TestPython : public QObject {
         // a pip that only says how it was called
         const auto pip = computer.path("fake/pip/_internal/");
         QVERIFY(write(pip + "../__init__.py"_L1, "") && write(pip + "__init__.py"_L1, "") && write(pip + "cli/__init__.py"_L1, ""));
-        QVERIFY(write(pip + "cli/main.py"_L1, "import site, sys\nuser = site.getusersitepackages()\ndef main():\n    print(user, sys.path[0], *sys.argv[1:], sep='\\n')\n"));
+        QVERIFY(write(pip + "cli/main.py"_L1, "import site, sys\nuser = site.getusersitepackages()\ndef main():\n    import uuid\n    print(user, sys.path[0], *sys.argv[1:], sep='\\n')\n"));
+        // what is in the folder must not stand in for Python's own modules, or for pip
+        QVERIFY(write(package.location + "/uuid.py"_L1, "1<<32L\n") && write(package.location + "/pip/__init__.py"_L1, "1<<32L\n"));
         auto environment = QProcessEnvironment::systemEnvironment();
         environment.insert(u"PYTHONPATH"_s, computer.path("fake"));
         QProcess process;
         process.setProcessEnvironment(environment);
         process.start(runs.constFirst().program, runs.constFirst().arguments);
         QVERIFY(process.waitForFinished());
-        QCOMPARE(process.exitCode(), 0);
+        QVERIFY2(process.exitCode() == 0, process.readAllStandardError().constData());
         QCOMPARE(QString::fromUtf8(process.readAllStandardOutput()).trimmed().split(u'\n'),
             (QStringList{package.location, package.location, u"uninstall"_s, u"--yes"_s, u"--break-system-packages"_s, u"jsonschema"_s}));
     }
