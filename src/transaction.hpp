@@ -194,6 +194,9 @@ class Transaction : public QObject {
     void planChanged();
     void optionalsChanged();
     void lastLineChanged();
+    /// `added` went to the end of the log as new lines, then its first `dropped` characters were cut off.
+    void logChanged(const QString& added, int dropped);
+    void logCleared();
     void finished(bool success);
 
  private:

@@ -9,6 +9,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -511,6 +513,33 @@ class TestPython : public QObject {
         QVERIFY(runs.at(2).arguments.contains(click.location));
         QCOMPARE(runs.at(2).arguments.last(), u"click"_s);
         QCOMPARE(runs.at(3).arguments, (QStringList{u"-m"_s, u"pip"_s, u"uninstall"_s, u"--yes"_s, u"--break-system-packages"_s, u"black"_s}));
+    }
+
+    /// pip deletes the commands of a package for another Python from the folder it takes for the
+    /// user's, and else those in /usr/bin, which are pacman's.
+    void removingForAnotherPython() {
+        if (!QFileInfo(u"/usr/bin/python3"_s).isExecutable()) {
+            QSKIP("Python is not installed");
+        }
+        Computer computer;
+        computer.add(u"home"_s, {.name = "jsonschema", .commands = {"jsonschema"}}, u"3.12"_s);
+        const auto package = named(computer.scan(), u"jsonschema"_s);
+        const auto runs    = python::removalRuns({package}, u"3.14"_s);
+        QCOMPARE(runs.size(), 1);
+
+        // a pip that only says how it was called
+        const auto pip = computer.path("fake/pip/_internal/");
+        QVERIFY(write(pip + "../__init__.py"_L1, "") && write(pip + "__init__.py"_L1, "") && write(pip + "cli/__init__.py"_L1, ""));
+        QVERIFY(write(pip + "cli/main.py"_L1, "import site, sys\nuser = site.getusersitepackages()\ndef main():\n    print(user, sys.path[0], *sys.argv[1:], sep='\\n')\n"));
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(u"PYTHONPATH"_s, computer.path("fake"));
+        QProcess process;
+        process.setProcessEnvironment(environment);
+        process.start(runs.constFirst().program, runs.constFirst().arguments);
+        QVERIFY(process.waitForFinished());
+        QCOMPARE(process.exitCode(), 0);
+        QCOMPARE(QString::fromUtf8(process.readAllStandardOutput()).trimmed().split(u'\n'),
+            (QStringList{package.location, package.location, u"uninstall"_s, u"--yes"_s, u"--break-system-packages"_s, u"jsonschema"_s}));
     }
 
     void outdated() {

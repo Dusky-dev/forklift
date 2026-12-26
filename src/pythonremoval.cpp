@@ -19,7 +19,9 @@ namespace {
 /// pip only knows the folders of the Python it runs with. This has it look in the folder that
 /// is the first argument before all others, after pip itself is loaded: that folder may hold
 /// another pip. It runs with -s, so that it can't take the user's working copy instead.
-constexpr auto PIP_ELSEWHERE = "import sys; from pip._internal.cli.main import main; sys.path.insert(0, sys.argv.pop(1)); sys.exit(main())"_L1;
+/// pip has to take that folder for the user's own: it would look for the commands in /usr/bin
+/// otherwise, and try to delete those that pacman's copy of a package has put there.
+constexpr auto PIP_ELSEWHERE = "import site, sys; site.USER_SITE = sys.argv[1]; from pip._internal.cli.main import main; sys.path.insert(0, sys.argv.pop(1)); sys.exit(main())"_L1;
 
 bool hasOwnEnvironment(const PythonPackage& package) {
     return package.origin == "pipx"_L1 || package.origin == "uv"_L1;

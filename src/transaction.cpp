@@ -251,14 +251,19 @@ void Transaction::appendLog(const QString& text) {
     m_partial       = rest.sliced(cr + 1).toString();
 
     if (!lines.isEmpty()) {
-        const auto row = m_log.rowCount();
+        const auto row    = m_log.rowCount();
+        qsizetype dropped = 0;
         m_log.insertRows(row, static_cast<int>(lines.size()));
         for (qsizetype i = 0; i < lines.size(); ++i) {
             m_log.setData(m_log.index(static_cast<int>(row + i)), lines.at(i));
         }
         if (const auto excess = m_log.rowCount() - MAX_LOG_LINES; excess > 0) {
+            for (int i = 0; i < excess; ++i) {
+                dropped += m_log.index(i).data().toString().size() + 1;
+            }
             m_log.removeRows(0, static_cast<int>(excess));
         }
+        emit logChanged(lines.join(u'\n'), static_cast<int>(dropped));
     }
     auto last = latest(m_partial).trimmed();
     for (auto it = lines.crbegin(); last.isEmpty() && it != lines.crend(); ++it) {
@@ -474,6 +479,7 @@ void Transaction::begin(Kind kind, const QStringList& targets, const QStringList
     m_downloadSize = 0;
     m_planError.clear();
     m_log.setStringList({});
+    emit logCleared();
     m_decoder.resetState();
     m_partial.clear();
     m_lastLine.clear();
