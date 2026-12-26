@@ -230,6 +230,8 @@ class Backend : public QObject {
     Q_INVOKABLE void addToPythonApp(const QString& key, const PythonProject& project);
     /// The same for taking out one that was put in, by its name.
     Q_INVOKABLE void takeFromPythonApp(const QString& key, const QString& name);
+    /// The same for the newest version of one in the environment of a project.
+    Q_INVOKABLE void updateInPythonProject(const QString& key, const QString& name);
     /// The keys of the updates that are ticked. Those that can break something are not at first.
     QStringList chosenPythonUpdates() const;
     Q_INVOKABLE void choosePythonUpdates(const QStringList& keys, bool chosen);

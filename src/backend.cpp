@@ -71,6 +71,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
     m_pythonEnabled = m_settings.value(u"python/enabled"_s, false).toBool();
+    m_python.environments()->setManaged(m_settings.value(u"python/environments"_s).toStringList());
     m_python.setCodeFolders(m_settings.value(u"python/codeFolders"_s).toStringList());
     m_moreScreenshots = m_settings.value(u"screenshots/more"_s, true).toBool();
     connect(&m_screenshots, &screenshots::Finder::arrived, this, [this] {
@@ -117,6 +118,14 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_flatpak, &FlatpakClient::changed, this, &Backend::prunePendingFlatpak);
     connect(&m_python, &PythonClient::changed, this, &Backend::prunePendingPython);
     connect(&m_python, &PythonClient::codeFoldersChanged, this, [this] { m_settings.setValue(u"python/codeFolders"_s, m_python.codeFolders()); });
+    auto* environments = m_python.environments();
+    connect(environments, &PythonEnvironments::managedChanged, this, [this, environments] { m_settings.setValue(u"python/environments"_s, environments->managed()); });
+    connect(environments, &PythonEnvironments::notice, this, &Backend::notice);
+    // with those a change is only over once both have read everything again
+    connect(&m_python, &PythonClient::loadingChanged, this, &Backend::recordPython);
+    connect(environments, &PythonEnvironments::loadingChanged, this, &Backend::recordPython);
+    connect(&m_python, &PythonClient::loadingChanged, this, &Backend::prunePendingPython);
+    connect(environments, &PythonEnvironments::loadingChanged, this, &Backend::prunePendingPython);
     connect(&m_python, &PythonClient::updatesChanged, this, &Backend::chosenPythonUpdatesChanged);
     m_icons->setHints({
         .picture = [this](const QString& name) {
@@ -558,8 +567,15 @@ void Backend::addToPythonApp(const QString& key, const PythonProject& project) {
 
 void Backend::takeFromPythonApp(const QString& key, const QString& name) {
     const auto part = m_python.part(key, name);
-    if (m_python.canExtend(key) && part.role == "added"_L1) {
+    if (m_python.canTake(key, part.id)) {
         changePythonApp(key, {{}, part.name, part.summary, {}, u"take"_s, {}, {}}, part.id);
+    }
+}
+
+void Backend::updateInPythonProject(const QString& key, const QString& name) {
+    const auto part = m_python.part(key, name);
+    if (m_python.environments()->canChange(key) && !m_python.environments()->latest(key, part.id).isEmpty()) {
+        changePythonApp(key, {{}, part.name, part.summary, {}, u"update"_s, {}, {}}, part.id);
     }
 }
 
@@ -567,7 +583,7 @@ void Backend::changePythonApp(const QString& key, PendingPython entry, const QSt
     if (std::ranges::contains(m_pending.python, key, &PendingPython::key)) {
         return;  // the app itself is to change
     }
-    const auto app    = m_python.package(key);
+    const auto app    = m_python.host(key);
     entry.key         = PendingPython::keyIn(key, id);
     entry.origin      = app.origin;
     entry.environment = key;
@@ -610,26 +626,48 @@ void Backend::applyPendingPython() {
     bool downloads = false;
     QStringList taken;
     QStringList kept;
+    QStringList alone;
     for (const auto& entry : std::as_const(m_pending.python)) {
         if (!entry.environment.isEmpty()) {
-            const auto app = m_python.package(entry.environment);
+            const auto app = m_python.host(entry.environment);
             const auto id  = entry.key.sliced(entry.environment.size() + 1);
             const bool add = entry.action == "add"_L1;
             if (app.name.isEmpty()) {
                 continue;
             }
-            auto change = std::ranges::find(changes.environments, app.key, [](const python::EnvironmentChange& other) { return other.app.key; });
-            if (change == changes.environments.end()) {
+            const bool update = entry.action == "update"_L1;
+            const auto newest = update ? m_python.environments()->latest(app.key, id) : QString();
+            if (update && newest.isEmpty()) {
+                continue;
+            }
+            const bool ofProject = app.origin == "project"_L1;
+            if (ofProject) {
+                auto project = std::ranges::find(changes.projects, app.key, [](const python::ProjectChange& other) { return other.environment.key; });
+                if (project == changes.projects.end()) {
+                    project = changes.projects.insert(changes.projects.end(), {.environment = m_python.environments()->environment(app.key), .add = {}, .remove = {}, .update = {}, .constraintsFile = {}});
+                }
+                if (update) {
+                    project->update.insert(id, newest);
+                } else {
+                    (add ? project->add : project->remove) << (add ? entry.name : id);
+                }
+            }
+            auto change = ofProject ? changes.environments.end() : std::ranges::find(changes.environments, app.key, [](const python::EnvironmentChange& other) { return other.app.key; });
+            if (!ofProject && change == changes.environments.end()) {
                 change = changes.environments.insert(changes.environments.end(), {.app = app, .add = {}, .remove = {}});
             }
-            (add ? change->add : change->remove) << (add ? entry.name : id);
+            if (!ofProject) {
+                (add ? change->add : change->remove) << (add ? entry.name : id);
+            }
             const auto shown = tr("%1 in %2").arg(entry.name, app.name);
             const auto part  = m_python.part(app.key, id);
-            plan.append({shown, part.version, true, !add, !add});
+            plan.append({shown, update ? newest : part.version, true, !add && !update, !add});
             installs  = true;
-            downloads = downloads || add;
-            if (!add) {
-                (part.neededBy.isEmpty() ? taken : kept) << shown;
+            downloads = downloads || add || update;
+            if (!add && !update) {
+                // uv pip only takes out what it is told to
+                const bool plain = ofProject && m_python.environments()->environment(app.key).manager != "uv"_L1;
+                (plain ? alone : part.neededBy.isEmpty() ? taken : kept) << shown;
             }
             continue;
         }
@@ -658,7 +696,9 @@ void Backend::applyPendingPython() {
     }
     QStringList texts;
     if (downloads) {
-        texts << tr("What is installed is downloaded for your user. Nobody has checked it, and installing a package can run its code. An app from uv has an environment of its own.");
+        const bool apps = !changes.install.isEmpty() || !changes.move.isEmpty() || !changes.repair.isEmpty() || !changes.environments.isEmpty();
+        texts << (apps ? tr("What is installed is downloaded for your user. Nobody has checked it, and installing a package can run its code. An app from uv has an environment of its own.")
+                       : tr("What is installed is downloaded for your user. Nobody has checked it, and installing a package can run its code."));
     }
     if (!moved.isEmpty()) {
         texts << tr("These move from pip to uv, once uv has shown that it can install them: %1. Your own scripts can't import them any more.").arg(moved.join(", "_L1));
@@ -670,8 +710,24 @@ void Backend::applyPendingPython() {
         }
         texts << tr("The environments of these apps change: %1. The apps keep their version. If what is added does not fit in there, it is not put in.").arg(apps.join(", "_L1));
     }
+    if (!changes.projects.isEmpty()) {
+        QStringList uv;
+        QStringList plain;
+        for (const auto& change : std::as_const(changes.projects)) {
+            (change.environment.manager == "uv"_L1 ? uv : plain) << change.environment.name;
+        }
+        if (!uv.isEmpty()) {
+            texts << tr("In these projects uv changes pyproject.toml and uv.lock too, so that they stay in step: %1. It can take out what was put into the environment in another way.").arg(uv.join(", "_L1));
+        }
+        if (!plain.isEmpty()) {
+            texts << tr("In these projects only the environment changes: %1. If a file such as requirements.txt lists what they need, change that yourself.").arg(plain.join(", "_L1));
+        }
+    }
     if (!taken.isEmpty()) {
         texts << tr("These are taken out, together with what only they needed: %1. An app that uses one of them as a plugin loses that part.").arg(taken.join(", "_L1));
+    }
+    if (!alone.isEmpty()) {
+        texts << tr("These are taken out: %1. What came along with them stays, and can be taken out afterwards.").arg(alone.join(", "_L1));
     }
     if (!kept.isEmpty()) {
         texts << tr("These stay in there as long as others in there need them, but no longer because you asked for them: %1.").arg(kept.join(", "_L1));
@@ -680,6 +736,14 @@ void Backend::applyPendingPython() {
         texts << m_python.consequences(keys, !changes.move.isEmpty() || !changes.repair.isEmpty());
     }
     const auto constraints = pythonConstraints(keys);
+    for (qsizetype i = 0; i < changes.projects.size(); ++i) {
+        auto& change           = changes.projects[i];
+        change.constraintsFile = m_pythonScratch->filePath(u"environment-%1.txt"_s.arg(i));
+        QFile file(change.constraintsFile);
+        if (!file.open(QIODevice::WriteOnly) || file.write(python::environmentConstraints(change.environment, change.remove + change.update.keys())) < 0) {
+            qWarning("cannot write the constraints for uv");  // uv stops when the file is missing
+        }
+    }
     startPython(installs ? Transaction::PythonApply : Transaction::PythonRemove, plan,
         python::changeRuns(changes, python::versionAt(u"/usr/bin/python3"_s), m_pythonScratch->path(), constraints), texts.join("\n\n"_L1));
 }
@@ -729,8 +793,13 @@ void Backend::prunePendingPython() {
         }
         if (!entry.environment.isEmpty()) {
             const auto id = entry.key.sliced(entry.environment.size() + 1);
-            return entry.action == "add"_L1 ? !m_python.canAdd(entry.environment, id)
-                                            : !m_python.canExtend(entry.environment) || m_python.part(entry.environment, id).role != "added"_L1;
+            const auto* environments = m_python.environments();
+            if (m_python.loading() || environments->loading()) {
+                return false;
+            }
+            return entry.action == "add"_L1  ? !m_python.canAdd(entry.environment, id)
+                : entry.action == "update"_L1 ? !environments->canChange(entry.environment) || environments->latest(entry.environment, id).isEmpty()
+                                              : !m_python.canTake(entry.environment, id);
         }
         return !(entry.action == "move"_L1 ? m_python.canMove(entry.key) : entry.action == "repair"_L1 ? m_python.canRepair(entry.key) : m_python.canRemove(entry.key));
     });
@@ -1132,8 +1201,11 @@ void Backend::rememberBefore() {
     case Transaction::PythonApply:
         m_pythonBefore.clear();
         for (const auto& entry : std::as_const(m_pending.python)) {
+            if (entry.action == "update"_L1) {
+                continue;
+            }
             if (!entry.environment.isEmpty()) {
-                const auto app  = m_python.package(entry.environment);
+                const auto app  = m_python.host(entry.environment);
                 const bool take = entry.action == "take"_L1;
                 HistoryItem item;
                 item.kind        = u"python"_s;
@@ -1257,7 +1329,7 @@ void Backend::recordFlatpaks() {
 }
 
 void Backend::recordPython() {
-    if (m_pythonBefore.isEmpty() || m_transaction.state() == Transaction::Running) {
+    if (m_pythonBefore.isEmpty() || m_transaction.state() == Transaction::Running || m_python.loading() || m_python.environments()->loading()) {
         return;
     }
     HistoryRun run{.time = QDateTime::currentSecsSinceEpoch(), .added = {}, .removed = {}};

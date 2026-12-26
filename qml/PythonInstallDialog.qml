@@ -11,6 +11,8 @@ Sheet {
     /// The key and the name of the app whose environment it is for; empty for an app of its own.
     property string environment
     property string app
+    /// It is the environment of a project, and not of an app.
+    property bool ofProject: false
     readonly property bool adding: environment.length > 0
     readonly property pythonPart inside: Backend.python.part(environment, project.name)
 
@@ -37,7 +39,8 @@ Sheet {
 
         Muted {
             width: body.width
-            text: root.adding ? qsTr("Give the exact name of a package on PyPI, such as a plugin of %1. It goes into the environment of the app, and nothing else on the computer sees it.").arg(root.app)
+            text: root.ofProject ? qsTr("Give the exact name of a package on PyPI. It goes into the environment of %1, and nothing else on the computer sees it.").arg(root.app)
+                : root.adding ? qsTr("Give the exact name of a package on PyPI, such as a plugin of %1. It goes into the environment of the app, and nothing else on the computer sees it.").arg(root.app)
                 : qsTr("Give the exact name of an app on PyPI, such as “ruff”. PyPI has no search for programs. uv installs it for you alone, in an environment of its own.")
             font.pixelSize: Look.fontBody
             lineHeight: 1.25
@@ -47,7 +50,7 @@ Sheet {
         Notice {
             width: body.width
             tone: Notice.Warning
-            text: root.adding || Backend.python.uvAvailable ? "" : qsTr("This needs the package “uv”, which is not installed.")
+            text: (root.adding && !root.ofProject) || Backend.python.uvAvailable ? "" : qsTr("This needs the package “uv”, which is not installed.")
 
             PillButton {
                 size: "small"

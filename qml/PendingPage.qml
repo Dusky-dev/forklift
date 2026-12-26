@@ -13,6 +13,7 @@ Item {
     signal openAur(item: aurPackage)
     signal openFlatpak(string appId, string copy)
     signal openPython(string key)
+    signal openEnvironment(string key)
     signal apply
 
     PageHeader {
@@ -66,7 +67,7 @@ Item {
             summary: fromAur ? modelData.item.description : fromPython ? modelData.item.summary : fromFlatpak ? modelData.app.id : pkg.summary
             source: fromAur ? "aur" : fromFlatpak ? "flatpak" : fromPython ? modelData.item.origin : pkg.source
             queuedText: !fromPython ? "" : modelData.item.action === "move" ? qsTr("Will move to uv") : modelData.item.action === "repair" ? qsTr("Will be installed again")
-                : modelData.item.action === "add" ? qsTr("Will be added to %1").arg(modelData.item.app) : modelData.item.action === "take" ? qsTr("Will be taken out of %1").arg(modelData.item.app) : ""
+                : modelData.item.action === "add" ? qsTr("Will be added to %1").arg(modelData.item.app) : modelData.item.action === "update" ? qsTr("Will be updated in %1").arg(modelData.item.app) : modelData.item.action === "take" ? qsTr("Will be taken out of %1").arg(modelData.item.app) : ""
             queueable: true
             queued: true
             forRemoval: modelData.kind === "remove" || (fromPython && ["remove", "take"].includes(modelData.item.action)) || (fromFlatpak && modelData.app.removal)
@@ -87,6 +88,8 @@ Item {
                     root.openFlatpak(modelData.app.id, modelData.app.key);
                 else if (fromPython && modelData.item.action === "install")
                     ; // it has no page
+                else if (fromPython && modelData.item.origin === "project")
+                    root.openEnvironment(modelData.item.environment);
                 else if (fromPython)
                     root.openPython(modelData.item.environment.length > 0 ? modelData.item.environment : modelData.item.key);
                 else

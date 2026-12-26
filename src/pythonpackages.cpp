@@ -792,21 +792,20 @@ Note noteOf(const QString& environment, bool pipx) {
     return {.request = request, .id = python::normalized(name), .commands = commands, .lost = lost, .added = added};
 }
 
-/// What is in `site`, the environment of the app `id`, into which the user had `added` put. What is
-/// missing in there goes to `unmet`.
-QList<PythonPart> partsOf(Site& site, const QString& id, const QStringList& added, QList<PythonLink>& unmet) {
-    for (auto& package : site.packages) {
-        package.requested = package.id == id || added.contains(package.id);
-    }
+/// What is in `site`, the environment of the app `id`, into which the user had those put that are
+/// marked as requested. What is missing in there goes to `unmet`.
+QList<PythonPart> partsOf(const Site& site, const QString& id, QList<PythonLink>& unmet) {
     const Graph graph(site);
     QList<PythonPart> parts;
     for (qsizetype i = 0; i < site.packages.size(); ++i) {
         const auto& package = site.packages.at(i);
-        PythonPart part{.id = package.id, .name = package.name, .version = package.version, .summary = package.summary, .role = {}, .neededBy = {}, .size = package.size};
+        PythonPart part{.id = package.id, .name = package.name, .version = package.version, .summary = package.summary, .role = {}, .neededBy = {}, .limits = {}, .size = package.size};
         part.role = package.id == id ? u"app"_s : package.requested ? u"added"_s : graph.isReached(i) ? u"needed"_s : u"stray"_s;
         for (const auto& edge : graph.edges()) {
             if (edge.to == i) {
-                part.neededBy << site.packages.at(edge.from).name;
+                const auto& other = site.packages.at(edge.from);
+                part.neededBy << other.name;
+                part.limits << PythonLink{.name = other.name, .key = {}, .wanted = edge.why->specifier, .version = {}, .fits = python::satisfies(package.version, edge.why->specifier).value_or(true)};
             }
         }
         parts << part;
@@ -865,7 +864,10 @@ QList<PythonPackage> listEnvironments(const Environments& environments) {
         item.wantedPython = request.wantedPython;
         item.commandsFrom = request.commandsFrom;
         item.tuned    = request.tuned;
-        item.inside   = partsOf(site, id, added, item.needs);
+        for (auto& package : site.packages) {
+            package.requested = package.id == id || added.contains(package.id);
+        }
+        item.inside   = partsOf(site, id, item.needs);
         item.status   = current == python ? u"wanted"_s : u"stranded"_s;
         items << item;
     }
@@ -879,6 +881,45 @@ namespace python {
 QString versionAt(const QString& path) {
     static const QRegularExpression version(u"^python(\\d+\\.\\d+t?)$"_s);
     return version.match(QFileInfo(QFileInfo(path).canonicalFilePath()).fileName()).captured(1);
+}
+
+Contents contentsOf(const QString& environment, const std::optional<QStringList>& asked, const QString& project, bool full) {
+    Contents contents;
+    const auto sites = siteFolders(environment);
+    if (sites.isEmpty()) {
+        return contents;
+    }
+    const auto current           = versionAt(environment + "/bin/python"_L1);
+    const auto working           = std::ranges::find(sites, current, &std::pair<QString, QString>::first);
+    const auto& [python, folder] = working != sites.end() ? *working : sites.constLast();
+    const auto records           = recordsIn(folder);
+    contents.folder              = folder;
+    contents.python              = python;
+    contents.working             = working != sites.end();
+    contents.count               = static_cast<int>(records.size());
+    if (!full) {
+        return contents;
+    }
+    Site site{.python = python, .fullVersion = QString(python).remove(u't'), .present = true, .packages = {}};
+    static const QSet<QString> TOOLS{u"pip"_s, u"setuptools"_s, u"wheel"_s};
+    QString own;
+    for (const auto& record : records) {
+        if (auto package = readRecordFolder(record)) {
+            complete(*package, environment + "/bin"_L1);
+            if (package->local && !project.isEmpty() && QFileInfo(package->address).canonicalFilePath() == QFileInfo(project).canonicalFilePath()) {
+                own = package->id;
+            }
+            package->requested = package->id == own || (asked ? asked->contains(package->id) : package->requested && !TOOLS.contains(package->id));
+            site.packages << *std::move(package);
+        }
+    }
+    contents.inside = partsOf(site, own, contents.unmet);
+    for (auto& part : contents.inside) {
+        if (part.role == "stray"_L1 && TOOLS.contains(part.id)) {
+            part.role = u"app"_s;
+        }
+    }
+    return contents;
 }
 
 QSet<QString> commandFiles(const QStringList& prefixes) {

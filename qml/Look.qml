@@ -150,6 +150,11 @@ QtObject {
         return Qt.locale().formattedDataSize(bytes, 1, Locale.DataSizeIecFormat)
     }
 
+    /// The day of it.
+    function formatDay(seconds: real): string {
+        return new Date(seconds * 1000).toLocaleDateString(Qt.locale(), Locale.ShortFormat)
+    }
+
     /// A moment in seconds since the epoch, with the day in words when it was not long ago.
     function formatMoment(seconds: real): string {
         const date = new Date(seconds * 1000);
