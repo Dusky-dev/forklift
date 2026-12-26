@@ -149,6 +149,15 @@ Column {
                 }
             }
         }
+
+        ToggleCard {
+            visible: root.showsWindow
+            width: appearance.width
+            title: qsTr("More screenshots")
+            description: qsTr("For apps that come without screenshots, show those from Flathub or from the project's page. Forklift downloads Flathub's list of apps once a week, and the pictures when you open an app.")
+            active: Backend.moreScreenshots
+            onToggled: Backend.moreScreenshots = !Backend.moreScreenshots
+        }
     }
 
     SettingsSection {

@@ -60,12 +60,4 @@ SettingsSection {
         active: Backend.pythonEnabled
         onToggled: Backend.pythonEnabled = !Backend.pythonEnabled
     }
-
-    ToggleCard {
-        width: sources.width
-        title: qsTr("More screenshots")
-        description: qsTr("For apps that come without screenshots, show those from Flathub or from the project's page. Forklift downloads Flathub's list of apps once a week, and the pictures when you open an app.")
-        active: Backend.moreScreenshots
-        onToggled: Backend.moreScreenshots = !Backend.moreScreenshots
-    }
 }
