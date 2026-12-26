@@ -22,6 +22,7 @@ class PackageRelations : public QObject, public QQmlParserStatus {
     Q_PROPERTY(bool loading READ loading NOTIFY changed FINAL)
     Q_PROPERTY(QStringList provides READ provides NOTIFY changed FINAL)
     Q_PROPERTY(QStringList requiredBy READ requiredBy NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList optionalFor READ optionalFor NOTIFY changed FINAL)
     Q_PROPERTY(QStringList files READ files NOTIFY changed FINAL)
     /// The menu entry that starts the installed app; empty when it has none.
     Q_PROPERTY(QString menuEntry READ menuEntry NOTIFY changed FINAL)
@@ -42,6 +43,7 @@ class PackageRelations : public QObject, public QQmlParserStatus {
     bool loading() const { return m_loading > 0; }
     QStringList provides() const { return m_relations.provides; }
     QStringList requiredBy() const { return m_relations.requiredBy; }
+    QStringList optionalFor() const { return m_relations.optionalFor; }
     QStringList files() const { return m_relations.files; }
     QString menuEntry() const { return m_menuEntry; }
     bool listsDownloaded() const { return m_list.downloaded; }

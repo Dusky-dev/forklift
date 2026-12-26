@@ -148,6 +148,9 @@ class Transaction : public QObject {
 
     /// Starts a new operation and computes what it would do. Ignored while one is active.
     void prepare(Kind kind, const QStringList& targets, const QList<Addon>& companions = {});
+    /// Marks `name` as installed for the packages that need it, which the dialog names.
+    /// Ignored when there are none: the mark would only turn it into an orphan.
+    void prepareDependency(const QString& name, const QStringList& requiredBy, const QStringList& optionalFor);
     /// Prepares installing and removing as one operation. Neither list may be empty.
     void prepareChanges(const QStringList& install, const QStringList& remove, const QList<Addon>& companions = {});
     Q_INVOKABLE void toggleOptional(const QString& name);
@@ -221,7 +224,7 @@ class Transaction : public QObject {
     QString m_program;
     QStringList m_args;
     QStringList m_environment;  ///< of a Python operation, added to that of the app
-    QString m_consequences;     ///< of a Python operation
+    QString m_consequences;     ///< of a Python operation or a dependency mark
     QStringList m_strays;       ///< of InstallFile and RemoveFile
     QStringList m_file;         ///< of InstallFile: the checksum and the path
     /// A run that follows a successful one.

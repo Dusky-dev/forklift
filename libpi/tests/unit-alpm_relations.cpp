@@ -25,6 +25,21 @@ TEST_CASE("relations of an installed package come from the installed packages")
     CHECK_EQ(relations.files, Strings{"/usr/", "/usr/lib/", "/usr/lib/libfoo.so"});
 }
 
+TEST_CASE("an installed package names who only optionally depends on it")
+{
+    pi::tests::AlpmDb db;
+    db.local({.name = "lib", .provides = "foo-virtual"});
+    db.local({.name = "viewer", .optdepends = "foo-virtual: previews"});
+    db.local({.name = "both", .depends = "lib", .optdepends = "foo-virtual"});
+
+    const auto handle = pi::alpm::Handle::open(db.config);
+    REQUIRE(handle);
+    const auto relations = handle->relations("lib");
+
+    CHECK_EQ(relations.required_by, Strings{"both"});
+    CHECK_EQ(relations.optional_for, Strings{"viewer"});
+}
+
 TEST_CASE("relations of a package that is not installed come from the repositories")
 {
     pi::tests::AlpmDb db;

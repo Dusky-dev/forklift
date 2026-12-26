@@ -438,15 +438,27 @@ auto Handle::relations(const std::string& name) const -> Relations {
     });
 
     // the caller owns the list and its names
-    auto* dependents = alpm_pkg_compute_requiredby(pkg);
-    detail::for_each_item<const char>(dependents, [&](const char* dependent) {
-        result.required_by.emplace_back(dependent);
-    });
-    alpm_list_free_inner(dependents, std::free);
-    alpm_list_free(dependents);
-    std::ranges::sort(result.required_by);
-    const auto repeated = std::ranges::unique(result.required_by);
-    result.required_by.erase(repeated.begin(), repeated.end());
+    const auto names = [](alpm_list_t* dependents) {
+        std::vector<std::string> found;
+        detail::for_each_item<const char>(dependents, [&](const char* dependent) {
+            found.emplace_back(dependent);
+        });
+        alpm_list_free_inner(dependents, std::free);
+        alpm_list_free(dependents);
+        std::ranges::sort(found);
+        const auto repeated = std::ranges::unique(found);
+        found.erase(repeated.begin(), repeated.end());
+        return found;
+    };
+    result.required_by = names(alpm_pkg_compute_requiredby(pkg));
+    if (installed) {
+        result.optional_for = names(alpm_pkg_compute_optionalfor(pkg));
+        // a package does not keep itself, and one that requires it is named once
+        std::erase_if(result.optional_for, [&](const std::string& dependent) {
+            return dependent == name || std::ranges::binary_search(result.required_by, dependent);
+        });
+        std::erase(result.required_by, name);
+    }
 
     if (installed) {
         append_files(pkg, result.files);
