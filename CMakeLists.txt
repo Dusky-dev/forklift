@@ -184,6 +184,7 @@ qt_add_executable(${PROJECT_NAME}
     src/originaldata.hpp src/originaldata.cpp
     src/packagekind.hpp src/packagekind.cpp
     src/projectpictures.hpp src/projectpictures.cpp
+    src/screenshots.hpp src/screenshots.cpp
     src/projectnotes.hpp src/projectnotes.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
@@ -223,7 +224,7 @@ set(PI_QML_FILES
     qml/BannerGradient.qml
     qml/ThemePreview.qml
     qml/DetailsHero.qml
-    qml/ScreenshotStrip.qml
+    qml/ScreenshotStrip.qml qml/Screenshots.qml
     qml/FactsCard.qml
     qml/PackageFiles.qml
     qml/UpdatesPage.qml
@@ -474,6 +475,19 @@ if(BUILD_TESTING)
     target_link_libraries(test-localapps PRIVATE project_options project_warnings pi::pi pi-appimage
         Qt6::Test Qt6::Qml AppStreamQt PkgConfig::LIBALPM ryml::ryml)
     add_test(NAME localapps COMMAND test-localapps)
+
+    qt_add_executable(test-screenshots tests/test_screenshots.cpp
+        src/screenshots.hpp src/screenshots.cpp
+        src/alpmdb.hpp src/alpmdb.cpp
+        src/neededby.hpp src/neededby.cpp
+        src/packagelist.hpp src/packagelist.cpp
+        src/localapps.hpp src/localapps.cpp
+        src/catalog.hpp src/catalog.cpp)
+    target_include_directories(test-screenshots PRIVATE src)
+    target_link_libraries(test-screenshots PRIVATE project_options project_warnings pi::pi pi-appimage
+        Qt6::Test Qt6::Qml Qt6::Network Qt6::Concurrent AppStreamQt PkgConfig::LIBALPM ryml::ryml)
+    target_compile_definitions(test-screenshots PRIVATE PI_VERSION="test")
+    add_test(NAME screenshots COMMAND test-screenshots)
 
     qt_add_executable(test-packagemodel tests/test_packagemodel.cpp
         src/alpmdb.hpp src/alpmdb.cpp

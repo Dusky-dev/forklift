@@ -73,6 +73,13 @@ ScrollPage {
         scan: Backend.git.scan
     }
 
+    Screenshots {
+        width: parent.width
+        title: root.info.name
+        lookFor: root.info.name
+        lookAt: root.info.page.length > 0 ? "https://" + root.info.page : ""
+    }
+
     FactsCard {
         width: parent.width
 
