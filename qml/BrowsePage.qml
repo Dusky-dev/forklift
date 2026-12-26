@@ -374,7 +374,7 @@ Item {
             markable: root.installedOnly
             showTags: root.installedOnly
             selectsRanges: true
-            onToggled: root.anchorName = card.name
+            onTicked: root.anchorName = card.name
             onRangeClicked: root.selectRange(card.name)
             onClicked: {
                 if (root.selecting)

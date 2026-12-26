@@ -25,7 +25,7 @@ AbstractButton {
     property bool selectsRanges: false
 
     /// It was ticked, or put on the pending list, here.
-    signal toggled
+    signal ticked
     signal rangeClicked
 
     function toggle(): void {
@@ -33,7 +33,7 @@ AbstractButton {
             Backend.toggleMarked(pkgName);
         else
             Backend.togglePending(pkgName);
-        toggled();
+        ticked();
     }
 
     // AppCard is only used for alpm packages, where foreign entries exist only when installed.
