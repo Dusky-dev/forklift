@@ -58,6 +58,11 @@ Item {
         return Backend.groups(installedOnly).map(name => ({"value": name, "text": name}));
     }
 
+    function formerNote(name: string, revision: int): string {
+        const names = Backend.formerNeeders(name)
+        return names.length > 0 ? qsTr("Was needed by %1").arg(names.join(", ")) : ""
+    }
+
     function typeCount(type: int, revision: int): int {
         return Backend.typeCount(type);
     }
@@ -363,6 +368,8 @@ Item {
             width: grid.cellWidth - Look.gutter
             height: grid.cellHeight - Look.gutter
             pkgName: card.name
+            // what an orphan came with says more than what it is
+            note: root.installedOnly && root.type === "orphans" ? root.formerNote(card.name, Backend.revision) : ""
             selectMode: root.selecting
             markable: root.installedOnly
             showTags: root.installedOnly

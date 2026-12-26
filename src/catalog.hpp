@@ -44,6 +44,8 @@ namespace catalog {
 struct LoadResult {
     PackageList packages;
     QSet<QString> provided;  ///< the installed packages and what they provide, by name
+    NeededBy::Needs needs;
+    NeededBy::Removals removals;
     QString dbPath;
     QStringList repos;
     IconIndex icons;

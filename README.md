@@ -10,7 +10,7 @@ settings of its own, so both can be installed.
 
 ## What the fork adds
 
-- Filters for installed packages, your own tags, selecting many at once and removing orphans.
+- Filters for installed packages, your own tags, selecting many at once and removing orphans, each shown with what needed it.
 - "Required by", "Provides" and a list of files on a package's page.
 - Install and remove icons that collect pending changes, a choice of which updates to
   install, sorting and a Launch button.

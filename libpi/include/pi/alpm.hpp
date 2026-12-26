@@ -220,6 +220,10 @@ class Handle final {
     /// The first repository wins. Foreign packages follow in local cache order.
     void for_each_package(std::function_ref<void(const PackageView&)> visit) const;
 
+    /// Visit each pair of installed packages where `needer` depends on `package`, directly
+    /// or through something it provides. A pair may come twice.
+    void for_each_need(std::function_ref<void(std::string_view package, std::string_view needer, bool optional)> visit) const;
+
     /// Visit the name of every installed package and everything they provide, without versions.
     void for_each_provision(std::function_ref<void(std::string_view)> visit) const;
 

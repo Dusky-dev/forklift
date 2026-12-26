@@ -150,6 +150,7 @@ target_link_libraries(pi-appimage PUBLIC Qt6::Core PRIVATE PkgConfig::LIBARCHIVE
 qt_add_executable(${PROJECT_NAME}
     src/main.cpp src/files.hpp src/process.hpp src/qt_utils.hpp src/memory.hpp
     src/alpmdb.hpp src/alpmdb.cpp
+    src/neededby.hpp src/neededby.cpp
     src/catalog.hpp src/catalog.cpp
     src/localapps.hpp src/localapps.cpp
     src/packagelist.hpp src/packagelist.cpp
@@ -451,6 +452,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-pkglist tests/test_pkglist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
+        src/neededby.hpp src/neededby.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/localapps.hpp src/localapps.cpp
         src/catalog.hpp src/catalog.cpp)
@@ -462,6 +464,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-localapps tests/test_localapps.cpp
         src/alpmdb.hpp src/alpmdb.cpp
+        src/neededby.hpp src/neededby.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/localapps.hpp src/localapps.cpp
         src/catalog.hpp src/catalog.cpp)
@@ -472,6 +475,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-packagemodel tests/test_packagemodel.cpp
         src/alpmdb.hpp src/alpmdb.cpp
+        src/neededby.hpp src/neededby.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/packagemodel.hpp src/packagemodel.cpp
         src/tagstore.hpp src/tagstore.cpp)
@@ -482,6 +486,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-packagefilter tests/test_packagefilter.cpp
         src/alpmdb.hpp src/alpmdb.cpp
+        src/neededby.hpp src/neededby.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/packagemodel.hpp src/packagemodel.cpp
         src/tagstore.hpp src/tagstore.cpp)
@@ -494,6 +499,11 @@ if(BUILD_TESTING)
     target_include_directories(test-firststart PRIVATE src)
     target_link_libraries(test-firststart PRIVATE project_options project_warnings Qt6::Test)
     add_test(NAME firststart COMMAND test-firststart)
+
+    qt_add_executable(test-neededby tests/test_neededby.cpp src/neededby.hpp src/neededby.cpp)
+    target_include_directories(test-neededby PRIVATE src)
+    target_link_libraries(test-neededby PRIVATE project_options project_warnings Qt6::Test)
+    add_test(NAME neededby COMMAND test-neededby)
 
     qt_add_executable(test-tagstore tests/test_tagstore.cpp src/tagstore.hpp src/tagstore.cpp)
     target_include_directories(test-tagstore PRIVATE src)
@@ -565,6 +575,7 @@ if(BUILD_TESTING)
         src/sandbox.hpp src/sandbox.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
+        src/neededby.hpp src/neededby.cpp
         src/catalog.hpp src/catalog.cpp
         src/localapps.hpp src/localapps.cpp
         src/icontheme.hpp src/icontheme.cpp

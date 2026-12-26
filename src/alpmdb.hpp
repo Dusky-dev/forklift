@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "neededby.hpp"
 #include "pi/alpm.hpp"
 
 #include <QHash>
@@ -88,6 +89,8 @@ namespace alpmdb {
 struct Databases {
     QList<Package> packages;
     QSet<QString> provided;  ///< the installed packages and what they provide, by name
+    NeededBy::Needs needs;   ///< what needs each package installed as a dependency
+    NeededBy::Removals removals;  ///< from pacman's log
     QString dbPath;          ///< pacman's DBPath
     QStringList repos;  ///< the sync repositories of pacman.conf, in its order
     /// The menu entries, metainfo and icons of each installed package that has something of the

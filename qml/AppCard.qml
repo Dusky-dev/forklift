@@ -8,6 +8,8 @@ AbstractButton {
     required property string pkgName
     property string title
     property string summary
+    /// Shown in place of the summary when set.
+    property string note
     property string source
     property bool installed: false
     property bool upgradable: false
@@ -41,7 +43,7 @@ AbstractButton {
     implicitWidth: 300
     implicitHeight: 104
     Accessible.name: title
-    Accessible.description: summary
+    Accessible.description: description
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
@@ -49,6 +51,8 @@ AbstractButton {
             event.accepted = true;
         }
     }
+
+    readonly property string description: note.length > 0 ? note : summary
 
     // `revision` only makes the binding look again after a change.
     readonly property list<appTag> tags: showTags ? tagsOf(pkgName, Backend.tags.revision) : []
@@ -108,7 +112,7 @@ AbstractButton {
 
             Muted {
                 width: texts.width - (queueButton.visible ? 32 : 0)
-                text: root.summary
+                text: root.description
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
                 elide: Text.ElideRight

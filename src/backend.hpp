@@ -15,6 +15,7 @@
 #include "pendingchanges.hpp"
 #include "projectpictures.hpp"
 #include "pythonclient.hpp"
+#include "neededby.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
 #include "updatenotice.hpp"
@@ -241,6 +242,10 @@ class Backend : public QObject {
     Q_INVOKABLE Package package(const QString& name) const;
 
     Q_INVOKABLE QList<OptionalDepend> optionalDepends(const QString& name) const;
+    /// What needed a dependency before and no longer does, see NeededBy.
+    Q_INVOKABLE QStringList formerNeeders(const QString& name) const { return m_neededBy.former(name); }
+    /// Seconds since the epoch, 0 when unknown.
+    Q_INVOKABLE qint64 removedAt(const QString& name) const { return m_neededBy.removedAt(name); }
     /// What the package list can be filtered by.
     Q_INVOKABLE QStringList repositories(bool installedOnly) const { return m_list.repositories(installedOnly); }
     Q_INVOKABLE QStringList groups(bool installedOnly) const { return m_list.groups(installedOnly); }
@@ -329,6 +334,7 @@ class Backend : public QObject {
     QSet<QString> m_provided;  ///< the installed packages and what they provide
     PackageModel m_packages{m_list};
     TagStore m_tags;
+    NeededBy m_neededBy;
     AurClient m_aur;
     FlatpakClient m_flatpak;
     AppImageClient m_appImages;
