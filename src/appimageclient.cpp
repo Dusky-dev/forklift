@@ -1216,6 +1216,7 @@ void AppImageClient::refresh() {
             // a command line tool: there is nothing to open without a terminal
             .terminal = keys.value(u"Terminal"_s) == "true"_L1,
             .source   = wanted ? wanted->source.page() : QString(),
+            .release  = tracked.release,
             .update   = newer ? newest->tag : QString(),
             .offersPreReleases = wanted && appimage::hasPreReleases(wanted->source.forge),
             .preReleases       = tracked.preReleases,

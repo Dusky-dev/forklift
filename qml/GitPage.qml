@@ -192,6 +192,7 @@ Item {
                 AppImageRow {
                     width: installed.width
                     onTune: optionsDialog.openFor(modelData)
+                    onWhatsNew: whatsNewDialog.openFor(modelData.name, modelData.source, modelData.release, modelData.update, true)
                     onRemove: removeDialog.openFor(modelData)
                 }
             }
@@ -204,9 +205,10 @@ Item {
 
                     required property gitPackage modelData
                     readonly property bool hasUpdate: modelData.update.length > 0
+                    readonly property string about: modelData.summary.length > 0 ? modelData.summary : Backend.notes.descriptions[modelData.page] ?? ""
 
                     width: installed.width
-                    height: 72
+                    height: about.length > 0 ? 90 : 72
 
                     AppIcon {
                         id: packageIcon
@@ -245,9 +247,16 @@ Item {
                         }
 
                         Muted {
+                            visible: text.length > 0
+                            width: packageTexts.width
+                            text: packageRow.about
+                            elide: Text.ElideRight
+                        }
+
+                        Muted {
                             width: packageTexts.width
                             text: packageRow.hasUpdate ? qsTr("Release %1 is available from %2").arg(packageRow.modelData.update).arg(packageRow.modelData.page)
-                                : [packageRow.modelData.version, packageRow.modelData.summary, packageRow.modelData.page].filter(part => part.length > 0).join(" · ")
+                                : [packageRow.modelData.version, packageRow.modelData.page].filter(part => part.length > 0).join(" · ")
                             color: packageRow.hasUpdate ? Look.accent : Look.textMuted
                             elide: Text.ElideRight
                         }
@@ -259,6 +268,15 @@ Item {
                         anchors.rightMargin: 12
                         anchors.verticalCenter: packageRow.verticalCenter
                         spacing: 8
+
+                        PillButton {
+                            visible: packageRow.hasUpdate
+                            size: "small"
+                            tone: "soft"
+                            text: qsTr("What’s new")
+                            Accessible.name: qsTr("What’s new in %1").arg(packageRow.modelData.name)
+                            onClicked: whatsNewDialog.openFor(packageRow.modelData.name, packageRow.modelData.page, packageRow.modelData.release, packageRow.modelData.update, true)
+                        }
 
                         PillButton {
                             visible: packageRow.hasUpdate
@@ -295,6 +313,7 @@ Item {
                     width: installed.width
                     busy: root.fetchingAny
                     onRemove: programRemoveDialog.openFor(modelData)
+                    onWhatsNew: whatsNewDialog.openFor(modelData.name, modelData.page, modelData.release, modelData.update, true)
                 }
             }
         }
@@ -344,9 +363,11 @@ Item {
                     id: row
 
                     required property gitProject modelData
+                    readonly property string about: Backend.notes.descriptions[modelData.page] ?? ""
 
                     width: followed.width
-                    height: 72
+                    height: about.length > 0 ? 90 : 72
+                    Component.onCompleted: Backend.notes.look(modelData.page)
 
                     Column {
                         id: texts
@@ -366,6 +387,13 @@ Item {
                         }
 
                         Muted {
+                            visible: text.length > 0
+                            width: texts.width
+                            text: row.about
+                            elide: Text.ElideRight
+                        }
+
+                        Muted {
                             width: texts.width
                             text: row.modelData.news ? qsTr("Release %1 is new on %2").arg(row.modelData.release).arg(row.modelData.page)
                                 : [row.modelData.release, row.modelData.page, row.modelData.preReleases ? qsTr("with pre-releases") : ""]
@@ -381,6 +409,15 @@ Item {
                         anchors.rightMargin: 12
                         anchors.verticalCenter: row.verticalCenter
                         spacing: 8
+
+                        PillButton {
+                            visible: row.modelData.news
+                            size: "small"
+                            tone: "soft"
+                            text: qsTr("What’s new")
+                            Accessible.name: qsTr("What’s new in %1").arg(row.modelData.name)
+                            onClicked: whatsNewDialog.openFor(row.modelData.name, row.modelData.page, row.modelData.seen, row.modelData.release, false)
+                        }
 
                         PillButton {
                             visible: row.modelData.news
@@ -448,6 +485,10 @@ Item {
                 ? qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases, or clone its source code into a folder with “Clone…”.")
                 : qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases."))
             + (Backend.appImagesEnabled ? " " + qsTr("AppImages are listed on the AppImage page.") : "")
+    }
+
+    WhatsNewDialog {
+        id: whatsNewDialog
     }
 
     ProjectDialog {

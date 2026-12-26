@@ -49,7 +49,13 @@ Sheet {
 
         function onOfferChanged(): void {
             root.picked = root.linking ? 0 : root.client.offer.preferred;
+            // nothing of it is installed yet, so nothing is kept
+            Backend.notes.look(root.client.offer.source);
         }
+    }
+
+    WhatsNewDialog {
+        id: whatsNewDialog
     }
 
     contentItem: Column {
@@ -149,6 +155,22 @@ Sheet {
                 text: qsTr("Release %1 of %2").arg(root.client.offer.release).arg(root.client.offer.source)
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
+            }
+
+            Muted {
+                visible: text.length > 0
+                width: projectBody.width
+                text: Backend.notes.descriptions[root.client.offer.source] ?? ""
+                font.pixelSize: Look.fontBody
+                wrapMode: Text.WordWrap
+            }
+
+            PillButton {
+                visible: root.client.offer.release.length > 0 && !root.linking
+                size: "small"
+                tone: "soft"
+                text: qsTr("Release notes")
+                onClicked: whatsNewDialog.openFor(root.client.offer.source.split("/").pop(), root.client.offer.source, "", root.client.offer.release, false)
             }
 
             // a release can carry many files

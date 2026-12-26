@@ -330,6 +330,7 @@ void GitClient::refresh() {
             .version = package.version,
             .summary = local->summary,
             .page    = source->page(),
+            .release = package.release,
             .update  = newer ? newest->tag : QString(),
             .fromSource = !package.recipe.isEmpty(),
         };

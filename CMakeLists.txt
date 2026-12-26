@@ -185,6 +185,7 @@ qt_add_executable(${PROJECT_NAME}
     src/packagekind.hpp src/packagekind.cpp
     src/projectpictures.hpp src/projectpictures.cpp
     src/screenshots.hpp src/screenshots.cpp
+    src/projectnotes.hpp src/projectnotes.cpp
     src/iconprovider.hpp src/iconprovider.cpp
     src/icontheme.hpp src/icontheme.cpp
     src/graphics.hpp src/graphics.cpp
@@ -240,6 +241,7 @@ set(PI_QML_FILES
     qml/FuseNotice.qml
     qml/ProjectDialog.qml
     qml/GitPage.qml
+    qml/WhatsNewDialog.qml
     qml/GitPackagePage.qml
     qml/GitRecipePage.qml
     qml/ProgramRow.qml
@@ -561,6 +563,14 @@ if(BUILD_TESTING)
     qt_add_executable(test-gitprojects tests/test_gitprojects.cpp)
     target_link_libraries(test-gitprojects PRIVATE pi-appimage project_options Qt6::Test)
     add_test(NAME gitprojects COMMAND test-gitprojects)
+
+    qt_add_executable(test-projectnotes tests/test_projectnotes.cpp
+        src/projectnotes.hpp src/projectnotes.cpp)
+    target_include_directories(test-projectnotes PRIVATE src)
+    target_compile_definitions(test-projectnotes PRIVATE PI_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(test-projectnotes PRIVATE pi-appimage project_options project_warnings Qt6::Test Qt6::Gui Qt6::Qml Qt6::Network)
+    add_test(NAME projectnotes COMMAND test-projectnotes)
+    set_tests_properties(projectnotes PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
     qt_add_executable(test-binaries tests/test_binaries.cpp)
     target_link_libraries(test-binaries PRIVATE pi-appimage project_options Qt6::Test PkgConfig::LIBARCHIVE)

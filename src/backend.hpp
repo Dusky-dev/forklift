@@ -13,6 +13,7 @@
 #include "sourceclient.hpp"
 #include "packagemodel.hpp"
 #include "pendingchanges.hpp"
+#include "projectnotes.hpp"
 #include "projectpictures.hpp"
 #include "pythonclient.hpp"
 #include "screenshots.hpp"
@@ -108,6 +109,7 @@ class Backend : public QObject {
     Q_PROPERTY(QList<PendingFlatpak> pendingFlatpak READ pendingFlatpak NOTIFY pendingChanged FINAL)
     /// The updates of what is on the Git page, for the Updates page.
     Q_PROPERTY(GitUpdates* gitUpdates READ gitUpdates CONSTANT FINAL)
+    Q_PROPERTY(ProjectNotes* notes READ notes CONSTANT FINAL)
     /// Python updates that are ticked on the Updates page, by the key of the package.
     Q_PROPERTY(QStringList chosenPythonUpdates READ chosenPythonUpdates NOTIFY chosenPythonUpdatesChanged FINAL)
     /// Python packages to change.
@@ -165,6 +167,7 @@ class Backend : public QObject {
     void setAppImagesEnabled(bool enabled);
     GitClient* git() { return &m_git; }
     GitUpdates* gitUpdates() { return &m_gitUpdates; }
+    ProjectNotes* notes() { return &m_notes; }
     SourceClient* source() { return &m_source; }
     BinaryClient* binaries() { return &m_binaries; }
     CloneClient* clones() { return &m_clones; }
@@ -313,6 +316,7 @@ class Backend : public QObject {
 
  private:
     /// Follows the transaction for secondCopies().
+    void keepNotes();
     void findSecondCopies();
     /// Takes off the Flatpak changes that have nothing left to do.
     void prunePendingFlatpak();
@@ -366,6 +370,7 @@ class Backend : public QObject {
     screenshots::Finder m_screenshots;
     int m_screenshotRevision = 0;
     bool m_moreScreenshots   = true;
+    ProjectNotes m_notes;
     QSet<QString> m_fromProjects;  ///< packages that came from a project
     QSettings m_settings;
     bool m_walkthroughPending{};
