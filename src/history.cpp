@@ -8,7 +8,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
-#include <QSet>
 
 #include <algorithm>
 #include <array>
@@ -30,7 +29,7 @@ constexpr std::array FIELDS{
     std::pair{"request"_L1, &HistoryItem::request},
 };
 
-QList<HistoryItem> readItems(const QJsonValue& value, qint64 time) {
+QList<HistoryItem> readItems(const QJsonValue& value) {
     QList<HistoryItem> items;
     for (const auto& entry : value.toArray()) {
         const auto object = entry.toObject();
@@ -39,7 +38,6 @@ QList<HistoryItem> readItems(const QJsonValue& value, qint64 time) {
             item.*field = object.value(key).toString();
         }
         item.requested = !object.value("along"_L1).toBool();
-        item.time      = time;
         if (!item.kind.isEmpty() && !item.name.isEmpty()) {
             items << item;
         }
@@ -77,29 +75,11 @@ History::History(QString path, QObject* parent) : QObject(parent), m_path(std::m
     }
     for (const auto& entry : QJsonDocument::fromJson(file.readAll()).object().value("runs"_L1).toArray()) {
         const auto object = entry.toObject();
-        const auto time   = object.value("time"_L1).toInteger();
-        HistoryRun run{.time = time, .added = readItems(object.value("added"_L1), time), .removed = readItems(object.value("removed"_L1), time)};
+        const HistoryRun run{.time = object.value("time"_L1).toInteger(), .added = readItems(object.value("added"_L1)), .removed = readItems(object.value("removed"_L1))};
         if (!run.added.isEmpty() || !run.removed.isEmpty()) {
             m_runs << run;
         }
     }
-}
-
-QList<HistoryItem> History::removed() const {
-    QList<HistoryItem> result;
-    QSet<std::pair<QString, QString>> seen;
-    for (const auto& run : m_runs) {
-        for (const auto& item : run.added) {
-            seen.insert({item.kind, item.name});
-        }
-        for (const auto& item : run.removed) {
-            if (item.requested && !seen.contains({item.kind, item.name})) {
-                seen.insert({item.kind, item.name});
-                result << item;
-            }
-        }
-    }
-    return result;
 }
 
 void History::record(HistoryRun run, bool join) {
@@ -119,18 +99,10 @@ void History::record(HistoryRun run, bool join) {
                 last.removed << item;
             }
         }
-        for (auto& item : last.removed) {
-            item.time = last.time;
-        }
         if (last.added.isEmpty() && last.removed.isEmpty()) {
             m_runs.removeFirst();
         }
     } else {
-        for (auto* items : {&run.added, &run.removed}) {
-            for (auto& item : *items) {
-                item.time = run.time;
-            }
-        }
         m_runs.prepend(std::move(run));
         if (m_runs.size() > MAX_RUNS) {
             m_runs.resize(MAX_RUNS);

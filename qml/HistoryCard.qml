@@ -2,25 +2,27 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
-// An app that was removed, with the button that puts it back.
+// An app of a run of the queue. One that was removed has a button that puts it back.
 AbstractButton {
     id: root
 
     required property historyItem item
-    /// When it was removed.
-    property string note
+    /// It was removed, and not installed.
+    property bool gone: false
+    /// It is installed now.
+    property bool present: false
     /// It is among the pending changes.
     property bool queued: false
 
-    signal toggled
+    signal returnToggled
 
     Accessible.name: item.title
-    Accessible.description: note
+    Accessible.description: item.summary
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
             if (queueButton.visible)
-                root.toggled();
+                root.returnToggled();
             event.accepted = true;
         }
     }
@@ -32,7 +34,7 @@ AbstractButton {
         z: 1
         enabled: queueButton.visible
         onPressed: mouse => mouse.accepted = mouse.modifiers === Qt.ControlModifier
-        onClicked: root.toggled()
+        onClicked: root.returnToggled()
     }
 
     background: Card {
@@ -71,14 +73,9 @@ AbstractButton {
             Muted {
                 width: texts.width
                 text: root.item.summary
-                elide: Text.ElideRight
-            }
-
-            Muted {
-                width: texts.width
-                visible: !root.queued
-                text: root.note
-                font.pixelSize: Look.fontSmall
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                lineHeight: 1.1
                 elide: Text.ElideRight
             }
 
@@ -88,6 +85,14 @@ AbstractButton {
 
                 SourceBadge {
                     source: root.item.source
+                }
+
+                Pill {
+                    visible: root.present && !root.queued
+                    text: qsTr("Installed")
+                    glyph: "M5 12.5l4.5 4.5L19 7"
+                    ink: Look.text
+                    glyphInk: Look.accent
                 }
 
                 Pill {
@@ -102,14 +107,14 @@ AbstractButton {
 
         QueueButton {
             id: queueButton
-            visible: root.item.returnable
+            visible: root.gone && !root.present && root.item.returnable
             anchors.verticalCenter: content.verticalCenter
             anchors.right: content.right
             anchors.rightMargin: 12
             returning: true
             queued: root.queued
             itemName: root.item.title
-            onClicked: root.toggled()
+            onClicked: root.returnToggled()
         }
     }
 

@@ -21,7 +21,6 @@ struct HistoryItem {
     /// There is a way to install it again.
     Q_PROPERTY(bool returnable READ returnable FINAL)
     Q_PROPERTY(bool requested MEMBER requested FINAL)
-    Q_PROPERTY(qint64 time MEMBER time FINAL)
 
  public:
     QString kind;  ///< "package", "flatpak" or "python"
@@ -33,7 +32,6 @@ struct HistoryItem {
     QString page;       ///< "github.com/owner/repo" of a package that came from a project
     QString request;    ///< what to ask uv for; empty for what cannot be installed as an app
     bool requested = true;  ///< asked for, and not only along with something else
-    qint64 time    = 0;     ///< when it was removed, in seconds since the epoch; set by History
 
     [[nodiscard]] bool returnable() const { return kind != QLatin1StringView("python") || !request.isEmpty(); }
     [[nodiscard]] bool same(const HistoryItem& other) const { return kind == other.kind && name == other.name; }
@@ -63,9 +61,6 @@ class History : public QObject {
     QML_UNCREATABLE("Provided by Backend")
     /// The newest first.
     Q_PROPERTY(QList<HistoryRun> runs READ runs NOTIFY changed FINAL)
-    /// The apps that were removed and not added again by Forklift since, each once and the
-    /// last removed one first. What came along with another one is left out.
-    Q_PROPERTY(QList<HistoryItem> removed READ removed NOTIFY changed FINAL)
 
  public:
     /// Older ones are forgotten.
@@ -74,7 +69,6 @@ class History : public QObject {
     explicit History(QString path, QObject* parent = nullptr);
 
     [[nodiscard]] QList<HistoryRun> runs() const { return m_runs; }
-    [[nodiscard]] QList<HistoryItem> removed() const;
 
     /// Adds a run, or with `join` adds to the newest one: the queue is applied in steps. A run
     /// that changed nothing is not kept.

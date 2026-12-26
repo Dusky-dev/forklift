@@ -293,6 +293,7 @@ set(PI_QML_FILES
     qml/PendingBar.qml
     qml/PendingPage.qml
     qml/HistoryPage.qml
+    qml/HistoryRunPage.qml
     qml/HistoryCard.qml
     qml/QueueButton.qml
     qml/SortBox.qml

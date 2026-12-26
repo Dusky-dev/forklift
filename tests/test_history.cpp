@@ -45,31 +45,17 @@ class HistoryTest : public QObject {
         QCOMPARE(again.runs(), history.runs());
         QCOMPARE(again.runs().first().removed.first().page, gimp.page);
         QCOMPARE(again.runs().first().removed.last().requested, false);
-        QCOMPARE(again.removed().first().time, 10);
-    }
-
-    void listsWhatWasRemovedLastFirst() {
-        History history(path());
-        history.record({.time = 1, .added = {}, .removed = {item(u"gimp"_s), item(u"babl"_s, false)}});
-        history.record({.time = 2, .added = {}, .removed = {item(u"vlc"_s), item(u"gimp"_s, true, u"flatpak"_s)}});
-        QCOMPARE(names(history.removed()), (QStringList{u"vlc"_s, u"gimp"_s, u"gimp"_s}));
-
-        // put back, and removed once more
-        history.record({.time = 3, .added = {item(u"vlc"_s)}, .removed = {}});
-        QCOMPARE(names(history.removed()), (QStringList{u"gimp"_s, u"gimp"_s}));
-        history.record({.time = 4, .added = {}, .removed = {item(u"vlc"_s)}});
-        QCOMPARE(names(history.removed()), (QStringList{u"vlc"_s, u"gimp"_s, u"gimp"_s}));
-        QCOMPARE(history.removed().first().time, 4);
     }
 
     void joinsTheStepsOfAQueue() {
         History history(path());
         history.record({.time = 1, .added = {item(u"vlc"_s)}, .removed = {item(u"gimp"_s)}});
+        // what the first step removed is back, so it was not removed
         history.record({.time = 5, .added = {item(u"gimp"_s)}, .removed = {item(u"app"_s, true, u"flatpak"_s)}}, true);
         QCOMPARE(history.runs().size(), 1);
         QCOMPARE(names(history.runs().first().added), QStringList{u"vlc"_s});
         QCOMPARE(names(history.runs().first().removed), QStringList{u"app"_s});
-        QCOMPARE(history.removed().first().time, 1);
+        QCOMPARE(history.runs().first().time, 1);
     }
 
     void keepsNothingForNoChange() {

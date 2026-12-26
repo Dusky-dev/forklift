@@ -639,6 +639,13 @@ ApplicationWindow {
         id: historyPage
         HistoryPage {
             query: search.text
+            onOpenRun: run => root.openPage(historyRunPage, {"run": run})
+        }
+    }
+    Component {
+        id: historyRunPage
+        HistoryRunPage {
+            onBack: root.back()
             onOpenPackage: name => root.openPackage(name)
             onOpenFlatpak: appId => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": ""})
             onOpenProject: page => root.openProject(page)
