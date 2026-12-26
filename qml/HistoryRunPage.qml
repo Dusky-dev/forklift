@@ -99,6 +99,7 @@ ScrollPage {
                     item: modelData
                     gone: apps.gone
                     present: root.present(modelData, Backend.revision, Backend.flatpak.revision, Backend.python.revision)
+                    otherCopy: apps.gone ? Backend.otherCopy(modelData, Backend.python.revision) : ""
                     queued: apps.gone && root.returning(modelData, Backend.pendingCount)
                     onReturnToggled: root.toggle(card.modelData)
                     onClicked: root.show(card.modelData)

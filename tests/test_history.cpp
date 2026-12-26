@@ -38,6 +38,8 @@ class HistoryTest : public QObject {
         gimp.page    = u"github.com/a/b"_s;
         gimp.request = u"black[d]"_s;
         gimp.version = u"1-1"_s;
+        gimp.place   = u"/a/site-packages"_s;
+        gimp.kept    = u"/b\n/c"_s;
         History history(path());
         history.record({.time = 10, .added = {item(u"vlc"_s)}, .removed = {gimp, item(u"babl"_s, false)}});
 
@@ -56,6 +58,29 @@ class HistoryTest : public QObject {
         QCOMPARE(names(history.runs().first().added), QStringList{u"vlc"_s});
         QCOMPARE(names(history.runs().first().removed), QStringList{u"app"_s});
         QCOMPARE(history.runs().first().time, 1);
+    }
+
+    void tellsCopiesApart() {
+        auto pip   = item(u"six"_s, true, u"python"_s);
+        pip.source = u"pip"_s;
+        pip.place  = u"/h/.local/lib/python3.14/site-packages"_s;
+        QVERIFY(pip.isCopy(u"pip"_s, pip.place));
+        QVERIFY(!pip.isCopy(u"pip"_s, u"/h/.local/lib/python3.12/site-packages"_s));
+        QVERIFY(!pip.isCopy(u"uv"_s, u"/h/.local/share/uv/tools/six"_s));
+
+        // an app of pipx comes back as one of uv, unless that one was there all along
+        auto app   = item(u"black"_s, true, u"python"_s);
+        app.source = u"pipx"_s;
+        app.place  = u"/h/.local/share/pipx/venvs/black"_s;
+        QVERIFY(app.isCopy(u"uv"_s, u"/h/.local/share/uv/tools/black"_s));
+        app.kept = u"/h/.local/share/uv/tools/black"_s;
+        QVERIFY(!app.isCopy(u"uv"_s, u"/h/.local/share/uv/tools/black"_s));
+
+        // nothing is known of the folder in what was recorded before
+        pip.place.clear();
+        QVERIFY(!pip.isCopy(u"pip"_s, u"/h/.local/lib/python3.14/site-packages"_s));
+        app.place.clear();
+        QVERIFY(app.isCopy(u"pipx"_s, u"/h/.local/share/pipx/venvs/black"_s));
     }
 
     void keepsNothingForNoChange() {

@@ -1070,6 +1070,17 @@ void Backend::rememberBefore() {
             item.summary = entry.summary;
             item.source  = entry.origin;
             item.version = package.version;
+            if (removal) {
+                item.place = package.location;
+                QStringList kept;
+                for (const auto& other : m_python.packages()) {
+                    const bool stays = !std::ranges::any_of(m_pending.python, [&other](const PendingPython& pending) { return pending.action == "remove"_L1 && pending.key == other.key; });
+                    if (stays && python::normalized(other.name) == item.name) {
+                        kept << other.location;
+                    }
+                }
+                item.kept = kept.join(u'\n');
+            }
             // only an app has an environment of its own to be installed into
             if (removal && (entry.origin == "uv"_L1 || entry.origin == "pipx"_L1)) {
                 item.request = !package.request.isEmpty() ? package.request : package.address.isEmpty() ? package.name : QString();
@@ -1179,10 +1190,21 @@ bool Backend::isBack(const HistoryItem& item, int /*packages*/, int /*flatpaks*/
         return m_flatpak.app(item.name, {}).installed;
     }
     if (item.kind == "python"_L1) {
-        return std::ranges::any_of(m_python.packages(), [&item](const PythonPackage& package) { return python::normalized(package.name) == item.name; });
+        return std::ranges::any_of(m_python.packages(), [&item](const PythonPackage& package) {
+            return python::normalized(package.name) == item.name && item.isCopy(package.origin, package.location);
+        });
     }
     const auto* pkg = m_list.find(item.name);
     return pkg != nullptr && pkg->installed();
+}
+
+QString Backend::otherCopy(const HistoryItem& item, int python) const {
+    if (item.kind != "python"_L1 || isBack(item, 0, 0, python)
+        || std::ranges::none_of(m_python.packages(), [&item](const PythonPackage& package) { return python::normalized(package.name) == item.name; })) {
+        return {};
+    }
+    // without the folder it was in, a copy cannot be said to be another one
+    return item.place.isEmpty() ? tr("A copy is installed") : tr("Another copy is installed");
 }
 
 bool Backend::isReturning(const HistoryItem& item) const {
