@@ -40,6 +40,13 @@ Sheet {
         open();
     }
 
+    /// Opens with the link of a project and looks it up.
+    function openWith(link: string): void {
+        open();
+        linkField.text = link;
+        root.client.lookUp(link, preReleases.checked);
+    }
+
     firstButton: linkField
     onOpened: linkField.selectAll()
     onClosed: root.client.clearOffer()

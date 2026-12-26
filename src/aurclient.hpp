@@ -211,6 +211,8 @@ class AurClient : public QObject {
     /// Asks the AUR for the current versions of the installed packages that are in no repository.
     void checkUpdates();
     void clearUpdates();
+    /// Asks the AUR about packages that nothing here knows and passes those it has to `done`.
+    void lookUp(const QStringList& names, std::function<void(QList<AurPackage> found, bool failed)> done) { fetchInfo(names, std::move(done)); }
     /// Keeps the build directories while a build may still use them. The next start removes them.
     void keepCheckouts() { m_cache.keep(); }
 

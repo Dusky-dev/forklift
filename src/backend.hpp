@@ -18,6 +18,7 @@
 #include "pythonclient.hpp"
 #include "screenshots.hpp"
 #include "neededby.hpp"
+#include "history.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
 #include "updatenotice.hpp"
@@ -114,6 +115,8 @@ class Backend : public QObject {
     Q_PROPERTY(QStringList chosenPythonUpdates READ chosenPythonUpdates NOTIFY chosenPythonUpdatesChanged FINAL)
     /// Python packages to change.
     Q_PROPERTY(QList<PendingPython> pendingPython READ pendingPython NOTIFY pendingChanged FINAL)
+    /// What was added and removed, to put removed apps back.
+    Q_PROPERTY(History* history READ history CONSTANT FINAL)
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY pendingChanged FINAL)
     /// Installed packages ticked to do something with all of them. Nothing happens to them yet.
     Q_PROPERTY(QStringList marked READ marked NOTIFY markedChanged FINAL)
@@ -127,6 +130,7 @@ class Backend : public QObject {
 
     PackageModel* packages() { return &m_packages; }
     TagStore* tags() { return &m_tags; }
+    History* history() { return &m_history; }
     AurClient* aur() { return &m_aur; }
     Transaction* transaction() { return &m_transaction; }
     QStringList secondCopies() const { return m_secondCopies; }
@@ -230,6 +234,20 @@ class Backend : public QObject {
     Q_INVOKABLE void applyPendingPython();
     Q_INVOKABLE void queueMany(const QStringList& names, bool installed);
     Q_INVOKABLE void clearPending();
+    /// The steps that follow are of one queue, which the history shows as one entry.
+    Q_INVOKABLE void beginQueue() { m_queueRecorded = false; }
+
+    /// A removed app is installed again. The revisions only make a binding ask again.
+    Q_INVOKABLE bool isBack(const HistoryItem& item, int packages, int flatpaks, int python) const;
+    /// It is among the pending changes, to be installed.
+    Q_INVOKABLE bool isReturning(const HistoryItem& item) const;
+    /// Puts removed apps among the pending changes, without those that are there or installed
+    /// already. One that no repository has is looked up in the AUR first.
+    Q_INVOKABLE void putBack(const QList<HistoryItem>& items);
+    /// Takes one off the pending changes again.
+    Q_INVOKABLE void keepRemoved(const HistoryItem& item);
+    /// Leads to aurPackageFound() for a package that is not installed.
+    Q_INVOKABLE void findInAur(const QString& name);
     /// Prepares every pending change of the repositories as one operation. The AUR packages are
     /// not part of it, as each of them is reviewed first.
     Q_INVOKABLE void applyPending();
@@ -315,8 +333,19 @@ class Backend : public QObject {
     void markedChanged();
     /// Something the user asked for could not be done, and `text` says why.
     void notice(const QString& text);
+    void aurPackageFound(const AurPackage& package);
 
  private:
+    /// Remembers what is installed before the transaction changes it.
+    void rememberBefore();
+    /// Compares that with what is installed now, for the history. Before m_aur learns about it.
+    void recordPackages();
+    void recordFlatpaks();
+    void recordPython();
+    void record(HistoryRun run, bool ofQueue);
+    [[nodiscard]] HistoryItem historyItem(const Package& package, const QStringList& requested) const;
+    /// Asks the AUR about `names`; says so when it has none of a name or cannot be asked.
+    void lookUpInAur(const QStringList& names, std::function<void(const AurPackage&)> found);
     /// Follows the transaction for secondCopies().
     void keepNotes();
     void findSecondCopies();
@@ -352,6 +381,25 @@ class Backend : public QObject {
     PackageModel m_packages{m_list};
     TagStore m_tags;
     NeededBy m_neededBy;
+    History m_history;
+    /// The state before a transaction, until it is known what that changed.
+    struct PackagesBefore {
+        PackageList list;
+        QStringList requested;
+        bool ofQueue  = false;
+        bool fromAur  = false;  ///< what is new and in no repository was built from the AUR
+        bool removing = false;  ///< what is removed without being asked for came along
+    };
+    std::optional<PackagesBefore> m_packagesBefore;
+    /// What a queue was about to change, and by which key to find it again.
+    struct QueuedBefore {
+        HistoryItem item;
+        QString key;
+        bool removal = false;
+    };
+    QList<QueuedBefore> m_flatpaksBefore;
+    QList<QueuedBefore> m_pythonBefore;
+    bool m_queueRecorded = false;  ///< the newest entry of the history is of the queue that runs
     AurClient m_aur;
     FlatpakClient m_flatpak;
     AppImageClient m_appImages;

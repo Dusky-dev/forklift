@@ -6,7 +6,7 @@ import CachyOS.PackageInstaller
 ApplicationWindow {
     id: root
 
-    // "home", "browse", "installed", "updates", "pending", "aur", "flatpak", "appimage", "git", "python" or "settings"
+    // "home", "browse", "installed", "updates", "history", "pending", "aur", "flatpak", "appimage", "git", "python" or "settings"
     property string section: "home"
 
     // History for the back and forward buttons. Pages on top of a section live in the
@@ -33,7 +33,8 @@ ApplicationWindow {
     function showSection(name: string): void {
         section = name;
         trail = [];
-        if (!searchable(name))
+        // what was looked for elsewhere is rarely what one wants to put back
+        if (!searchable(name) || name === "history")
             search.text = "";
         stack.replace(null, pageFor(name));
     }
@@ -54,6 +55,7 @@ ApplicationWindow {
         case "browse": return browsePage;
         case "installed": return installedPage;
         case "updates": return updatesPage;
+        case "history": return historyPage;
         case "pending": return pendingPage;
         case "aur": return aurPage;
         case "flatpak": return flatpakPage;
@@ -82,7 +84,7 @@ ApplicationWindow {
 
     // Sections with a list that the search field filters.
     function searchable(name: string): bool {
-        return name === "browse" || name === "installed" || name === "aur" || name === "flatpak" || name === "python";
+        return name === "browse" || name === "installed" || name === "history" || name === "aur" || name === "flatpak" || name === "python";
     }
 
     // A source that is turned off in the settings has no tab.
@@ -154,7 +156,23 @@ ApplicationWindow {
         if (Backend.pendingAur.length > 0 && !hasAurReview)
             todo.push("aur");
         steps = todo;
+        Backend.beginQueue();
         nextStep();
+    }
+
+    // Where a package that came from a project can be installed again.
+    function openProject(page: string): void {
+        if (!Backend.gitEnabled) {
+            Qt.openUrlExternally("https://" + page);
+            return;
+        }
+        show("git");
+        // once the new page has been laid out
+        Qt.callLater(() => {
+            const git = stack.currentItem as GitPage;
+            if (git !== null)
+                git.addProject("https://" + page);
+        });
     }
 
     // The repositories first, then the Flatpak apps, the Python packages, the git projects and what was ticked of the AUR, one review after the other.
@@ -455,6 +473,7 @@ ApplicationWindow {
                         ListElement { name: "browse"; label: qsTr("Browse"); glyph: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" }
                         ListElement { name: "installed"; label: qsTr("Installed"); glyph: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12l3 3l5-6" }
                         ListElement { name: "updates"; label: qsTr("Updates"); glyph: "M12 4v11M7 11l5 5l5-5M5 20h14" }
+                        ListElement { name: "history"; label: qsTr("History"); glyph: "M4.5 8a9 9 0 1 1-1.4 5.5M4 3.5V8h4.5M12 7.5V12l3.5 2" }
                         ListElement { name: "aur"; label: qsTr("AUR"); glyph: "M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9" }
                         ListElement { name: "flatpak"; label: qsTr("Flatpak"); glyph: "M4 8l8-4l8 4v8l-8 4l-8-4zM4 8l8 4l8-4M12 12v8M8 6l8 4" }
                         ListElement { name: "appimage"; label: qsTr("AppImage"); glyph: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 8v8M8 12h8" }
@@ -516,7 +535,7 @@ ApplicationWindow {
             x: Look.pagePadding
             anchors.verticalCenter: topBar.verticalCenter
             width: Math.min(topBar.width - 2 * Look.pagePadding, 520)
-            placeholderText: root.section === "aur" ? qsTr("Search the AUR")
+            placeholderText: root.section === "history" ? qsTr("Search the history") : root.section === "aur" ? qsTr("Search the AUR")
                 : root.section === "flatpak" ? qsTr("Search Flatpak apps")
                 : root.section === "python" ? qsTr("Search Python packages") : qsTr("Search apps and packages")
             Accessible.name: placeholderText
@@ -614,6 +633,15 @@ ApplicationWindow {
             onOpenFlatpak: (appId, copy) => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": copy})
             onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
             onApply: root.applyPending()
+        }
+    }
+    Component {
+        id: historyPage
+        HistoryPage {
+            query: search.text
+            onOpenPackage: name => root.openPackage(name)
+            onOpenFlatpak: appId => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": ""})
+            onOpenProject: page => root.openProject(page)
         }
     }
     Component {
@@ -858,6 +886,9 @@ ApplicationWindow {
 
     Connections {
         target: Backend
+        function onAurPackageFound(item: aurPackage): void {
+            root.openPage(aurDetailsPage, {"item": item});
+        }
         function onNotice(text: string): void {
             toastText.text = text;
             toast.open();

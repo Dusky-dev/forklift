@@ -14,6 +14,7 @@ settings of its own, so both can be installed.
 - "Required by", "Provides" and a list of files on a package's page.
 - Install and remove icons that collect pending changes, a choice of which updates to
   install, sorting and a Launch button.
+- A history of what was installed and removed, to put removed apps back.
 - A Git page for projects on GitHub, Codeberg and GitLab.com: add their AppImages and
   see when there is a newer release.
 - A title bar of its own, in the colours of the theme or of the desktop.
@@ -45,6 +46,13 @@ settings of its own, so both can be installed.
   change and then does it: first the repository packages (installations and removals
   each ask for their own permission), then the Flatpak apps, and last the AUR packages,
   each after its review. AppImages and programs from Git projects are not queued.
+- **History** lists the apps you removed through Forklift, like Browse, each with a button
+  that puts it back into the queue. "All changes" shows what every run of the queue
+  installed and removed, and puts back everything one run removed. Installations are only
+  listed, not undone. What comes back is the current version: from the repositories, from
+  the AUR after the usual review, from Flatpak, or with uv for a Python app. AppImages and
+  programs from Git projects are not in it, nor is what other programs installed or removed.
+  It is kept in `~/.local/share/Forklift/forklift/history.json`.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
   Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere
   the same clicks queue packages for installation.
