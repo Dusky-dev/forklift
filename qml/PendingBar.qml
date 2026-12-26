@@ -10,11 +10,15 @@ ActionBar {
     signal view
     signal apply
 
+    function isRemoval(change: pendingPython): bool {
+        return change.action === "remove" || change.action === "take";
+    }
+
     text: qsTr("Pending: %1").arg(Backend.pendingCount)
     names: Backend.pendingInstall.concat(Backend.pendingFlatpak.filter(app => !app.removal).map(app => app.title))
-        .concat(Backend.pendingAur.map(pkg => pkg.name), Backend.pendingPython.filter(pkg => pkg.action !== "remove").map(pkg => pkg.name)).map(name => "+ " + name)
+        .concat(Backend.pendingAur.map(pkg => pkg.name), Backend.pendingPython.filter(pkg => !root.isRemoval(pkg)).map(pkg => pkg.name)).map(name => "+ " + name)
         .concat(Backend.pendingRemove.concat(Backend.pendingFlatpak.filter(app => app.removal).map(app => app.title))
-            .concat(Backend.pendingPython.filter(pkg => pkg.action === "remove").map(pkg => pkg.name))
+            .concat(Backend.pendingPython.filter(pkg => root.isRemoval(pkg)).map(pkg => pkg.name))
             .map(name => "− " + name)).join("   ")
 
     PillButton {

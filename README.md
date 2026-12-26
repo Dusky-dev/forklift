@@ -147,7 +147,9 @@ settings of its own, so both can be installed.
   installed with sudo is only shown. New versions are on the Updates page: apps from pipx and
   uv are ticked, packages from pip are not, as they share what they need. New apps are
   installed with uv, apps from pip can be moved to it, and what stopped working after an
-  update of Python can be installed again. Virtual environments in your projects and conda are left alone.
+  update of Python can be installed again. The page of an app from uv or
+  pipx shows what is in its environment, and more packages, such as plugins, can be added there
+  and taken out again. Virtual environments in your projects and conda are left alone.
   If you choose the folders with your own code, the page also shows which files import a package.
   It only reads them, and does not see imports that are put together while a script runs.
 - **PKGBUILD check**: the review page marks lines a reviewer should look at

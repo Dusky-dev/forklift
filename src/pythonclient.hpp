@@ -88,6 +88,15 @@ class PythonClient : public QObject {
     /// Why it can't be removed, unless that is because it takes root.
     Q_INVOKABLE QString obstacle(const QString& key) const;
 
+    /// Whether packages can be put into the environment of this app.
+    Q_INVOKABLE bool canExtend(const QString& key) const { return python::fixedReason(package(key)) == python::Fixed::No; }
+    /// Whether that one can be. uv also takes what is there for others already, pipx does not.
+    bool canAdd(const QString& key, const QString& name) const;
+    /// Why not, unless that is because it takes root or does not work.
+    Q_INVOKABLE QString fixedReason(const QString& key) const;
+    /// What is in there under that name. `name` is empty if there is none.
+    Q_INVOKABLE PythonPart part(const QString& key, const QString& name) const;
+
     /// The same in words, for all that is about to be removed. Some of them come back at once if `replaced`.
     QString consequences(const QStringList& keys, bool replaced = false) const;
 

@@ -65,10 +65,11 @@ Item {
             title: pkg.title.length > 0 ? pkg.title : modelData.name
             summary: fromAur ? modelData.item.description : fromPython ? modelData.item.summary : fromFlatpak ? modelData.app.id : pkg.summary
             source: fromAur ? "aur" : fromFlatpak ? "flatpak" : fromPython ? modelData.item.origin : pkg.source
-            queuedText: !fromPython ? "" : modelData.item.action === "move" ? qsTr("Will move to uv") : modelData.item.action === "repair" ? qsTr("Will be installed again") : ""
+            queuedText: !fromPython ? "" : modelData.item.action === "move" ? qsTr("Will move to uv") : modelData.item.action === "repair" ? qsTr("Will be installed again")
+                : modelData.item.action === "add" ? qsTr("Will be added to %1").arg(modelData.item.app) : modelData.item.action === "take" ? qsTr("Will be taken out of %1").arg(modelData.item.app) : ""
             queueable: true
             queued: true
-            forRemoval: modelData.kind === "remove" || (fromPython && modelData.item.action === "remove") || (fromFlatpak && modelData.app.removal)
+            forRemoval: modelData.kind === "remove" || (fromPython && ["remove", "take"].includes(modelData.item.action)) || (fromFlatpak && modelData.app.removal)
             onToggleQueued: {
                 if (fromAur)
                     Backend.toggleAurPending(modelData.item);
@@ -87,7 +88,7 @@ Item {
                 else if (fromPython && modelData.item.action === "install")
                     ; // it has no page
                 else if (fromPython)
-                    root.openPython(modelData.item.key);
+                    root.openPython(modelData.item.environment.length > 0 ? modelData.item.environment : modelData.item.key);
                 else
                     root.openPackage(modelData.name);
             }

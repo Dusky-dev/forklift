@@ -37,6 +37,35 @@ struct PythonLink {
     bool operator==(const PythonLink&) const = default;
 };
 
+/// A package inside the environment of an app.
+struct PythonPart {
+    Q_GADGET
+    QML_VALUE_TYPE(pythonPart)
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_PROPERTY(QString summary MEMBER summary FINAL)
+    Q_PROPERTY(QString role MEMBER role FINAL)
+    Q_PROPERTY(QStringList neededBy MEMBER neededBy FINAL)
+    Q_PROPERTY(qint64 size MEMBER size FINAL)
+
+ public:
+    QString id;  ///< normalized name
+    QString name;
+    QString version;
+    QString summary;
+    /// Why it is there:
+    /// "app": the environment is for it
+    /// "added": the user asked for it to be put in
+    /// "needed": it came along with one of those
+    /// "stray": none of those needs it
+    QString role;
+    QStringList neededBy;  ///< names of others in there
+    qint64 size = 0;
+
+    bool operator==(const PythonPart&) const = default;
+};
+
 /// A Python package that pacman did not install, or an app with an environment of its own.
 struct PythonPackage {
     Q_GADGET
@@ -61,6 +90,7 @@ struct PythonPackage {
     Q_PROPERTY(QStringList alsoAffected MEMBER alsoAffected FINAL)
     Q_PROPERTY(QStringList usedBy MEMBER usedBy FINAL)
     Q_PROPERTY(QStringList usedApart MEMBER usedApart FINAL)
+    Q_PROPERTY(QList<PythonPart> inside MEMBER inside FINAL)
     Q_PROPERTY(qint64 size MEMBER size FINAL)
     Q_PROPERTY(bool system MEMBER system FINAL)
     Q_PROPERTY(bool editable MEMBER editable FINAL)
@@ -90,11 +120,12 @@ struct PythonPackage {
     QString fallback; ///< version of the copy in the system's folder that takes over when this one is removed
     QStringList commands;
     QStringList lost;  ///< commands of it that another program has put its own in place of
-    QList<PythonLink> needs;
+    QList<PythonLink> needs;  ///< of an app with its own environment only what is missing in there, or does not fit
     QList<PythonLink> neededBy;
     QStringList alsoAffected;  ///< what needs it through one of `neededBy`
     QStringList usedBy;     ///< files of the user's own code that import it
     QStringList usedApart;  ///< the same for projects that have their own environment, and probably another copy in it
+    QList<PythonPart> inside;  ///< everything in the environment of its own
     qint64 size   = 0;
     bool system   = false;  ///< in a folder of the system, where changing it needs root
     bool editable = false;  ///< runs from the folder in `address`
@@ -105,7 +136,9 @@ struct PythonPackage {
     QString revisionAddress;  ///< the git link with the branch or tag that was asked for: "https://…@main"
     QString request;          ///< what uv was asked for, without the version; empty when that can't be told
     QString pin;              ///< the versions uv was asked for, such as "==3.2.2"
-    QStringList with;         ///< packages that uv added to the environment on request
+    QStringList with;         ///< packages that uv or pipx added to the environment on request, as they were asked for
+    QStringList commandsFrom; ///< normalized names of those whose commands uv was asked for as well
+    bool tuned = false;       ///< uv was given options for it that Forklift does not know
     QString wantedPython;     ///< the Python uv was asked for
 
     bool operator==(const PythonPackage&) const = default;

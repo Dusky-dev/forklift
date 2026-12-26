@@ -35,6 +35,7 @@ struct HistoryItem {
     /// The folder a removed Python package was in, which tells it from other copies of it.
     /// Empty for an installed one and for what was recorded before this was kept.
     QString place;
+    QString environment;  ///< the app whose environment it was put into or taken out of, by the key of its PythonPackage
     QString kept;  ///< the folders of the copies that stayed, one a line
 
     /// Whether the Python copy of this name from `origin` in `location` is this one, or what
@@ -42,7 +43,7 @@ struct HistoryItem {
     [[nodiscard]] bool isCopy(const QString& origin, const QString& location) const;
     [[nodiscard]] bool returnable() const { return kind != QLatin1StringView("python") || !request.isEmpty(); }
     [[nodiscard]] bool same(const HistoryItem& other) const {
-        return kind == other.kind && name == other.name && (place.isEmpty() || other.place.isEmpty() || place == other.place);
+        return kind == other.kind && name == other.name && environment == other.environment && (place.isEmpty() || other.place.isEmpty() || place == other.place);
     }
     bool operator==(const HistoryItem&) const = default;
 };

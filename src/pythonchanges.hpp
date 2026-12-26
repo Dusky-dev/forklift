@@ -66,11 +66,29 @@ bool canMove(const PythonPackage& package, const QList<PythonPackage>& packages)
 /// Whether a package that lost its Python can be installed again for the current one.
 bool canRepair(const PythonPackage& package, const QList<PythonPackage>& packages);
 
+/// Whether packages can be put into the environment of an app, and taken out again.
+enum class Fixed : std::uint8_t {
+    No,
+    Root,     ///< it is in a folder of the system
+    Broken,   ///< it does not work, or has no environment of its own
+    Command,  ///< another program has taken over one of its commands, which uv would write over
+    Request,  ///< uv has to be asked for the app anew, and how it was asked for is not known in full
+};
+Fixed fixedReason(const PythonPackage& app);
+
+/// What to put into the environment of an app and what to take out.
+struct EnvironmentChange {
+    PythonPackage app;
+    QStringList add;     ///< as uv and pipx take them: "rich" or "black[d]"
+    QStringList remove;  ///< normalized names
+};
+
 /// What the queue asks for.
 struct Changes {
     QList<PythonPackage> remove;
     QList<PythonPackage> move;
     QList<PythonPackage> repair;
+    QList<EnvironmentChange> environments;
     QStringList install;  ///< new apps, as uv takes them: "black" or "black[d]"
 
     /// Those that pip, pipx or uv uninstall.

@@ -681,11 +681,13 @@ struct Note {
     QString id;  ///< normalized name of the package an environment is for
     QStringList commands;
     QStringList lost;  ///< see PythonPackage
+    QStringList added;  ///< normalized names of what the user had put in
 };
 
 /// What uv was asked for, from its receipt: requirements = [ { name = "httpie", extras = ["socks"] }, … ],
 /// the first for the app itself. `request` stays empty when there is something it can't be asked for again with.
-void readRequest(PythonPackage& package, const QString& receipt) {
+/// Returns the normalized names of the others.
+QStringList readRequest(PythonPackage& package, const QString& receipt) {
     static const QRegularExpression list(uR"re(\brequirements\s*=\s*\[((?:\s*\{(?:[^{}"]|"[^"]*")*\}\s*,?)*)\s*\])re"_s);
     static const QRegularExpression entry(uR"re(\{((?:[^{}"]|"[^"]*")*)\})re"_s);
     static const QRegularExpression field(uR"re(([\w-]+)\s*=\s*("([^"]*)"|\[([^\]]*)\]|[^\s,]+))re"_s);
@@ -693,10 +695,11 @@ void readRequest(PythonPackage& package, const QString& receipt) {
     static const QRegularExpression rules(u"(?:^|\\n)[a-z-]*(?:constraints|overrides|excludes)[a-z-]*\\s*=\\s*\\[\\s*[^\\s\\]]"_s);
     static const QRegularExpression revision(u"[?&](?:rev|tag|branch)=([^&]+)"_s);
     static const QRegularExpression folder(u"[?&]subdirectory=([^&]+)"_s);
-    if (rules.match(receipt).hasMatch()) {
-        return;
-    }
+    static const QRegularExpression options(u"(?:^|\\n)\\[tool\\.options\\b"_s);
+    bool known    = !rules.match(receipt).hasMatch();
+    package.tuned = options.match(receipt).hasMatch();
     QStringList all;
+    QStringList names;
     QString pin;
     for (const auto& match : entry.globalMatch(list.match(receipt).captured(1))) {
         QHash<QString, QString> fields;
@@ -704,6 +707,7 @@ void readRequest(PythonPackage& package, const QString& receipt) {
             fields.insert(part.captured(1), part.captured(3) + part.captured(4));
         }
         auto text = fields.take(u"name"_s);
+        names << python::normalized(text);
         if (const auto extras = fields.take(u"extras"_s).remove(u'"').remove(u' '); !extras.isEmpty()) {
             text += u'[' + extras + u']';
         }
@@ -718,15 +722,17 @@ void readRequest(PythonPackage& package, const QString& receipt) {
         } else {
             text += versions;
         }
-        if (!fields.isEmpty()) {
-            return;  // a folder, for example
-        }
+        known = known && fields.isEmpty();  // a folder is not, for example
         all << text;
+    }
+    if (!known) {
+        return names.mid(1);
     }
     package.request      = all.value(0);
     package.pin          = pin;
     package.with         = all.mid(1);
     package.wantedPython = python.match(receipt).captured(1);
+    return names.mid(1);
 }
 
 /// What the tool noted about an environment.
@@ -734,6 +740,7 @@ Note noteOf(const QString& environment, bool pipx) {
     auto name = QFileInfo(environment).fileName();
     QStringList commands;
     QStringList lost;
+    QStringList added;
     PythonPackage request;
     if (pipx) {
         const auto note = QJsonDocument::fromJson(readSmall(environment + "/pipx_metadata.json"_L1)).object();
@@ -750,6 +757,10 @@ Note noteOf(const QString& environment, bool pipx) {
         };
         add(main);
         for (const auto& injected : note.value("injected_packages"_L1).toObject()) {
+            const auto wanted = injected.toObject().value("package_or_url"_L1).toString();
+            const auto called = injected.toObject().value("package"_L1).toString();
+            added << python::normalized(called);
+            request.with << (wanted.isEmpty() ? called : wanted);
             if (injected.toObject().value("include_apps"_L1).toBool()) {
                 add(injected.toObject());
             }
@@ -760,7 +771,7 @@ Note noteOf(const QString& environment, bool pipx) {
     } else {
         // entrypoints = [ { name = "http", install-path = "…" }, … ]
         const auto note = QString::fromUtf8(readSmall(environment + "/uv-receipt.toml"_L1));
-        readRequest(request, note);
+        added           = readRequest(request, note);
         static const QRegularExpression entry(uR"re(\{[^{}]*?\bname\s*=\s*"([^"]+)"[^{}]*?\binstall-path\s*=\s*"([^"]+)")re"_s);
         for (const auto& match : entry.globalMatch(note)) {
             // uv puts a link there, but anything else may have taken its place
@@ -769,10 +780,46 @@ Note noteOf(const QString& environment, bool pipx) {
             const bool own    = !launcher.exists() || (launcher.isSymLink() && target.startsWith(QFileInfo(environment).canonicalFilePath() + u'/'));
             (own ? commands : lost) << match.captured(1);
         }
+        static const QRegularExpression source(uR"re(\binstall-path\s*=\s*"[^"]+"[^{}]*?\bfrom\s*=\s*"([^"]+)")re"_s);
+        for (const auto& match : source.globalMatch(note)) {
+            if (const auto from = python::normalized(match.captured(1)); added.contains(from) && !request.commandsFrom.contains(from)) {
+                request.commandsFrom << from;
+            }
+        }
     }
     commands.removeDuplicates();
     commands.sort();
-    return {.request = request, .id = python::normalized(name), .commands = commands, .lost = lost};
+    return {.request = request, .id = python::normalized(name), .commands = commands, .lost = lost, .added = added};
+}
+
+/// What is in `site`, the environment of the app `id`, into which the user had `added` put. What is
+/// missing in there goes to `unmet`.
+QList<PythonPart> partsOf(Site& site, const QString& id, const QStringList& added, QList<PythonLink>& unmet) {
+    for (auto& package : site.packages) {
+        package.requested = package.id == id || added.contains(package.id);
+    }
+    const Graph graph(site);
+    QList<PythonPart> parts;
+    for (qsizetype i = 0; i < site.packages.size(); ++i) {
+        const auto& package = site.packages.at(i);
+        PythonPart part{.id = package.id, .name = package.name, .version = package.version, .summary = package.summary, .role = {}, .neededBy = {}, .size = package.size};
+        part.role = package.id == id ? u"app"_s : package.requested ? u"added"_s : graph.isReached(i) ? u"needed"_s : u"stray"_s;
+        for (const auto& edge : graph.edges()) {
+            if (edge.to == i) {
+                part.neededBy << site.packages.at(edge.from).name;
+            }
+        }
+        parts << part;
+    }
+    for (const auto& edge : graph.edges()) {
+        const auto* other = edge.to < 0 ? nullptr : &site.packages.at(edge.to);
+        const bool fits   = other != nullptr && python::satisfies(other->version, edge.why->specifier).value_or(true);
+        if (!fits && !edge.optional && graph.isReached(edge.from)) {
+            unmet << PythonLink{.name = other != nullptr ? other->name : edge.why->name, .key = {}, .wanted = edge.why->specifier, .version = other != nullptr ? other->version : QString(), .fits = false};
+        }
+    }
+    std::ranges::stable_sort(parts, [](const PythonPart& a, const PythonPart& b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
+    return parts;
 }
 
 QList<PythonPackage> listEnvironments(const Environments& environments) {
@@ -783,20 +830,22 @@ QList<PythonPackage> listEnvironments(const Environments& environments) {
         if (sites.isEmpty()) {
             continue;
         }
-        const auto [request, id, commands, lost] = noteOf(environment, environments.tool == "pipx"_L1);
+        const auto [request, id, commands, lost, added] = noteOf(environment, environments.tool == "pipx"_L1);
         // the environment has a link to the Python it was made with
         const auto current           = python::versionAt(environment + "/bin/python"_L1);
         const auto working           = std::ranges::find(sites, current, &std::pair<QString, QString>::first);
         const auto& [python, folder] = working != sites.end() ? *working : sites.constLast();
         std::optional<Distribution> main;
+        Site site{.python = python, .fullVersion = QString(python).remove(u't'), .present = true, .packages = {}};
         qint64 size = 0;
         for (const auto& record : recordsIn(folder)) {
             if (auto package = readRecordFolder(record)) {
                 complete(*package, environment + "/bin"_L1);
                 size += package->size;
                 if (package->id == id) {
-                    main = std::move(package);
+                    main = *package;
                 }
+                site.packages << *std::move(package);
             }
         }
         if (!main) {
@@ -814,6 +863,9 @@ QList<PythonPackage> listEnvironments(const Environments& environments) {
         item.pin      = request.pin;
         item.with     = request.with;
         item.wantedPython = request.wantedPython;
+        item.commandsFrom = request.commandsFrom;
+        item.tuned    = request.tuned;
+        item.inside   = partsOf(site, id, added, item.needs);
         item.status   = current == python ? u"wanted"_s : u"stranded"_s;
         items << item;
     }
