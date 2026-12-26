@@ -32,9 +32,18 @@ struct HistoryItem {
     QString page;       ///< "github.com/owner/repo" of a package that came from a project
     QString request;    ///< what to ask uv for; empty for what cannot be installed as an app
     bool requested = true;  ///< asked for, and not only along with something else
+    /// The folder a removed Python package was in, which tells it from other copies of it.
+    /// Empty for an installed one and for what was recorded before this was kept.
+    QString place;
+    QString kept;  ///< the folders of the copies that stayed, one a line
 
+    /// Whether the Python copy of this name from `origin` in `location` is this one, or what
+    /// installing it again made of it.
+    [[nodiscard]] bool isCopy(const QString& origin, const QString& location) const;
     [[nodiscard]] bool returnable() const { return kind != QLatin1StringView("python") || !request.isEmpty(); }
-    [[nodiscard]] bool same(const HistoryItem& other) const { return kind == other.kind && name == other.name; }
+    [[nodiscard]] bool same(const HistoryItem& other) const {
+        return kind == other.kind && name == other.name && (place.isEmpty() || other.place.isEmpty() || place == other.place);
+    }
     bool operator==(const HistoryItem&) const = default;
 };
 

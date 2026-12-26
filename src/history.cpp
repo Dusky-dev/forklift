@@ -27,6 +27,8 @@ constexpr std::array FIELDS{
     std::pair{"version"_L1, &HistoryItem::version},
     std::pair{"page"_L1, &HistoryItem::page},
     std::pair{"request"_L1, &HistoryItem::request},
+    std::pair{"place"_L1, &HistoryItem::place},
+    std::pair{"kept"_L1, &HistoryItem::kept},
 };
 
 QList<HistoryItem> readItems(const QJsonValue& value) {
@@ -67,6 +69,20 @@ bool contains(const QList<HistoryItem>& items, const HistoryItem& item) {
 }
 
 }  // namespace
+
+bool HistoryItem::isCopy(const QString& origin, const QString& location) const {
+    if (!place.isEmpty() && location == place) {
+        return true;
+    }
+    if (source != "uv"_L1 && source != "pipx"_L1) {
+        return false;
+    }
+    // apps are installed again with uv, also those that were of pipx
+    if (place.isEmpty()) {
+        return origin == source || origin == "uv"_L1;
+    }
+    return origin == "uv"_L1 && !kept.split(u'\n').contains(location);
+}
 
 History::History(QString path, QObject* parent) : QObject(parent), m_path(std::move(path)) {
     QFile file(m_path);

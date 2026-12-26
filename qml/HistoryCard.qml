@@ -11,6 +11,8 @@ AbstractButton {
     property bool gone: false
     /// It is installed now.
     property bool present: false
+    /// What to say of another copy that is installed, while this one is not.
+    property string otherCopy
     /// It is among the pending changes.
     property bool queued: false
 
@@ -93,6 +95,12 @@ AbstractButton {
                     glyph: "M5 12.5l4.5 4.5L19 7"
                     ink: Look.text
                     glyphInk: Look.accent
+                }
+
+                Pill {
+                    visible: root.otherCopy.length > 0 && !root.queued
+                    text: root.otherCopy
+                    ink: Look.text
                 }
 
                 Pill {

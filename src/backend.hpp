@@ -239,6 +239,9 @@ class Backend : public QObject {
 
     /// A removed app is installed again. The revisions only make a binding ask again.
     Q_INVOKABLE bool isBack(const HistoryItem& item, int packages, int flatpaks, int python) const;
+    /// What to say of a removed Python package that is not back, while a copy of its name is
+    /// installed elsewhere; empty when there is none.
+    Q_INVOKABLE QString otherCopy(const HistoryItem& item, int python) const;
     /// It is among the pending changes, to be installed.
     Q_INVOKABLE bool isReturning(const HistoryItem& item) const;
     /// Puts removed apps among the pending changes, without those that are there or installed
