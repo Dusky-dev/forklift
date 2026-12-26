@@ -23,6 +23,10 @@ AbstractButton {
     /// The entry is installed, so its icon removes it.
     property bool forRemoval: false
 
+    /// Offers to show what is new in the update.
+    property bool whatsNew: false
+
+    signal whatsNewClicked
     signal toggleSelection
     signal toggleQueued
 
@@ -63,7 +67,7 @@ AbstractButton {
             id: texts
             anchors.left: icon.right
             anchors.leftMargin: 12
-            anchors.right: trailingText.left
+            anchors.right: notesButton.visible ? notesButton.left : trailingText.left
             anchors.rightMargin: 12
             anchors.verticalCenter: content.verticalCenter
             spacing: 2
@@ -93,6 +97,19 @@ AbstractButton {
                 text: root.summary
                 elide: Text.ElideRight
             }
+        }
+
+        PillButton {
+            id: notesButton
+            visible: root.whatsNew
+            anchors.right: trailingText.left
+            anchors.rightMargin: 12
+            anchors.verticalCenter: content.verticalCenter
+            size: "small"
+            tone: "soft"
+            text: qsTr("What’s new")
+            Accessible.name: qsTr("What’s new in %1").arg(root.title)
+            onClicked: root.whatsNewClicked()
         }
 
         Muted {

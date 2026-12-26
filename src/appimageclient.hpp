@@ -39,6 +39,7 @@ struct AppImageItem {
     Q_PROPERTY(bool owned MEMBER owned FINAL)
     Q_PROPERTY(bool terminal MEMBER terminal FINAL)
     Q_PROPERTY(QString source MEMBER source FINAL)
+    Q_PROPERTY(QString release MEMBER release FINAL)
     Q_PROPERTY(QString update MEMBER update FINAL)
     Q_PROPERTY(bool offersPreReleases MEMBER offersPreReleases FINAL)
     Q_PROPERTY(bool preReleases MEMBER preReleases FINAL)
@@ -56,6 +57,7 @@ struct AppImageItem {
     bool owned    = false;  ///< the file is one this app put into the install folder
     bool terminal = false;  ///< a command line tool
     QString source;         ///< "github.com/owner/repo" when the file came from there
+    QString release;        ///< of the installed file; empty when it is not known
     QString update;         ///< the newer release that can be installed; empty when there is none known
     bool offersPreReleases = false;  ///< the place it came from has pre-releases to choose
     bool preReleases       = false;  ///< the user wants pre-releases as updates

@@ -42,6 +42,10 @@ Item {
         return aurUpdates.filter(item => !Backend.skippedAurUpdates.includes(item.name));
     }
 
+    WhatsNewDialog {
+        id: whatsNewDialog
+    }
+
     PackageFilter {
         id: filter
         sourceModel: Backend.packages
@@ -352,6 +356,8 @@ Item {
                         : modelData.installed + "  →  " + modelData.release
                     trailingColor: selected ? Look.accent : Look.textMuted
                     selectable: !notice
+                    whatsNew: modelData.page.length > 0
+                    onWhatsNewClicked: whatsNewDialog.openFor(modelData.name, modelData.page, modelData.from, modelData.release, true)
                     selected: Backend.gitUpdates.chosen.includes(modelData.key)
                     onToggleSelection: Backend.gitUpdates.choose([modelData.key], !selected)
                     onClicked: {

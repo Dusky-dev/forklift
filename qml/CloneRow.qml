@@ -13,9 +13,11 @@ Card {
     readonly property bool apart: modelData.behind > 0 && modelData.ahead > 0
     readonly property bool wrong: modelData.missing || modelData.problem.length > 0 || apart
 
+    readonly property string about: Backend.notes.descriptions[modelData.page] ?? ""
+
     signal remove
 
-    height: 72
+    height: about.length > 0 ? 90 : 72
 
     Column {
         id: texts
@@ -43,6 +45,13 @@ Card {
                 anchors.verticalCenter: parent.verticalCenter
                 source: "clone"
             }
+        }
+
+        Muted {
+            visible: text.length > 0
+            width: texts.width
+            text: row.about
+            elide: Text.ElideRight
         }
 
         Muted {

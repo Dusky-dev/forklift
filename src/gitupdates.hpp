@@ -25,6 +25,8 @@ struct GitUpdate {
     Q_PROPERTY(QString installed MEMBER installed FINAL)
     Q_PROPERTY(QString release MEMBER release FINAL)
     Q_PROPERTY(int commits MEMBER commits FINAL)
+    Q_PROPERTY(QString page MEMBER page FINAL)
+    Q_PROPERTY(QString from MEMBER from FINAL)
 
  public:
     QString key;        ///< names it among all of them
@@ -35,6 +37,8 @@ struct GitUpdate {
     QString installed;  ///< the version or release that is there; empty for a clone
     QString release;    ///< the newer one; empty for a clone
     int commits = 0;    ///< how many a clone is behind
+    QString page;       ///< "github.com/owner/repo" when there are release notes to read; empty for a clone
+    QString from;       ///< the installed release as the project names it
 
     bool operator==(const GitUpdate&) const = default;
 };

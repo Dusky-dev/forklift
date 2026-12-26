@@ -12,10 +12,13 @@ Card {
     readonly property string origin: modelData.source
     readonly property bool hasUpdate: modelData.update.length > 0
 
+    readonly property string about: modelData.summary.length > 0 ? modelData.summary : origin.length > 0 ? Backend.notes.descriptions[origin] ?? "" : ""
+
+    signal whatsNew
     signal tune
     signal remove
 
-    height: 72
+    height: about.length > 0 ? 90 : 72
 
     AppIcon {
         id: icon
@@ -54,11 +57,18 @@ Card {
         }
 
         Muted {
+            visible: text.length > 0
+            width: texts.width
+            text: row.about
+            elide: Text.ElideRight
+        }
+
+        Muted {
             width: texts.width
             text: row.modelData.missing ? qsTr("The file is gone: %1").arg(row.modelData.path)
                 : row.hasUpdate ? qsTr("Release %1 is available from %2").arg(row.modelData.update).arg(row.origin)
                 : [row.modelData.skipped.length > 0 ? qsTr("Release %1 skipped").arg(row.modelData.skipped) : "",
-                    row.modelData.summary, row.modelData.version, row.modelData.size, row.origin].filter(part => part.length > 0).join(" · ")
+                    row.modelData.version, row.modelData.size, row.origin].filter(part => part.length > 0).join(" · ")
             color: row.modelData.missing ? Look.warning : row.hasUpdate ? Look.accent : Look.textMuted
             elide: Text.ElideRight
         }
@@ -70,6 +80,15 @@ Card {
         anchors.rightMargin: 12
         anchors.verticalCenter: row.verticalCenter
         spacing: 8
+
+        PillButton {
+            visible: row.hasUpdate
+            size: "small"
+            tone: "soft"
+            text: qsTr("What’s new")
+            Accessible.name: qsTr("What’s new in %1").arg(row.modelData.name)
+            onClicked: row.whatsNew()
+        }
 
         PillButton {
             visible: row.hasUpdate
