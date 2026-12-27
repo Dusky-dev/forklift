@@ -740,6 +740,64 @@ class TestPython : public QObject {
         QVERIFY(python::readEnvironment(computer.path("app"), false).gone);
     }
 
+    void requirementsFiles() {
+        Computer computer;
+        const auto read = [&computer](const QByteArray& text) {
+            QStringList lines;
+            if (write(computer.path("p/requirements.txt"), text)) {
+                for (const auto& entry : python::requirementsIn(computer.path("p"), {u"requirements.txt"_s}, u"3.14"_s)) {
+                    lines << entry.name + entry.wanted + u'|' + entry.file + (entry.limitOnly ? "|limit"_L1 : ""_L1);
+                }
+            }
+            return lines;
+        };
+        QCOMPARE(read("# Rich==1\nRich[jupyter] >= 13, < 14  # not 15\r\nsix\n\nflask==3.0 \\\n    --hash=sha256:abc \\\n    --hash=sha256:def\n"
+                      "old==1; python_version < '3.9'\nnew==2; python_version >= '3.9'\n--index-url https://x/simple\n-e .\n"
+                      "https://x/y.zip\ngit+https://x/y#egg=z\nlocal @ file:///x\n./here\nthing-1.0-py3-none-any.whl\n"),
+            (QStringList{u"Rich>=13,<14|requirements.txt"_s, u"six|requirements.txt"_s, u"flask==3.0|requirements.txt"_s, u"new==2|requirements.txt"_s, u"local|requirements.txt"_s}));
+        // other files, also when they name each other
+        QVERIFY(write(computer.path("p/requirements/base.txt"), "a==1\n-r ../requirements.txt\n-c limits.txt\n") && write(computer.path("p/requirements/limits.txt"), "b<2\n"));
+        QCOMPARE(read("-r requirements/base.txt\n--constraint=missing.txt\nc\n"), (QStringList{u"c|requirements.txt"_s, u"a==1|requirements/base.txt"_s, u"b<2|requirements/limits.txt|limit"_s}));
+        QCOMPARE(read("-rrequirements/limits.txt"), (QStringList{u"b<2|requirements/limits.txt"_s}));
+        // as PowerShell writes it
+        QCOMPARE(read(QByteArray("\xff\xfe" "s\0i\0x\0=\0=\0" "1\0\r\0\n\0", 18)), (QStringList{u"six==1|requirements.txt"_s}));
+        QVERIFY(read({}).isEmpty());
+    }
+
+    void againstRequirements() {
+        Computer computer;
+        const auto folder = computer.path("app/.venv");
+        const auto add    = [&computer](const Computer::Package& package) { computer.add(u"app/.venv"_s, package); };
+        add({.name = "rich", .commands = {"rich"}, .version = "13.0"});
+        add({.name = "flask", .version = "3.1"});
+        add({.name = "six", .version = "1.17"});
+        QVERIFY(QFile::link(computer.path("usr/bin/python3.14"), folder + "/bin/python"_L1));
+        QVERIFY(write(folder + "/pyvenv.cfg"_L1, "home = /usr/bin\n"));
+        QVERIFY(write(computer.path("app/requirements.txt"), "rich<14\nflask==3.0\nsix\nnumpy==2\n-c limits.txt\n") && write(computer.path("app/limits.txt"), "toolz<1\n"));
+        QVERIFY(write(computer.path("app/requirements-old.txt"), "numpy==1\nrich!=13.5\n"));
+        const auto environment = python::readEnvironment(folder, true);
+        QStringList misfits;
+        for (const auto& entry : environment.listed) {
+            if (!entry.fits) {
+                misfits << entry.id + u' ' + entry.version + entry.wanted + u' ' + entry.file;
+            }
+        }
+        misfits.sort();
+        QCOMPARE(misfits, (QStringList{u"flask 3.1==3.0 requirements.txt"_s, u"numpy ==1 requirements-old.txt"_s, u"numpy ==2 requirements.txt"_s}));
+        QCOMPARE(python::askedInsteadOf(environment, u"rich"_s, u"15.0"_s), u"requirements.txt asks for <14"_s);
+        QVERIFY(python::askedInsteadOf(environment, u"rich"_s, u"13.9"_s).isEmpty());
+        QVERIFY(python::askedInsteadOf(environment, u"six"_s, u"2"_s).isEmpty());
+        // what does not fit already is left alone, and what is chosen may go against the file
+        const auto lines = [&environment](const QStringList& changing) {
+            auto all = QString::fromUtf8(python::environmentConstraints(environment, changing)).split(u'\n', Qt::SkipEmptyParts);
+            all.sort();
+            return all.join(u' ');
+        };
+        QCOMPARE(lines({}), "numpy==2 rich!=13.5 rich<14 toolz<1"_L1);
+        QCOMPARE(lines({u"rich"_s}), "numpy==2 toolz<1"_L1);
+        QVERIFY(python::readEnvironment(folder, false).listed.isEmpty());
+    }
+
     void rememberedEnvironments() {
         Computer computer;
         const auto folder = computer.path("old/mess");

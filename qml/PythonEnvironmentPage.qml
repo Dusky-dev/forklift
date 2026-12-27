@@ -20,8 +20,10 @@ ScrollPage {
     readonly property var added: item.inside.filter(part => part.role === "added")
     readonly property var others: item.inside.filter(part => part.role === "needed" || part.role === "stray" || part.role === "app")
         // what can be updated must not hide behind "Show all"
-        .sort((a, b) => hasUpdate(b, client.revision) - hasUpdate(a, client.revision))
+        .sort((a, b) => (hasUpdate(b, client.revision) || misfit(b.id)) - (hasUpdate(a, client.revision) || misfit(a.id)))
     readonly property var newer: item.inside.filter(part => hasUpdate(part, client.revision))
+    // what the project's requirements files ask for, and is not there like that
+    readonly property var misfits: item.listed.filter(entry => !entry.fits)
     readonly property int shown: 8
     property bool all: false
 
@@ -40,6 +42,16 @@ ScrollPage {
         return client.latest(key, part.id).length > 0 && client.heldBackBy(key, part.id).length === 0 && (part.role !== "stray" || item.manager === "pip")
     }
 
+    function misfit(id: string): bool {
+        return misfits.some(entry => entry.id === id)
+    }
+
+    // What the requirements files say against the newest version, or against the one that is there.
+    function objection(id: string, revision: int): string {
+        return client.latest(key, id).length > 0 ? client.goesAgainst(key, id)
+            : misfits.filter(entry => entry.id === id).map(entry => qsTr("%1 asks for %2").arg(entry.file).arg(entry.wanted)).join(", ")
+    }
+
     function takeable(id: string, revision: int): bool {
         return client.canTake(key, id)
     }
@@ -55,15 +67,19 @@ ScrollPage {
         readonly property string change: root.pendingFor(modelData.id)
         readonly property string newest: root.newest(modelData.id, root.client.revision)
         readonly property string held: newest.length > 0 ? root.client.heldBackBy(root.key, modelData.id) : ""
+        readonly property string objection: root.objection(modelData.id, root.client.revision)
         property string about
 
         width: root.width - 2 * Look.pagePadding
         name: modelData.name
         version: modelData.version
         marked: change.length > 0
+        warning: change === "take" || held.length > 0 ? "" : objection
         note: change === "take" ? qsTr("will be taken out")
             : change === "update" ? qsTr("will be updated to %1").arg(newest)
-            : [held.length > 0 ? qsTr("%1 is out, but held back by %2").arg(newest).arg(held) : newest.length > 0 ? qsTr("%1 is out").arg(newest) : "", about].filter(text => text.length > 0).join(" · ")
+            : held.length > 0 ? qsTr("%1 is out, but held back by %2").arg(newest).arg(held)
+            : newest.length > 0 ? qsTr("%1 is out").arg(newest) : ""
+        extra: change.length > 0 ? "" : about
         action: change.length > 0 ? qsTr("Undo") : root.changeable && root.takeable(modelData.id, root.client.revision) ? qsTr("Take out") : ""
         update: root.changeable && change.length === 0 && root.newer.some(part => part.id === modelData.id) ? qsTr("Update") : ""
         onTriggered: {
@@ -164,6 +180,19 @@ ScrollPage {
         text: qsTr("Something in there may not work, because these are missing or have another version than is asked for: %1").arg([...new Set(root.item.unmet.map(link => link.name))].join(", "))
     }
 
+    Notice {
+        readonly property int most: 6
+        readonly property var lines: root.misfits.map(entry => entry.version.length === 0
+            ? qsTr("%1 is missing (%2)").arg(entry.name + (entry.wanted.length > 0 ? " " + entry.wanted : "")).arg(entry.file)
+            : qsTr("%1 is %2, but %3 asks for %4").arg(entry.name).arg(entry.version).arg(entry.file).arg(entry.wanted))
+
+        visible: root.item.listed.length > 0 && root.item.working
+        width: parent.width
+        tone: lines.length > 0 ? Notice.Warning : Notice.Info
+        text: lines.length === 0 ? qsTr("Everything in there fits what is asked for in %1.").arg([...new Set(root.item.listed.map(entry => entry.file))].join(", "))
+            : qsTr("Not everything in there is what the project asks for:") + "\n" + lines.slice(0, most).join("\n") + (lines.length > most ? "\n" + qsTr("and %1 more").arg(lines.length - most) : "")
+    }
+
     FactsCard {
         visible: root.known
         width: parent.width
@@ -223,11 +252,13 @@ ScrollPage {
             }
 
             PillButton {
-                readonly property var waiting: root.newer.filter(part => root.pendingFor(part.id).length === 0)
+                // what goes against the requirements files is only updated when asked for by itself
+                readonly property var open: root.newer.filter(part => root.pendingFor(part.id).length === 0)
+                readonly property var waiting: open.filter(part => root.objection(part.id, root.client.revision).length === 0)
                 visible: root.changeable && waiting.length > 1
                 size: "small"
                 tone: "soft"
-                text: qsTr("Update all: %1").arg(waiting.length)
+                text: waiting.length < open.length ? qsTr("Update all that fit: %1").arg(waiting.length) : qsTr("Update all: %1").arg(waiting.length)
                 onClicked: waiting.forEach(part => Backend.updateInPythonProject(root.key, part.id))
             }
         }

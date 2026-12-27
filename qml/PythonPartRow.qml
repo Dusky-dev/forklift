@@ -7,6 +7,10 @@ Item {
     property string name
     property string version
     property string note
+    /// What speaks against it, in the color of a warning after the note.
+    property string warning
+    /// Said last, if there is room.
+    property string extra
     /// The text of the button; empty for none.
     property string action
     /// Of a second one before it.
@@ -28,15 +32,38 @@ Item {
         elide: Text.ElideRight
     }
 
-    Muted {
+    Row {
+        id: notes
+
+        readonly property real room: buttons.x - x - 10
+
         anchors.left: partName.right
         anchors.leftMargin: 8
-        anchors.right: buttons.left
-        anchors.rightMargin: 10
         anchors.verticalCenter: part.verticalCenter
-        text: [part.version, part.note].filter(text => text.length > 0).join(" · ")
-        color: part.marked ? Look.accent : Look.textMuted
-        elide: Text.ElideRight
+
+        Muted {
+            id: said
+            width: Math.min(implicitWidth, notes.room)
+            text: [part.version, part.note].filter(text => text.length > 0).join(" · ")
+            color: part.marked ? Look.accent : Look.textMuted
+            elide: Text.ElideRight
+        }
+
+        Muted {
+            id: warned
+            visible: part.warning.length > 0
+            width: Math.min(implicitWidth, Math.max(0, notes.room - said.width))
+            text: " · " + part.warning
+            color: Look.warning
+            elide: Text.ElideRight
+        }
+
+        Muted {
+            visible: part.extra.length > 0
+            width: Math.min(implicitWidth, Math.max(0, notes.room - said.width - (warned.visible ? warned.width : 0)))
+            text: " · " + part.extra
+            elide: Text.ElideRight
+        }
     }
 
     Row {
@@ -48,8 +75,9 @@ Item {
         PillButton {
             visible: part.update.length > 0
             size: "small"
+            tone: part.warning.length > 0 ? "soft" : "primary"
             text: part.update
-            Accessible.name: part.update + ": " + part.name
+            Accessible.name: part.update + ": " + part.name + (part.warning.length > 0 ? ", " + part.warning : "")
             onClicked: part.updateTriggered()
         }
 

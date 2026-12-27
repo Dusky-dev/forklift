@@ -727,6 +727,49 @@ void Backend::applyPendingPython() {
             texts << tr("In these projects only the environment changes: %1. If a file such as requirements.txt lists what they need, change that yourself.").arg(plain.join(", "_L1));
         }
     }
+    QStringList against;
+    QStringList listed;
+    QStringList other;
+    bool files = false;
+    for (const auto& change : std::as_const(changes.projects)) {
+        const auto& project = change.environment;
+        const auto shown    = [&project](const QString& name) { return tr("%1 in %2").arg(name, project.name); };
+        files               = files || (project.manager != "uv"_L1 && !project.listed.isEmpty() && !(change.add.isEmpty() && change.update.isEmpty()));
+        for (const auto& [id, newest] : change.update.asKeyValueRange()) {
+            if (const auto asked = python::askedInsteadOf(project, id, newest); !asked.isEmpty()) {
+                against << tr("%1 (%2)").arg(shown(id + u' ' + newest), asked);
+            }
+        }
+        QSet<QString> named;
+        for (const auto& entry : project.listed) {
+            if (entry.limitOnly || named.contains(entry.id)) {
+                continue;
+            }
+            named.insert(entry.id);
+            if (change.remove.contains(entry.id)) {
+                listed << tr("%1 (%2)").arg(shown(entry.name), entry.file);
+            }
+            // uv goes by pyproject.toml in its own projects
+            const bool added = std::ranges::any_of(change.add, [&entry](const QString& name) { return python::normalized(name.section(u'[', 0, 0)) == entry.id; });
+            if (added && !entry.wanted.isEmpty() && entry.version.isEmpty() && project.manager != "uv"_L1) {
+                other << tr("%1 (%2)").arg(shown(entry.name + u' ' + entry.wanted), entry.file);
+            }
+        }
+    }
+    if (!against.isEmpty()) {
+        against.sort();
+        // the first thing to read
+        texts.prepend(tr("⚠ These go against what the project asks for: %1. It may not work with them, and installing from that file again brings the other version back.").arg(against.join(", "_L1)));
+    }
+    if (!listed.isEmpty()) {
+        texts << tr("⚠ The project still asks for these, which are taken out: %1.").arg(listed.join(", "_L1));
+    }
+    if (!other.isEmpty()) {
+        texts << tr("These are added in the version the project asks for: %1.").arg(other.join(", "_L1));
+    }
+    if (files) {
+        texts << tr("Everything else that fits the requirements files stays that way. If that does not work out, nothing is installed.");
+    }
     if (!taken.isEmpty()) {
         texts << tr("These are taken out, together with what only they needed: %1. An app that uses one of them as a plugin loses that part.").arg(taken.join(", "_L1));
     }
