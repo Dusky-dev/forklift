@@ -18,6 +18,9 @@ QString normalized(const QString& name);
 /// other version, as this is about what is installed already. Empty when either is not understood.
 std::optional<bool> satisfies(const QString& version, const QString& specifier);
 
+/// Whether `version` is newer than everything `specifier` allows, and not only another one.
+bool isAbove(const QString& version, const QString& specifier);
+
 /// What the conditions of a dependency are compared with: "python_version" and so on.
 using Environment = QHash<QString, QString>;
 

@@ -7,8 +7,9 @@ Item {
     property string name
     property string version
     property string note
-    /// What speaks against it, in the color of a warning after the note.
-    property string warning
+    /// How it compares with the project's requirements files, and its pythonStanding.state, which gives the color.
+    property string verdict
+    property string verdictState
     /// Said last, if there is room.
     property string extra
     /// The text of the button; empty for none.
@@ -50,17 +51,17 @@ Item {
         }
 
         Muted {
-            id: warned
-            visible: part.warning.length > 0
+            id: judged
+            visible: part.verdict.length > 0
             width: Math.min(implicitWidth, Math.max(0, notes.room - said.width))
-            text: " · " + part.warning
-            color: Look.warning
+            text: " · " + part.verdict
+            color: part.verdictState === "above" ? Look.danger : part.verdictState === "fits" ? Look.good : Look.warning
             elide: Text.ElideRight
         }
 
         Muted {
             visible: part.extra.length > 0
-            width: Math.min(implicitWidth, Math.max(0, notes.room - said.width - (warned.visible ? warned.width : 0)))
+            width: Math.min(implicitWidth, Math.max(0, notes.room - said.width - (judged.visible ? judged.width : 0)))
             text: " · " + part.extra
             elide: Text.ElideRight
         }
@@ -75,9 +76,9 @@ Item {
         PillButton {
             visible: part.update.length > 0
             size: "small"
-            tone: part.warning.length > 0 ? "soft" : "primary"
+            tone: part.verdict.length > 0 && part.verdictState !== "fits" ? "soft" : "primary"
             text: part.update
-            Accessible.name: part.update + ": " + part.name + (part.warning.length > 0 ? ", " + part.warning : "")
+            Accessible.name: part.update + ": " + part.name + (part.verdict.length > 0 ? ", " + part.verdict : "")
             onClicked: part.updateTriggered()
         }
 

@@ -155,7 +155,8 @@ settings of its own, so both can be installed.
   changes until you press Manage. Then packages can be added, updated and taken out: in a
   project of uv its `pyproject.toml` and `uv.lock` change along, in others only the environment
   does. If the project has a `requirements.txt` or files like it, the page shows where the
-  environment differs from them, and warns before an update that goes against them. This needs
+  environment differs from them: green for an update that stays within them, yellow for one
+  that does not, red for a package that is newer than they allow. This needs
   uv. Deleting an environment moves only its folder to the trash, and is
   refused if there is anything else in it. Environments of Poetry, PDM, Pipenv and Hatch are
   only shown, and conda is left alone.

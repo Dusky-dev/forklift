@@ -177,6 +177,15 @@ class TestPython : public QObject {
         QVERIFY(python::satisfies(version, specifier).has_value());
     }
 
+    void aboveVersions() {
+        for (const auto& [version, specifier] : std::initializer_list<std::pair<QString, QString>>{{u"2"_s, u"<2"_s}, {u"3.1"_s, u">=2,<3"_s}, {u"8.1.7"_s, u"==8.1.0"_s}, {u"2.1"_s, u"==2.0.*"_s}, {u"3.0"_s, u"~=2.1"_s}, {u"2.1"_s, u"<=2"_s}}) {
+            QVERIFY2(python::isAbove(version, specifier), qPrintable(version + specifier));
+        }
+        for (const auto& [version, specifier] : std::initializer_list<std::pair<QString, QString>>{{u"1"_s, u"<2"_s}, {u"1"_s, u">=2,<3"_s}, {u"8.0"_s, u"==8.1"_s}, {u"2.0.5"_s, u"==2.0.*"_s}, {u"2.0"_s, u"~=2.1"_s}, {u"2.2"_s, u"~=2.1"_s}, {u"2"_s, u"!=2"_s}, {u"2"_s, {}}, {u"x"_s, u"<2"_s}}) {
+            QVERIFY2(!python::isAbove(version, specifier), qPrintable(version + specifier));
+        }
+    }
+
     void strangeVersions() {
         QVERIFY(!python::satisfies(u"unknown"_s, u">1"_s));
         QVERIFY(!python::satisfies(u"1.0"_s, u">=1.*"_s));
@@ -787,6 +796,18 @@ class TestPython : public QObject {
         QCOMPARE(python::askedInsteadOf(environment, u"rich"_s, u"15.0"_s), u"requirements.txt asks for <14"_s);
         QVERIFY(python::askedInsteadOf(environment, u"rich"_s, u"13.9"_s).isEmpty());
         QVERIFY(python::askedInsteadOf(environment, u"six"_s, u"2"_s).isEmpty());
+        const auto standing = [&environment](const QString& id, const QString& newest) {
+            const auto found = python::standing(environment, id, newest);
+            return found.state + u'|' + found.text;
+        };
+        QCOMPARE(standing(u"rich"_s, u"13.9"_s), u"fits|fits requirements.txt (<14), requirements-old.txt (!=13.5)"_s);
+        QCOMPARE(standing(u"rich"_s, u"15.0"_s), u"against|requirements.txt asks for <14"_s);
+        QCOMPARE(standing(u"rich"_s, {}), u"|"_s);
+        QCOMPARE(standing(u"six"_s, u"2"_s), u"fits|fits requirements.txt"_s);
+        QCOMPARE(standing(u"flask"_s, u"3.2"_s), u"above|too new for requirements.txt (==3.0)"_s);
+        QCOMPARE(standing(u"flask"_s, {}), u"above|too new for requirements.txt (==3.0)"_s);
+        QCOMPARE(standing(u"numpy"_s, u"3"_s), u"|"_s);
+        QCOMPARE(standing(u"unlisted"_s, u"3"_s), u"|"_s);
         // what does not fit already is left alone, and what is chosen may go against the file
         const auto lines = [&environment](const QStringList& changing) {
             auto all = QString::fromUtf8(python::environmentConstraints(environment, changing)).split(u'\n', Qt::SkipEmptyParts);

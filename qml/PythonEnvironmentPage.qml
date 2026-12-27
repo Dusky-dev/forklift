@@ -46,10 +46,12 @@ ScrollPage {
         return misfits.some(entry => entry.id === id)
     }
 
-    // What the requirements files say against the newest version, or against the one that is there.
-    function objection(id: string, revision: int): string {
-        return client.latest(key, id).length > 0 ? client.goesAgainst(key, id)
-            : misfits.filter(entry => entry.id === id).map(entry => qsTr("%1 asks for %2").arg(entry.file).arg(entry.wanted)).join(", ")
+    function standing(id: string, revision: int): pythonStanding {
+        return client.standing(key, id)
+    }
+
+    function fits(id: string, revision: int): bool {
+        return ["", "fits"].includes(client.standing(key, id).state)
     }
 
     function takeable(id: string, revision: int): bool {
@@ -67,14 +69,15 @@ ScrollPage {
         readonly property string change: root.pendingFor(modelData.id)
         readonly property string newest: root.newest(modelData.id, root.client.revision)
         readonly property string held: newest.length > 0 ? root.client.heldBackBy(root.key, modelData.id) : ""
-        readonly property string objection: root.objection(modelData.id, root.client.revision)
+        readonly property pythonStanding standing: root.standing(modelData.id, root.client.revision)
         property string about
 
         width: root.width - 2 * Look.pagePadding
         name: modelData.name
         version: modelData.version
         marked: change.length > 0
-        warning: change === "take" || held.length > 0 ? "" : objection
+        verdict: change === "take" || held.length > 0 ? "" : standing.text
+        verdictState: standing.state
         note: change === "take" ? qsTr("will be taken out")
             : change === "update" ? qsTr("will be updated to %1").arg(newest)
             : held.length > 0 ? qsTr("%1 is out, but held back by %2").arg(newest).arg(held)
@@ -254,7 +257,7 @@ ScrollPage {
             PillButton {
                 // what goes against the requirements files is only updated when asked for by itself
                 readonly property var open: root.newer.filter(part => root.pendingFor(part.id).length === 0)
-                readonly property var waiting: open.filter(part => root.objection(part.id, root.client.revision).length === 0)
+                readonly property var waiting: open.filter(part => root.fits(part.id, root.client.revision))
                 visible: root.changeable && waiting.length > 1
                 size: "small"
                 tone: "soft"

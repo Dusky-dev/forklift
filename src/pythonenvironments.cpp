@@ -291,6 +291,30 @@ QString askedInsteadOf(const PythonEnvironment& environment, const QString& id, 
     return all.join(", "_L1);
 }
 
+PythonStanding standing(const PythonEnvironment& environment, const QString& id, const QString& newest) {
+    QStringList files;
+    QStringList above;
+    QString version;
+    for (const auto& entry : environment.listed) {
+        if (entry.id != id || entry.version.isEmpty()) {
+            continue;
+        }
+        version         = entry.version;
+        const auto text = entry.wanted.isEmpty() ? entry.file : PythonEnvironments::tr("%1 (%2)").arg(entry.file, entry.wanted);
+        files << text;
+        if (isAbove(entry.version, entry.wanted)) {
+            above << text;
+        }
+    }
+    if (!above.isEmpty()) {
+        return {.state = u"above"_s, .text = PythonEnvironments::tr("too new for %1").arg(above.join(", "_L1))};
+    }
+    if (const auto asked = version.isEmpty() ? QString() : askedInsteadOf(environment, id, newest.isEmpty() ? version : newest); !asked.isEmpty()) {
+        return {.state = u"against"_s, .text = asked};
+    }
+    return files.isEmpty() || newest.isEmpty() ? PythonStanding() : PythonStanding{.state = u"fits"_s, .text = PythonEnvironments::tr("fits %1").arg(files.join(", "_L1))};
+}
+
 QByteArray environmentConstraints(const PythonEnvironment& environment, const QStringList& changing) {
     QByteArray lines;
     for (const auto& part : environment.inside) {
@@ -675,7 +699,6 @@ QString PythonEnvironments::heldBackBy(const QString& key, const QString& name) 
     return {};
 }
 
-QString PythonEnvironments::goesAgainst(const QString& key, const QString& name) const {
-    const auto newest = latest(key, name);
-    return newest.isEmpty() ? QString() : python::askedInsteadOf(environment(key), python::normalized(name), newest);
+PythonStanding PythonEnvironments::standing(const QString& key, const QString& name) const {
+    return python::standing(environment(key), python::normalized(name), latest(key, name));
 }

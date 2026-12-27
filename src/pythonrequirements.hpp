@@ -30,6 +30,24 @@ struct PythonListed {
     bool operator==(const PythonListed&) const = default;
 };
 
+/// How a package compares with those files.
+struct PythonStanding {
+    Q_GADGET
+    QML_VALUE_TYPE(pythonStanding)
+    Q_PROPERTY(QString state MEMBER state FINAL)
+    Q_PROPERTY(QString text MEMBER text FINAL)
+
+ public:
+    /// "above": the installed version is newer than they allow
+    /// "against": the update goes against them, or without one the installed version does
+    /// "fits": the update stays within them
+    /// Empty when there is nothing to say.
+    QString state;
+    QString text;  ///< says the same in words
+
+    bool operator==(const PythonStanding&) const = default;
+};
+
 namespace python {
 
 /// What `files` in the folder `project` ask for, and the files these name with -r and -c.

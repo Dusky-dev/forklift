@@ -98,6 +98,9 @@ QList<Run> projectRuns(const ProjectChange& change);
 /// "requirements.txt asks for <14". Empty when that version will do.
 QString askedInsteadOf(const PythonEnvironment& environment, const QString& id, const QString& version);
 
+/// How the package compares with those files when `newest` is out; empty for no update.
+PythonStanding standing(const PythonEnvironment& environment, const QString& id, const QString& newest);
+
 /// What the packages that stay in there ask of one another, and the project's requirements.txt of
 /// what does not change, for a constraints file.
 QByteArray environmentConstraints(const PythonEnvironment& environment, const QStringList& changing);
@@ -177,8 +180,8 @@ class PythonEnvironments : public QObject {
     Q_INVOKABLE QString latest(const QString& key, const QString& name) const;
     /// What in there, or in the project's own list, does not take the newest version.
     Q_INVOKABLE QString heldBackBy(const QString& key, const QString& name) const;
-    /// What a file like requirements.txt asks for instead of the newest version. That is only a warning.
-    Q_INVOKABLE QString goesAgainst(const QString& key, const QString& name) const;
+    /// How the package and its update compare with files like requirements.txt. That is only for information.
+    Q_INVOKABLE PythonStanding standing(const QString& key, const QString& name) const;
 
  signals:
     void loadingChanged();
