@@ -72,6 +72,8 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_gitEnabled = m_settings.value(u"git/enabled"_s, false).toBool();
     m_pythonEnabled = m_settings.value(u"python/enabled"_s, false).toBool();
     m_python.environments()->setManaged(m_settings.value(u"python/environments"_s).toStringList());
+    m_python.environments()->setFound(m_settings.value(u"python/foundEnvironments"_s).toStringList());
+    m_python.environments()->setSaved(m_settings.value(u"python/environmentDetails"_s).toByteArray());
     m_python.setCodeFolders(m_settings.value(u"python/codeFolders"_s).toStringList());
     m_moreScreenshots = m_settings.value(u"screenshots/more"_s, true).toBool();
     connect(&m_screenshots, &screenshots::Finder::arrived, this, [this] {
@@ -120,6 +122,8 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_python, &PythonClient::codeFoldersChanged, this, [this] { m_settings.setValue(u"python/codeFolders"_s, m_python.codeFolders()); });
     auto* environments = m_python.environments();
     connect(environments, &PythonEnvironments::managedChanged, this, [this, environments] { m_settings.setValue(u"python/environments"_s, environments->managed()); });
+    connect(environments, &PythonEnvironments::foundChanged, this, [this, environments] { m_settings.setValue(u"python/foundEnvironments"_s, environments->found()); });
+    connect(environments, &PythonEnvironments::savedChanged, this, [this, environments] { m_settings.setValue(u"python/environmentDetails"_s, environments->saved()); });
     connect(environments, &PythonEnvironments::notice, this, &Backend::notice);
     // with those a change is only over once both have read everything again
     connect(&m_python, &PythonClient::loadingChanged, this, &Backend::recordPython);

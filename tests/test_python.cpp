@@ -740,6 +740,55 @@ class TestPython : public QObject {
         QVERIFY(python::readEnvironment(computer.path("app"), false).gone);
     }
 
+    void rememberedEnvironments() {
+        Computer computer;
+        const auto folder = computer.path("old/mess");
+        computer.add(u"old/mess"_s, {.name = "rich"});
+        QVERIFY(QDir().mkpath(folder + "/bin"_L1));
+        QVERIFY(QFile::link(computer.path("usr/bin/python3.14"), folder + "/bin/python"_L1));
+        QVERIFY(write(folder + "/pyvenv.cfg"_L1, "home = /usr/bin\n"));
+        PythonEnvironments environments;
+        environments.setFound({folder, computer.path("deleted")});
+        environments.refresh({});
+        QTRY_VERIFY(!environments.loading());
+        QCOMPARE(environments.list().size(), 1);
+        QCOMPARE(environments.environment(folder).count, 1);
+
+        // every time one is opened it is read again
+        environments.open(folder);
+        QTRY_VERIFY(!environments.loading());
+        computer.add(u"old/mess"_s, {.name = "six"});
+        environments.open(folder);
+        QTRY_VERIFY(!environments.loading());
+        QCOMPARE(environments.environment(folder).inside.size(), 2);
+
+        // turning the source off and on keeps them
+        environments.clear();
+        environments.refresh({});
+        QTRY_VERIFY(!environments.loading());
+        QCOMPARE(environments.list().size(), 1);
+
+        // after a restart the details are there at once, and only an opened one is read again
+        PythonEnvironments restarted;
+        restarted.setFound({folder});
+        restarted.setFound({folder});
+        restarted.setSaved(environments.saved());
+        QCOMPARE(restarted.environment(folder).count, 2);
+        QVERIFY(restarted.environment(folder).size > 0 && restarted.environment(folder).inside.isEmpty());
+        computer.add(u"old/mess"_s, {.name = "toml"});
+        restarted.refresh({});
+        QTRY_VERIFY(!restarted.loading());
+        QCOMPARE(restarted.environment(folder).count, 2);
+        restarted.open(folder);
+        QTRY_VERIFY(!restarted.loading());
+        QCOMPARE(restarted.environment(folder).count, 3);
+
+        QVERIFY(QDir(folder).removeRecursively());
+        environments.open(folder);
+        QTRY_VERIFY(!environments.loading());
+        QVERIFY(environments.list().isEmpty());
+    }
+
     void insidePipx() {
         Computer computer;
         computer.add(u"pipx/black-old"_s, {.name = "black", .needs = {"click"}, .commands = {"black"}});
