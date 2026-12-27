@@ -84,6 +84,8 @@ class History : public QObject {
     /// that changed nothing is not kept.
     void record(HistoryRun run, bool join = false);
     Q_INVOKABLE void clear();
+    /// Whether a search for `query` finds the item.
+    Q_INVOKABLE static bool matches(const HistoryItem& item, const QString& query);
 
  signals:
     void changed();

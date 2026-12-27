@@ -5,6 +5,7 @@
 #include "memory.hpp"
 #include "packagelist.hpp"
 #include "process.hpp"
+#include "textsearch.hpp"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -293,33 +294,87 @@ void AurClient::search(const QString& query) {
         return;
     }
 
-    QUrl url(AUR_HOST + "/rpc/v5/search/"_L1 + QString::fromLatin1(QUrl::toPercentEncoding(term)));
-    url.setQuery(u"by=name-desc"_s);
-    auto* reply = m_network.get(request(url));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, generation, term = term.toLower()] {
-        reply->deleteLater();
-        if (generation != m_generation) {
-            return;  // superseded by a newer search
+    // The AUR only finds text as it stands in a name or description. Several words are asked for
+    // as a name, with dashes, and one by one: the longest finds the fewest others, which are
+    // sorted out here.
+    auto words      = term.split(u' ', Qt::SkipEmptyParts);
+    const auto name = words.join(u'-');
+    words.removeIf([&](const QString& word) { return word.size() < 2 || word == name; });
+    std::ranges::stable_sort(words, std::ranges::greater{}, &QString::size);
+
+    struct Search {
+        TextSearch text;
+        bool several;  ///< words
+        int open = 0;  ///< requests
+        QList<AurPackage> found;
+        QString error;
+    };
+    const auto search = std::make_shared<Search>(TextSearch(term), !words.isEmpty());
+    const auto finish = [this, search](const QList<AurPackage>& found, const QString& error) {
+        search->found += found;
+        search->error = error.isEmpty() ? search->error : error;
+        if (--search->open > 0) {
+            return;
         }
         m_searching = false;
         emit searchingChanged();
 
-        const auto json = QJsonDocument::fromJson(reply->readAll()).object();
+        QSet<QString> names;
         QList<AurPackage> packages;
-        if (reply->error() != QNetworkReply::NoError && json.isEmpty()) {
-            setError(tr("Could not reach the AUR: %1").arg(reply->errorString()));
-        } else if (json.value("type"_L1).toString() == "error"_L1) {
-            setError(json.value("error"_L1).toString());
-        } else {
-            for (const auto& item : json.value("results"_L1).toArray()) {
-                packages << fromJson(item.toObject());
+        QStringList exact;
+        for (const auto& package : std::as_const(search->found)) {
+            const auto rank = search->text.rank({.name = TextSearch::fold(package.name), .title = {}, .summary = TextSearch::fold(package.description), .description = {}}, false);
+            if ((search->several && rank == TextSearch::None) || names.contains(package.name)) {
+                continue;
             }
-            std::ranges::sort(packages, std::ranges::greater{}, &AurPackage::popularity);
-            // the package that is called what was typed comes first
-            std::ranges::stable_partition(packages, [&term](const AurPackage& package) { return package.name == term; });
+            names.insert(package.name);
+            packages << package;
+            if (rank == TextSearch::Exact) {
+                exact << package.name;
+            }
+        }
+        std::ranges::sort(packages, std::ranges::greater{}, &AurPackage::popularity);
+        // the package that is called what was typed comes first
+        std::ranges::stable_partition(packages, [&exact](const AurPackage& package) { return exact.contains(package.name); });
+        if (packages.isEmpty()) {
+            setError(search->error);
         }
         m_results = std::move(packages);
         emit resultsChanged();
+    };
+    search->open = search->several ? 2 : 1;
+    searchFor({name}, generation, finish);
+    if (search->several) {
+        searchFor(words, generation, finish);
+    }
+}
+
+void AurClient::searchFor(const QStringList& terms, int generation, std::function<void(const QList<AurPackage>&, const QString&)> done) {
+    QUrl url(AUR_HOST + "/rpc/v5/search/"_L1 + QString::fromLatin1(QUrl::toPercentEncoding(terms.first())));
+    url.setQuery(u"by=name-desc"_s);
+    auto* reply = m_network.get(request(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, terms, generation, done = std::move(done)] {
+        reply->deleteLater();
+        if (generation != m_generation) {
+            return;  // superseded by a newer search
+        }
+        const auto json = QJsonDocument::fromJson(reply->readAll()).object();
+        if (reply->error() != QNetworkReply::NoError && json.isEmpty()) {
+            done({}, tr("Could not reach the AUR: %1").arg(reply->errorString()));
+        } else if (json.value("type"_L1).toString() == "error"_L1) {
+            // most likely too many packages have the word
+            if (terms.size() > 1) {
+                searchFor(terms.sliced(1), generation, done);
+            } else {
+                done({}, json.value("error"_L1).toString());
+            }
+        } else {
+            QList<AurPackage> packages;
+            for (const auto& item : json.value("results"_L1).toArray()) {
+                packages << fromJson(item.toObject());
+            }
+            done(packages, {});
+        }
     });
 }
 

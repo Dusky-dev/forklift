@@ -5,14 +5,6 @@
 #include <numeric>
 #include <optional>
 
-namespace {
-
-bool isAscii(QStringView text) {
-    return std::ranges::all_of(text, [](QChar c) { return c.unicode() < 0x80; });
-}
-
-}  // namespace
-
 PackageList::PackageList(QList<Package> packages) : m_packages(std::move(packages)) {
     m_index.reserve(m_packages.size());
     m_keys.reserve(m_packages.size());
@@ -21,16 +13,13 @@ PackageList::PackageList(QList<Package> packages) : m_packages(std::move(package
     for (qsizetype i = 0; i < m_packages.size(); ++i) {
         const auto& pkg = m_packages.at(i);
         m_index.insert(pkg.name, i);
-        SearchKey key;
-        key.ascii = isAscii(pkg.name) && isAscii(pkg.title) && isAscii(pkg.summary) && isAscii(pkg.description);
-        if (key.ascii) {
-            key.name    = pkg.name.toLower();
-            key.title   = pkg.title.toLower();
-            key.summary = pkg.summary.toLower();
-            // a package without AppStream data repeats its description as the summary
-            if (pkg.description != pkg.summary) {
-                key.description = pkg.description.toLower();
-            }
+        TextSearch::Key key;
+        key.name    = TextSearch::fold(pkg.name);
+        key.title   = pkg.title == pkg.name ? key.name : TextSearch::fold(pkg.title);
+        key.summary = TextSearch::fold(pkg.summary);
+        // a package without AppStream data repeats its description as the summary
+        if (pkg.description != pkg.summary) {
+            key.description = TextSearch::fold(pkg.description);
         }
         m_keys.append(std::move(key));
     }

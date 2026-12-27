@@ -8,10 +8,6 @@
 
 namespace {
 
-bool isAscii(QStringView text) {
-    return std::ranges::all_of(text, [](QChar c) { return c.unicode() < 0x80; });
-}
-
 /// What a package is sorted by; higher comes first.
 qint64 sortValue(const Package& pkg, PackageFilter::Order order) {
     switch (order) {
@@ -84,6 +80,7 @@ void PackageModel::updated(qsizetype first, qsizetype last) {
 PackageFilter::PackageFilter(QObject* parent) : QSortFilterProxyModel(parent) {
     setDynamicSortFilter(true);
     sort(0);
+    connect(this, &QAbstractItemModel::modelAboutToBeReset, this, [this] { m_typos.reset(); });
     connect(this, &QAbstractItemModel::rowsInserted, this, &PackageFilter::updateCount);
     connect(this, &QAbstractItemModel::rowsRemoved, this, &PackageFilter::updateCount);
     connect(this, &QAbstractItemModel::modelReset, this, &PackageFilter::updateCount);
@@ -121,7 +118,8 @@ void PackageFilter::setQuery(const QString& query) {
     }
     refilter([&] {
         m_query  = trimmed;
-        m_needle = isAscii(trimmed) ? trimmed.toLower() : QString();
+        m_search = TextSearch(trimmed);
+        m_typos.reset();
     },
         true);
     emit queryChanged();
@@ -230,38 +228,14 @@ void PackageFilter::setReversed(bool reversed) {
     }
 }
 
-/// 0 = no match; lower is better otherwise.
-int PackageFilter::rank(const Package& pkg, const PackageList::SearchKey& key) const {
-    if (m_query.isEmpty()) {
-        return 1;
-    }
-    // Plain ASCII on both sides, as nearly always: compare the lower-cased copies as they are.
-    if (key.ascii && !m_needle.isEmpty()) {
-        if (key.name == m_needle || key.title == m_needle) {
-            return 1;
+bool PackageFilter::allowsTypos(const PackageList& list) const {
+    if (!m_typos) {
+        m_typos = true;
+        for (qsizetype row = 0; row < list.size() && *m_typos; ++row) {
+            m_typos = m_search.rankName(list.searchKey(row)) == TextSearch::None;
         }
-        if (key.name.startsWith(m_needle) || key.title.startsWith(m_needle)) {
-            return 2;
-        }
-        if (key.name.contains(m_needle) || key.title.contains(m_needle)) {
-            return 3;
-        }
-        return key.summary.contains(m_needle) || key.description.contains(m_needle) ? 4 : 0;
     }
-    const auto cs = Qt::CaseInsensitive;
-    if (pkg.name.compare(m_query, cs) == 0 || pkg.title.compare(m_query, cs) == 0) {
-        return 1;
-    }
-    if (pkg.name.startsWith(m_query, cs) || pkg.title.startsWith(m_query, cs)) {
-        return 2;
-    }
-    if (pkg.name.contains(m_query, cs) || pkg.title.contains(m_query, cs)) {
-        return 3;
-    }
-    if (pkg.summary.contains(m_query, cs) || pkg.description.contains(m_query, cs)) {
-        return 4;
-    }
-    return 0;
+    return *m_typos;
 }
 
 bool PackageFilter::isOfType(const Package& pkg, Type type) {
@@ -324,7 +298,7 @@ bool PackageFilter::filterAcceptsRow(int sourceRow, const QModelIndex& /*sourceP
     if (m_rank.size() != model->rowCount()) {
         m_rank.resize(model->rowCount());
     }
-    m_rank[sourceRow] = rank(pkg, list.searchKey(sourceRow));
+    m_rank[sourceRow] = m_search.rank(list.searchKey(sourceRow), allowsTypos(list));
     return m_rank.at(sourceRow) != 0;
 }
 

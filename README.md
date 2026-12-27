@@ -364,6 +364,7 @@ the package database, so they are only done in the app.
 | `src/iconprovider.*` | `image://pkgicon/<name>` icon lookup |
 | `src/localapps.*` | icon and details from the files of an installed app |
 | `src/packagekind.*`, `src/projectpictures.*` | what stands in for a missing icon: a drawing for the kind of package, a project's picture |
+| `src/textsearch.*` | how a search matches: spaces, word order and typos |
 | `src/packagemodel.*` | list model and its search and filters |
 | `src/tagstore.*` | the user's tags and their file |
 | `src/aurclient.*` | AUR RPC search, details and PKGBUILD download |

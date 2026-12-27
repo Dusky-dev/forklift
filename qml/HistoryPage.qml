@@ -15,8 +15,7 @@ Item {
     signal openRun(run: historyRun)
 
     function matches(item: historyItem): bool {
-        const wanted = query.trim().toLowerCase();
-        return wanted.length === 0 || [item.name, item.title, item.summary].some(text => text.toLowerCase().includes(wanted));
+        return history.matches(item, query);
     }
 
     PageHeader {

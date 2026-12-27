@@ -46,6 +46,82 @@ class TestPackageFilter : public QObject {
         m_filter.setReversed(false);
     }
 
+    void search_data() {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QStringList>("expected");
+        const auto row = [](const char* query, const QStringList& expected) { QTest::newRow(query) << QString::fromLatin1(query) << expected; };
+        // spaces, dashes, underscores and none at all are the same
+        for (const auto* query : {"cachy update", "cachy-update", "Cachy_Update", "cachyupdate", "cachyupd", "update cachy", "upd cachy", "  cachy   update "}) {
+            row(query, {u"cachy-update"_s});
+        }
+        row("libre office", {u"libreoffice-fresh"_s});
+        row("office fresh", {u"libreoffice-fresh"_s});
+        row("node.js", {u"nodejs"_s});
+        // the best first: called so, starts so, has it in the name, says so
+        row("fire", {u"firefox"_s, u"firewalld"_s, u"campfire"_s});
+        row("firefox", {u"firefox"_s, u"campfire"_s});
+        // words of the description, as whole beginnings only: "ide" is not in "provides"
+        row("web browser", {u"firefox"_s});
+        row("browser web", {u"firefox"_s});
+        row("ide zone", {});
+        // typos
+        for (const auto* query : {"firefix", "firefxo", "firfox", "fierfox", "ifrefox", "firfo", "fire fix"}) {
+            row(query, {u"firefox"_s});
+        }
+        row("cachy updaet", {u"cachy-update"_s});
+        row("cahcy update", {u"cachy-update"_s});
+        row("gmip", {u"gimp"_s});
+        row("libreofice", {u"libreoffice-fresh"_s});
+        row("gip", {});
+        row("telegram", {});
+        // no guessing while a name matches
+        row("gimp", {u"gimp"_s});
+        row("gump", {u"gump"_s});
+        row("-", {u"campfire"_s, u"cachy-update"_s, u"firefox"_s, u"firewalld"_s, u"gimp"_s, u"gump"_s, u"libreoffice-fresh"_s, u"nodejs"_s});
+    }
+
+    void search() {
+        QFETCH(const QString, query);
+        QFETCH(const QStringList, expected);
+        QList<Package> packages;
+        const auto add = [&](const char* name, const char* title, const char* summary) {
+            Package pkg;
+            pkg.name    = QString::fromLatin1(name);
+            pkg.title   = QString::fromLatin1(title);
+            pkg.summary = QString::fromLatin1(summary);
+            packages << pkg;
+        };
+        add("cachy-update", "cachy-update", "An update notifier");
+        add("firefox", "Firefox", "Fast, private web browser");
+        add("firewalld", "firewalld", "Firewall daemon that provides zones");
+        add("campfire", "Campfire", "Chat, best used in Firefox");
+        add("gimp", "gimp", "Edits images");
+        add("gump", "gump", "Forrest");
+        add("libreoffice-fresh", "LibreOffice", "Writes letters");
+        add("nodejs", "nodejs", "Runs scripts");
+        m_model.replace([&] { m_list = PackageList(packages); });
+        m_filter.setQuery(query);
+        auto found = shown(m_filter);
+        if (query == u"-"_s) {
+            found.sort();
+            auto all = expected;
+            all.sort();
+            QCOMPARE(found, all);
+        } else {
+            QCOMPARE(found, expected);
+        }
+    }
+
+    void typosFollowTheList() {
+        m_filter.setQuery(u"bravp"_s);
+        QCOMPARE(shown(m_filter), QStringList{u"bravo"_s});
+        // now a package has that name
+        Package pkg;
+        pkg.name = pkg.title = u"bravp"_s;
+        m_model.replace([&] { m_list = PackageList(m_list.packages() + QList<Package>{pkg}); });
+        QCOMPARE(shown(m_filter), QStringList{u"bravp"_s});
+    }
+
     void shelfOrder() {
         m_filter.setNames({u"echo"_s, u"alpha"_s, u"missing"_s, u"charlie"_s});
         QCOMPARE(shown(m_filter), (QStringList{u"echo"_s, u"alpha"_s, u"charlie"_s}));

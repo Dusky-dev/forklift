@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "history.hpp"
+#include "textsearch.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -135,6 +136,11 @@ void History::clear() {
         save();
         emit changed();
     }
+}
+
+bool History::matches(const HistoryItem& item, const QString& query) {
+    const TextSearch::Key key{.name = TextSearch::fold(item.name), .title = TextSearch::fold(item.title), .summary = TextSearch::fold(item.summary), .description = {}};
+    return TextSearch(query).rank(key, false) != TextSearch::None;
 }
 
 void History::save() const {
