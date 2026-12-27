@@ -87,6 +87,8 @@ QtObject {
     readonly property color dangerSoft: theme.color(dark, "dangerSoft")
     readonly property color warning: theme.color(dark, "warning")
     readonly property color warningSoft: theme.color(dark, "warningSoft")
+    // no theme has a green of its own, and the accent can be any color
+    readonly property color good: dark ? "#7bd88f" : "#1a7f37"
     readonly property color arch: theme.color(dark, "arch")
     readonly property color archSoft: theme.color(dark, "archSoft")
     readonly property color scrim: theme.scrim()

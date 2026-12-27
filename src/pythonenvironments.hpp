@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pythonremoval.hpp"
+#include "pythonrequirements.hpp"
 
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -32,6 +33,7 @@ struct PythonEnvironment {
     Q_PROPERTY(QStringList foreign MEMBER foreign FINAL)
     Q_PROPERTY(QList<PythonPart> inside MEMBER inside FINAL)
     Q_PROPERTY(QList<PythonLink> unmet MEMBER unmet FINAL)
+    Q_PROPERTY(QList<PythonListed> listed MEMBER listed FINAL)
     Q_PROPERTY(int count MEMBER count FINAL)
     Q_PROPERTY(qint64 size MEMBER size FINAL)
     Q_PROPERTY(qint64 shared MEMBER shared FINAL)
@@ -50,6 +52,7 @@ struct PythonEnvironment {
     QStringList foreign;   ///< what is in the folder and not part of an environment
     QList<PythonPart> inside;  ///< empty until it is read in full
     QList<PythonLink> unmet;   ///< what is missing in there, or does not fit
+    QList<PythonListed> listed;  ///< what requirements.txt and files like it ask for; empty until it is read in full
     int count     = 0;     ///< packages
     qint64 size   = 0;
     qint64 shared = 0;     ///< the part of it that is also somewhere else, as in the cache of uv
@@ -91,7 +94,15 @@ struct ProjectChange {
 /// The commands for that.
 QList<Run> projectRuns(const ProjectChange& change);
 
-/// What the packages that stay in there ask of one another, for a constraints file.
+/// What requirements.txt, or a file like it, asks for instead of `version` of a package, such as
+/// "requirements.txt asks for <14". Empty when that version will do.
+QString askedInsteadOf(const PythonEnvironment& environment, const QString& id, const QString& version);
+
+/// How the package compares with those files when `newest` is out; empty for no update.
+PythonStanding standing(const PythonEnvironment& environment, const QString& id, const QString& newest);
+
+/// What the packages that stay in there ask of one another, and the project's requirements.txt of
+/// what does not change, for a constraints file.
 QByteArray environmentConstraints(const PythonEnvironment& environment, const QStringList& changing);
 
 /// What the list shows of them, to keep for the next start. Not what is inside.
@@ -169,6 +180,8 @@ class PythonEnvironments : public QObject {
     Q_INVOKABLE QString latest(const QString& key, const QString& name) const;
     /// What in there, or in the project's own list, does not take the newest version.
     Q_INVOKABLE QString heldBackBy(const QString& key, const QString& name) const;
+    /// How the package and its update compare with files like requirements.txt. That is only for information.
+    Q_INVOKABLE PythonStanding standing(const QString& key, const QString& name) const;
 
  signals:
     void loadingChanged();

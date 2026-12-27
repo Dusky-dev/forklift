@@ -265,9 +265,54 @@ PythonEnvironment readEnvironment(const QString& path, bool full) {
             part.limits << PythonLink{.name = {}, .key = {}, .wanted = entry->specifier, .version = {}};
         }
     }
+    if (full) {
+        auto files = environment.lists.filter(QRegularExpression(uR"(^requirements.*\.txt$)"_s));
+        std::ranges::stable_partition(files, [](const QString& file) { return file == "requirements.txt"_L1; });
+        environment.listed = requirementsIn(environment.project, files, contents.python);
+        for (auto& entry : environment.listed) {
+            const auto part = std::ranges::find(environment.inside, entry.id, &PythonPart::id);
+            entry.version   = part != environment.inside.end() ? part->version : QString();
+            entry.fits      = entry.version.isEmpty() ? entry.limitOnly : satisfies(entry.version, entry.wanted).value_or(true);
+        }
+    }
     measure(environment);
     environment.used = std::max({lastSign(path + "/pyvenv.cfg"_L1), lastChange(contents.folder), lastChange(path + "/bin"_L1)});
     return environment;
+}
+
+QString askedInsteadOf(const PythonEnvironment& environment, const QString& id, const QString& version) {
+    QStringList all;
+    for (const auto& entry : environment.listed) {
+        if (entry.id == id && !satisfies(version, entry.wanted).value_or(true)) {
+            all << PythonEnvironments::tr("%1 asks for %2").arg(entry.file, entry.wanted);
+        }
+    }
+    all.removeDuplicates();
+    return all.join(", "_L1);
+}
+
+PythonStanding standing(const PythonEnvironment& environment, const QString& id, const QString& newest) {
+    QStringList files;
+    QStringList above;
+    QString version;
+    for (const auto& entry : environment.listed) {
+        if (entry.id != id || entry.version.isEmpty()) {
+            continue;
+        }
+        version         = entry.version;
+        const auto text = entry.wanted.isEmpty() ? entry.file : PythonEnvironments::tr("%1 (%2)").arg(entry.file, entry.wanted);
+        files << text;
+        if (isAbove(entry.version, entry.wanted)) {
+            above << text;
+        }
+    }
+    if (!above.isEmpty()) {
+        return {.state = u"above"_s, .text = PythonEnvironments::tr("too new for %1").arg(above.join(", "_L1))};
+    }
+    if (const auto asked = version.isEmpty() ? QString() : askedInsteadOf(environment, id, newest.isEmpty() ? version : newest); !asked.isEmpty()) {
+        return {.state = u"against"_s, .text = asked};
+    }
+    return files.isEmpty() || newest.isEmpty() ? PythonStanding() : PythonStanding{.state = u"fits"_s, .text = PythonEnvironments::tr("fits %1").arg(files.join(", "_L1))};
 }
 
 QByteArray environmentConstraints(const PythonEnvironment& environment, const QStringList& changing) {
@@ -282,6 +327,14 @@ QByteArray environmentConstraints(const PythonEnvironment& environment, const QS
         wanted.removeDuplicates();
         if (!wanted.isEmpty()) {
             lines += (part.id + wanted.join(u',') + u'\n').toUtf8();
+        }
+    }
+    QHash<QString, QString> files;  // for what is missing, only the first file that names it, as others may be for something else
+    for (const auto& entry : environment.listed) {
+        const bool missing = entry.version.isEmpty();
+        if (!entry.wanted.isEmpty() && !changing.contains(entry.id) && (missing ? files.value(entry.id, entry.file) == entry.file : entry.fits)) {
+            files.insert(entry.id, entry.file);
+            lines += (entry.id + entry.wanted + u'\n').toUtf8();
         }
     }
     return lines;
@@ -644,4 +697,8 @@ QString PythonEnvironments::heldBackBy(const QString& key, const QString& name) 
         }
     }
     return {};
+}
+
+PythonStanding PythonEnvironments::standing(const QString& key, const QString& name) const {
+    return python::standing(environment(key), python::normalized(name), latest(key, name));
 }

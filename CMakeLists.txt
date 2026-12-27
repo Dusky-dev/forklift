@@ -174,6 +174,7 @@ qt_add_executable(${PROJECT_NAME}
     src/pythonpackages.hpp src/pythonpackages.cpp
     src/pythonremoval.hpp src/pythonremoval.cpp
     src/pythonenvironments.hpp src/pythonenvironments.cpp
+    src/pythonrequirements.hpp src/pythonrequirements.cpp
     src/pythonchanges.hpp src/pythonchanges.cpp
     src/pythonupdates.hpp src/pythonupdates.cpp
     src/pythonindex.hpp src/pythonindex.cpp
@@ -635,6 +636,7 @@ if(BUILD_TESTING)
         src/pythonpackages.hpp src/pythonpackages.cpp
         src/pythonremoval.hpp src/pythonremoval.cpp
         src/pythonenvironments.hpp src/pythonenvironments.cpp
+        src/pythonrequirements.hpp src/pythonrequirements.cpp
         src/pythonchanges.hpp src/pythonchanges.cpp
         src/pythonindex.hpp src/pythonindex.cpp)
     target_include_directories(test-python PRIVATE src)

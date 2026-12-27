@@ -350,6 +350,19 @@ std::optional<bool> satisfies(const QString& version, const QString& specifier) 
     return good;
 }
 
+bool isAbove(const QString& version, const QString& specifier) {
+    static const QRegularExpression pattern(uR"(^\s*(~=|==|<=|<)\s*([^\s,]+?)(?:\.\*)?\s*$)"_s);
+    const auto parsed = parseVersion(version);
+    for (const auto& part : specifier.split(u',', Qt::SkipEmptyParts)) {
+        const auto match = pattern.match(part);
+        const auto limit = match.hasMatch() ? parseVersion(match.captured(2)) : std::nullopt;
+        if (parsed && limit && *parsed >= *limit && !satisfies(version, part).value_or(true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Environment environment(const QString& version) {
     const auto full = version.count(u'.') < 2 ? version + ".0"_L1 : version;
     return {
