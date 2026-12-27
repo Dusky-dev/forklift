@@ -109,8 +109,10 @@ QtObject {
     readonly property int textMaxWidth: 820
     readonly property int selectionBarHeight: 62
     readonly property int selectionBarMargin: 18
-    /// clearance kept at the bottom of scrollable views while the selection bar is shown
-    readonly property int selectionBarInset: selectionBarHeight + selectionBarMargin + 12
+    /// what the bars at the bottom of the window cover, set by the window; 0 without one
+    property int barSpace: 0
+    /// clearance kept at the bottom of scrollable views while a bar is shown
+    readonly property int barInset: barSpace > 0 ? barSpace + 12 : 0
 
     readonly property int fontCaption: 11
     readonly property int fontSmall: 12

@@ -344,7 +344,7 @@ Item {
         width: root.width - 2 * Look.pagePadding + Look.gutter
         cellWidth: Math.floor(width / columns)
         cellHeight: 116
-        bottomMargin: Backend.pendingCount > 0 || Backend.markedCount > 0 ? Look.selectionBarInset : 0
+        bottomMargin: Look.barInset
         boundsBehavior: Flickable.StopAtBounds
         model: filter
         cacheBuffer: 600

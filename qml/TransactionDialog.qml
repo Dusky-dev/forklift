@@ -3,6 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
+// What an operation will change, for the user to confirm. While it runs the window stays out of the
+// way: TransactionBar tells how it goes and opens it again.
 Dialog {
     id: root
 
@@ -18,18 +20,34 @@ Dialog {
     readonly property bool upgrade: tx.kind === Transaction.Upgrade
     readonly property bool awaitsNotice: upgrade && Backend.updateNotice.checking
     readonly property bool failedSilently: phase === Transaction.Finished && !tx.success && tx.failureReason.length === 0
+    /// The window was put away. It comes back by itself for what only the user can decide.
+    property bool hidden: false
     property bool showLog: false
-    readonly property bool logShown: showLog || failedSilently
+    readonly property bool logShown: phase === Transaction.Running || showLog || failedSilently
     readonly property real windowWidth: Overlay.overlay?.width ?? 760
     readonly property real windowHeight: Overlay.overlay?.height ?? 520
 
-    visible: phase !== Transaction.Idle
-    onVisibleChanged: {
-        if (visible) {
-            showLog = false
-            body.forceActiveFocus()
+    function reopen() {
+        showLog = true
+        hidden = false
+    }
+
+    Connections {
+        target: root.tx
+        function onStateChanged() {
+            if (root.phase === Transaction.Running) {
+                root.hidden = true
+            } else if (root.phase !== Transaction.Finished) {
+                root.hidden = false
+                root.showLog = false
+            } else if (root.tx.scanHits.length > 0) {
+                root.hidden = false  // install it anyway?
+            }
         }
     }
+
+    visible: phase !== Transaction.Idle && !hidden
+    onVisibleChanged: if (visible) body.forceActiveFocus()
     // hiding the log would take the keyboard along
     onLogShownChanged: if (visible && !logShown) body.forceActiveFocus()
     closePolicy: Popup.NoAutoClose
@@ -42,12 +60,14 @@ Dialog {
         focus: true
 
         // Esc leaves the dialog where a button does so without harm: it cancels before the
-        // start and closes the result. A running transaction is only stopped on purpose.
+        // start and closes the result. A running transaction goes on, only the window is put away.
         Keys.onEscapePressed: {
             if (root.phase === Transaction.Planning || root.phase === Transaction.Confirm) {
                 root.tx.cancel()
             } else if (root.phase === Transaction.Finished) {
                 root.tx.dismiss()
+            } else {
+                root.hidden = true
             }
         }
 
@@ -351,37 +371,10 @@ Dialog {
             width: body.width
             spacing: 12
 
-            ProgressBar {
+            RunningLine {
                 id: progress
                 visible: root.phase === Transaction.Running
                 width: progressArea.width
-                indeterminate: true
-
-                background: Rectangle {
-                    implicitHeight: 6
-                    radius: 3
-                    color: Look.surfaceAlt
-                }
-
-                contentItem: Item {
-                    implicitHeight: 6
-                    clip: true
-
-                    Rectangle {
-                        width: progress.width * 0.3
-                        height: 6
-                        radius: 3
-                        color: Look.accent
-
-                        XAnimator on x {
-                            from: -progress.width * 0.3
-                            to: progress.width
-                            duration: 1400
-                            loops: Animation.Infinite
-                            running: progress.visible
-                        }
-                    }
-                }
             }
 
             CopyText {
@@ -431,7 +424,7 @@ Dialog {
             spacing: 10
 
             PillButton {
-                visible: root.phase === Transaction.Running || (root.phase === Transaction.Finished && !root.failedSilently)
+                visible: root.phase === Transaction.Finished && !root.failedSilently
                 tone: "soft"
                 text: root.showLog ? qsTr("Hide details") : qsTr("Show details")
                 onClicked: root.showLog = !root.showLog
@@ -450,6 +443,12 @@ Dialog {
                 text: root.phase !== Transaction.Running ? qsTr("Cancel")
                     : root.tx.kind === Transaction.AurInstall ? qsTr("Stop build") : qsTr("Stop")
                 onClicked: root.tx.cancel()
+            }
+
+            PillButton {
+                visible: root.phase === Transaction.Running
+                text: qsTr("Hide")
+                onClicked: root.hidden = true
             }
 
             PillButton {

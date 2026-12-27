@@ -101,6 +101,8 @@ class SourceClient : public QObject {
     QString problem() const { return m_problem; }
     QString error() const { return m_error; }
 
+    /// While `held`, a build of the review or what it needs is being run: it stays as it is.
+    void setHeld(bool held) { m_held = held; }
     /// Downloads the project for a review.
     void fetch(const Request& request);
     /// Goes on after what needsPackages() asked for was installed.
@@ -184,4 +186,5 @@ class SourceClient : public QObject {
     QString m_problem;
     QString m_error;
     bool m_checking = false;
+    bool m_held     = false;
 };

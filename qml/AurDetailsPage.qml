@@ -6,7 +6,8 @@ import CachyOS.PackageInstaller
 ScrollPage {
     id: root
 
-    inset: Look.pagePadding - 8
+    inset: inDialog ? 0 : Look.pagePadding - 8
+    sidePadding: inDialog ? 0 : Look.pagePadding
 
     // The search result this page was opened with.
     required property aurPackage item
@@ -38,6 +39,8 @@ ScrollPage {
     property bool applying: false
     /// Looking at a package that is not installed: nothing is built from here.
     readonly property bool browsing: !applying && !info.installed
+    /// Where the confirmation goes instead of below what is to be read.
+    property Item confirmIn: null
 
     PackageRelations {
         id: relations
@@ -108,13 +111,22 @@ ScrollPage {
         }
     }
 
-    // The queue is used up once its packages were built: return to where it was started.
+    // The queue is used up once its packages were built: return to where it was started. Another
+    // page may be on top by then, as the window can be used while they are built.
+    property bool built: false
+    function backIfBuilt(): void {
+        if (built && StackView.view !== null && StackView.view.currentItem === root) {
+            back()
+        }
+    }
+    StackView.onActivating: Qt.callLater(backIfBuilt)
     Connections {
         target: Backend.transaction
-        enabled: root.queued && root.last
+        enabled: !root.inDialog && root.queued && root.last
         function onFinished(success: bool) {
             if (success && Backend.transaction.kind === Transaction.AurInstall) {
-                root.back()
+                root.built = true
+                root.backIfBuilt()
             }
         }
     }
@@ -172,6 +184,7 @@ ScrollPage {
 
     DetailsHero {
         width: parent.width
+        compact: root.inDialog
         spacing: root.spacing
         status: root.queued ? qsTr("Package %1 of %2").arg(root.position + 1).arg(root.queue.length) : ""
         onBack: root.back()
@@ -179,7 +192,7 @@ ScrollPage {
         title: root.info.name
         summary: root.info.description
         source: "aur"
-        lookFor: root.info.name
+        lookFor: root.inDialog ? "" : root.info.name
         lookAt: root.info.url
         link: root.info.pageUrl
         linkText: qsTr("AUR page")
@@ -197,7 +210,7 @@ ScrollPage {
         }
 
         PillButton {
-            visible: root.info.installed && !root.queued && relations.menuEntry.length > 0
+            visible: root.info.installed && !root.applying && !root.queued && relations.menuEntry.length > 0
             implicitWidth: 150
             size: "large"
             text: qsTr("Launch")
@@ -346,7 +359,7 @@ ScrollPage {
         // where the confirmation goes when only the changes need reading
         Column {
             id: earlyConfirm
-            visible: root.changesOnly
+            visible: root.changesOnly && root.confirmIn === null
             width: review.width
             bottomPadding: 20
         }
@@ -398,8 +411,8 @@ ScrollPage {
         Column {
             id: confirmation
             visible: !root.browsing
-            parent: root.changesOnly ? earlyConfirm : review
-            width: review.width
+            parent: root.confirmIn !== null ? root.confirmIn : root.changesOnly ? earlyConfirm : review
+            width: parent !== null ? parent.width : 0
             spacing: 10
 
             ReviewCheckBox {
@@ -412,7 +425,7 @@ ScrollPage {
             }
 
             Notice {
-                width: review.width
+                width: confirmation.width
                 tone: Notice.Danger
                 text: root.blocked
             }

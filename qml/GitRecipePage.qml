@@ -14,19 +14,30 @@ ScrollPage {
     readonly property bool dangerous: info.findings.some(finding => finding.severity === "danger")
 
     property bool leaving: false
+    readonly property bool busy: Backend.transaction.state === Transaction.Running
 
     signal back
 
     inset: Look.pagePadding - 8
     spacing: 20
 
-    // the package was installed, or the project is not wanted any more
-    onInfoChanged: if (info.name.length === 0 && !leaving) Qt.callLater(back)
-    Component.onCompleted: if (info.name.length === 0) Qt.callLater(back)
+    // The package was installed, or the project is not wanted any more. Another page may be on top
+    // of this one, as the window can be used while a build runs.
+    function backIfDone(): void {
+        if (info.name.length === 0 && !leaving && StackView.view !== null && StackView.view.currentItem === root)
+            back();
+    }
+
+    onInfoChanged: Qt.callLater(backIfDone)
+    StackView.onActivating: Qt.callLater(backIfDone)
+    Component.onCompleted: {
+        Backend.openRecipe();
+        Qt.callLater(backIfDone);
+    }
     // left with the back key or for another tab
     Component.onDestruction: {
         leaving = true;
-        client.end();
+        Backend.leaveRecipe();
     }
 
     function labelOf(recipe: string): string {
@@ -88,7 +99,7 @@ ScrollPage {
             PillButton {
                 tone: "soft"
                 text: qsTr("Back")
-                onClicked: root.client.end()
+                onClicked: root.back()
             }
         ]
     }
@@ -118,7 +129,7 @@ ScrollPage {
                 PillButton {
                     required property string modelData
 
-                    enabled: !root.client.checking
+                    enabled: !root.client.checking && !root.busy
                     size: "small"
                     tone: modelData === root.info.recipe ? "primary" : "soft"
                     text: root.labelOf(modelData)
@@ -261,7 +272,7 @@ ScrollPage {
 
             PillButton {
                 size: "large"
-                enabled: reviewBox.checked && !root.client.checking
+                enabled: reviewBox.checked && !root.client.checking && !root.busy
                 tone: root.dangerous ? "danger" : "primary"
                 text: root.update ? qsTr("Build the update") : qsTr("Build")
                 onClicked: root.client.accept()
@@ -271,7 +282,7 @@ ScrollPage {
                 size: "large"
                 tone: "soft"
                 text: qsTr("Cancel")
-                onClicked: root.client.end()
+                onClicked: root.back()
             }
 
             BusyIndicator {

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 import CachyOS.PackageInstaller
 
 // A package file that was downloaded from a project, to be read before it is installed
@@ -21,13 +22,22 @@ ScrollPage {
     inset: Look.pagePadding - 8
     spacing: 20
 
-    // it was installed, or another one took its place
-    onInfoChanged: if (info.name.length === 0 && !leaving) back()
-    // gone back to after the review had ended: there is nothing to show
-    Component.onCompleted: if (info.name.length === 0) Qt.callLater(back)
+    // It was installed, or another one took its place, or it was gone back to after the review had
+    // ended. Another page may be on top, as the window can be used while a package is installed.
+    function backIfDone(): void {
+        if (info.name.length === 0 && !leaving && StackView.view !== null && StackView.view.currentItem === root)
+            back();
+    }
+
+    onInfoChanged: backIfDone()
+    StackView.onActivating: Qt.callLater(backIfDone)
+    Component.onCompleted: {
+        Backend.openPackageReview();
+        Qt.callLater(backIfDone);
+    }
     Component.onDestruction: {
         leaving = true;
-        Backend.git.endReview();
+        Backend.leavePackageReview();
     }
 
     component Paragraph: PlainText {
@@ -252,7 +262,7 @@ ScrollPage {
 
         PillButton {
             visible: root.info.problem.length === 0
-            enabled: !root.blocked
+            enabled: !root.blocked && Backend.transaction.state !== Transaction.Running
             tone: root.given.length > 0 || Backend.git.scan.hits.length > 0 ? "danger" : "primary"
             text: root.update ? qsTr("Install this update") : qsTr("Install")
             onClicked: Backend.installReviewed(root.given)

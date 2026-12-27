@@ -6,6 +6,8 @@ Item {
     id: root
 
     property string query
+    /// False while something else is being installed or reviewed.
+    property bool canReview: true
     readonly property AurClient aur: Backend.aur
     readonly property bool searching: query.trim().length >= 2
 
@@ -57,7 +59,7 @@ Item {
             visible: !root.searching && count > 0
             width: pageHeader.width - Look.gutter
             count: root.aur.updateCount
-            action: count > 1 ? qsTr("Review and update all") : ""
+            action: count > 1 && root.canReview ? qsTr("Review and update all") : ""
             text: count > 1
                 ? qsTr("Each update is built from a new PKGBUILD. Open a package to review it, or review all of them one after the other and build them together.")
                 : qsTr("Each update is built from a new PKGBUILD. Open a package to review it before updating.")

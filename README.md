@@ -46,6 +46,9 @@ settings of its own, so both can be installed.
   change and then does it: first the repository packages (installations and removals
   each ask for their own permission), then the Flatpak apps, and last the AUR packages,
   each after its review. AppImages and programs from Git projects are not queued.
+- **Out of the way**: once confirmed, an installation, removal or update runs in the bar
+  at the bottom, and the app can be used meanwhile. "Show details" opens the output. A
+  failure stays in the bar until it is closed.
 - **History** lists what every run of the queue installed and removed. Click one to see its
   apps like in Browse: each removed one has a button that puts it back into the queue, and
   one button puts back all of them. Installations are only listed, not undone. What comes
@@ -69,7 +72,8 @@ settings of its own, so both can be installed.
   fetch anything else from the AUR. Once enabled, the AUR page lists the installed AUR
   packages that have a newer version. Each update is reviewed like an install;
   "Review and update all" walks through the reviews and builds the accepted
-  packages in one go.
+  packages in one go. The reviews of updates and of the queue open in a window that can
+  be put away and continued later.
 - **Flatpak** is opt-in as well and needs no extra build dependency: the app
   reads the AppStream catalogue Flatpak keeps for its system-wide remotes and
   runs the `flatpak` command to install (system-wide), remove and update apps.

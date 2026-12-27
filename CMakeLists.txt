@@ -297,6 +297,9 @@ set(PI_QML_FILES
     qml/OptionRow.qml
     qml/CappedList.qml
     qml/TransactionDialog.qml
+    qml/TransactionBar.qml
+    qml/RunningLine.qml
+    qml/AurReviewDialog.qml
     qml/ActionBar.qml
     qml/PendingBar.qml
     qml/PendingPage.qml

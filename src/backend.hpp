@@ -196,6 +196,12 @@ class Backend : public QObject {
     Q_INVOKABLE void fetchSource();
     /// Installs the package that was reviewed, after one more confirmation.
     Q_INVOKABLE void installReviewed(const QStringList& strays = {});
+    /// The page of a package or a recipe under review is shown, or gone. What is still being built
+    /// or installed is kept until that has finished.
+    Q_INVOKABLE void openPackageReview();
+    Q_INVOKABLE void leavePackageReview();
+    Q_INVOKABLE void openRecipe();
+    Q_INVOKABLE void leaveRecipe();
     bool hasStartupFile() const { return !m_startupFile.isEmpty(); }
     void setStartupFile(const QUrl& file) { m_startupFile = file; }
     /// The file from the command line; handed out once.
@@ -355,6 +361,12 @@ class Backend : public QObject {
     [[nodiscard]] HistoryItem historyItem(const Package& package, const QStringList& requested) const;
     /// Asks the AUR about `names`; says so when it has none of a name or cannot be asked.
     void lookUpInAur(const QStringList& names, std::function<void(const AurPackage&)> found);
+    /// Whether a new operation can start. Says so to the user when another one is not finished.
+    bool ready();
+    /// An operation that works on what is under review on the page of a package or a recipe.
+    static bool isOfReview(Transaction::Kind kind);
+    void endPackageReview();
+    void endRecipe();
     /// Follows the transaction for secondCopies().
     void keepNotes();
     void findSecondCopies();
@@ -422,6 +434,9 @@ class Backend : public QObject {
     std::unique_ptr<QTemporaryDir> m_pythonScratch;
     QStringList m_flippedPythonUpdates;  ///< ticked or unticked by hand
     Transaction m_transaction;
+    QList<PendingFlatpak> m_applyingFlatpaks;  ///< what the running FlatpakApply was given
+    bool m_packageLeft = false;                ///< the page of the package that is being installed is gone
+    bool m_recipeLeft  = false;                ///< the page of the recipe that is being built is gone
     QStringList m_secondCopies;
     quint64 m_copiesGeneration = 0;
     UpdateNotice m_updateNotice;

@@ -8,17 +8,29 @@ Rectangle {
 
     property alias text: countLabel.text
     property alias names: nameList.text
+    /// what the frame and the first line are drawn in
+    property color ink: Look.accent
+    /// Something is being done: a line along the bottom moves.
+    property bool busy: false
     default property alias actions: actionRow.data
 
     implicitHeight: Look.selectionBarHeight
     radius: Look.radiusLarge
     color: Look.surface
     border.width: 1.5
-    border.color: Look.accent
+    border.color: root.ink
 
     // The summary and the gaps between buttons cover clickable package cards.
     MouseArea {
         anchors.fill: parent
+    }
+
+    RunningLine {
+        visible: root.busy
+        x: Look.radiusLarge
+        y: root.height - height - 5
+        width: root.width - 2 * x
+        height: 3
     }
 
     Column {
@@ -40,6 +52,7 @@ Rectangle {
 
         Muted {
             id: nameList
+            visible: text.length > 0
             width: parent.width
             font.pixelSize: Look.fontSmall
             elide: Text.ElideRight

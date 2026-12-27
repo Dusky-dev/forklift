@@ -6,8 +6,8 @@ import CachyOS.PackageInstaller
 Item {
     id: root
 
-    /// False while an AUR review is open already.
-    property bool canReviewAur: true
+    /// False while something else is being installed or reviewed.
+    property bool canUpdate: true
 
     signal openPackage(string name)
     signal openAur(item: aurPackage)
@@ -66,7 +66,7 @@ Item {
             PillButton {
                 tone: "soft"
                 text: qsTr("Check again")
-                enabled: !Backend.loading && !root.checking && !Backend.gitUpdates.running
+                enabled: root.canUpdate && !Backend.loading && !root.checking
                 onClicked: {
                     if (Backend.flatpakEnabled)
                         Backend.flatpak.refresh();
@@ -92,7 +92,7 @@ Item {
             PillButton {
                 visible: root.totalCount === 0 || root.totalCount > root.noticeCount
                 text: root.skippedTotal > 0 ? qsTr("Update %1 of %2").arg(root.chosenTotal).arg(root.totalCount - root.noticeCount) : qsTr("Update all")
-                enabled: !Backend.gitUpdates.running && (root.chosenCount + root.chosenFlatpak + root.chosenPython + root.chosenGit > 0 || (root.canReviewAur && root.chosenTotal > 0))
+                enabled: root.canUpdate && root.chosenTotal > 0
                 onClicked: root.updateSelected(root.chosenCount > 0, root.chosenAur(), root.chosenFlatpak > 0, root.chosenPython > 0, root.chosenGit > 0)
             }
         ]
@@ -380,7 +380,7 @@ Item {
         visible: root.skippedCount > 0 && root.chosenCount > 0
         x: Look.pagePadding
         anchors.bottom: root.bottom
-        anchors.bottomMargin: Backend.pendingCount > 0 ? Look.selectionBarInset : 18
+        anchors.bottomMargin: Math.max(18, Look.barInset)
         width: list.rowWidth
         tone: Notice.Warning
         text: qsTr("Leaving out updates is not supported by Arch or CachyOS. Programs can stop working when only some packages are new, so update the rest soon.")
