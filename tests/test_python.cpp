@@ -740,6 +740,38 @@ class TestPython : public QObject {
         QVERIFY(python::readEnvironment(computer.path("app"), false).gone);
     }
 
+    void rememberedEnvironments() {
+        Computer computer;
+        const auto folder = computer.path("old/mess");
+        computer.add(u"old/mess"_s, {.name = "rich"});
+        QVERIFY(write(folder + "/pyvenv.cfg"_L1, "home = /usr/bin\n"));
+        PythonEnvironments environments;
+        environments.setFound({folder, computer.path("deleted")});
+        environments.refresh({});
+        QTRY_VERIFY(!environments.loading());
+        QCOMPARE(environments.list().size(), 1);
+        QCOMPARE(environments.environment(folder).count, 1);
+
+        // every time one is opened it is read again
+        environments.open(folder);
+        QTRY_VERIFY(!environments.loading());
+        computer.add(u"old/mess"_s, {.name = "six"});
+        environments.open(folder);
+        QTRY_VERIFY(!environments.loading());
+        QCOMPARE(environments.environment(folder).inside.size(), 2);
+
+        // turning the source off and on keeps them
+        environments.clear();
+        environments.refresh({});
+        QTRY_VERIFY(!environments.loading());
+        QCOMPARE(environments.list().size(), 1);
+
+        QVERIFY(QDir(folder).removeRecursively());
+        environments.open(folder);
+        QTRY_VERIFY(!environments.loading());
+        QVERIFY(environments.list().isEmpty());
+    }
+
     void insidePipx() {
         Computer computer;
         computer.add(u"pipx/black-old"_s, {.name = "black", .needs = {"click"}, .commands = {"black"}});

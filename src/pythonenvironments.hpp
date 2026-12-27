@@ -129,6 +129,9 @@ class PythonEnvironments : public QObject {
     /// The ones that were chosen before, without reading anything yet.
     void setManaged(const QStringList& paths) { m_managed = paths; }
     QStringList managed() const { return m_managed; }
+    /// The ones a search through the home folder found before, without reading anything yet.
+    void setFound(const QStringList& paths) { m_found = paths; }
+    QStringList found() const { return m_found; }
 
     /// Looks for them in `folders`, those with the user's code, and reads the known ones again.
     void refresh(const QStringList& folders);
@@ -137,7 +140,7 @@ class PythonEnvironments : public QObject {
     void clear();
 
     Q_INVOKABLE PythonEnvironment environment(const QString& key) const;
-    /// Reads what is inside one that is not managed.
+    /// Reads one again, with what is inside.
     Q_INVOKABLE void open(const QString& key);
     Q_INVOKABLE void manage(const QString& key, bool managed);
     /// Takes the folder of an environment, or of a project that has one.
@@ -165,6 +168,7 @@ class PythonEnvironments : public QObject {
     void lookedChanged();
     void changed();
     void managedChanged();
+    void foundChanged();
     void notice(const QString& text);
 
  private:
@@ -176,7 +180,7 @@ class PythonEnvironments : public QObject {
     QStringList m_folders;
     QStringList m_managed;
     QStringList m_opened;  ///< to be read in full
-    QStringList m_found;   ///< by the search through the home folder
+    QStringList m_found;   ///< by the searches through the home folder, also earlier ones
     QList<PythonEnvironment> m_list;
     QHash<QString, QHash<QString, QString>> m_latest;
     QString m_checking;

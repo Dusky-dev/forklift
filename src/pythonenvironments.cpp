@@ -342,9 +342,15 @@ PythonEnvironments::PythonEnvironments(QObject* parent) : QObject(parent) {
             m_list = m_reading.result();
             if (everywhere) {
                 m_searched = true;
-                m_found.clear();
-                for (const auto& environment : std::as_const(m_list)) {
-                    m_found << environment.key;
+                // one that was stopped has not seen everything, so what was known stays
+                if (!m_stopping) {
+                    m_found.clear();
+                    for (const auto& environment : std::as_const(m_list)) {
+                        m_found << environment.key;
+                    }
+                    emit foundChanged();
+                } else if (m_next == Next::Nothing) {
+                    m_next = Next::Refresh;  // to list those again
                 }
             }
             ++m_revision;
@@ -431,7 +437,6 @@ void PythonEnvironments::clear() {
     m_next     = Next::Nothing;
     m_dropped  = m_reading.isRunning();
     m_searched = false;
-    m_found.clear();
     m_opened.clear();
     m_latest.clear();
     m_list.clear();
@@ -447,10 +452,8 @@ PythonEnvironment PythonEnvironments::environment(const QString& key) const {
 void PythonEnvironments::open(const QString& key) {
     if (!m_opened.contains(key)) {
         m_opened << key;
-        if (!m_managed.contains(key)) {
-            start(false);
-        }
     }
+    start(false);  // it may have changed since it was last read
 }
 
 void PythonEnvironments::manage(const QString& key, bool managed) {
@@ -509,7 +512,9 @@ void PythonEnvironments::moveToTrash(const QString& key) {
     }
     const bool chosen = m_managed.removeAll(key) > 0;
     m_opened.removeAll(key);
-    m_found.removeAll(key);
+    if (m_found.removeAll(key) > 0) {
+        emit foundChanged();
+    }
     m_latest.remove(key);
     m_list.removeIf([&key](const PythonEnvironment& other) { return other.key == key; });
     ++m_revision;
