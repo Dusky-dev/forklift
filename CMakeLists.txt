@@ -154,6 +154,7 @@ qt_add_executable(${PROJECT_NAME}
     src/history.hpp src/history.cpp
     src/catalog.hpp src/catalog.cpp
     src/localapps.hpp src/localapps.cpp
+    src/textsearch.hpp src/textsearch.cpp
     src/packagelist.hpp src/packagelist.cpp
     src/packagemodel.hpp src/packagemodel.cpp
     src/packagerelations.hpp src/packagerelations.cpp
@@ -471,6 +472,7 @@ if(BUILD_TESTING)
     qt_add_executable(test-pkglist tests/test_pkglist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/neededby.hpp src/neededby.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/localapps.hpp src/localapps.cpp
         src/catalog.hpp src/catalog.cpp)
@@ -483,6 +485,7 @@ if(BUILD_TESTING)
     qt_add_executable(test-localapps tests/test_localapps.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/neededby.hpp src/neededby.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/localapps.hpp src/localapps.cpp
         src/catalog.hpp src/catalog.cpp)
@@ -495,6 +498,7 @@ if(BUILD_TESTING)
         src/screenshots.hpp src/screenshots.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/neededby.hpp src/neededby.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/localapps.hpp src/localapps.cpp
         src/catalog.hpp src/catalog.cpp)
@@ -507,6 +511,7 @@ if(BUILD_TESTING)
     qt_add_executable(test-packagemodel tests/test_packagemodel.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/neededby.hpp src/neededby.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/packagemodel.hpp src/packagemodel.cpp
         src/tagstore.hpp src/tagstore.cpp)
@@ -518,6 +523,7 @@ if(BUILD_TESTING)
     qt_add_executable(test-packagefilter tests/test_packagefilter.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/neededby.hpp src/neededby.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/packagemodel.hpp src/packagemodel.cpp
         src/tagstore.hpp src/tagstore.cpp)
@@ -536,7 +542,7 @@ if(BUILD_TESTING)
     target_link_libraries(test-neededby PRIVATE project_options project_warnings Qt6::Test)
     add_test(NAME neededby COMMAND test-neededby)
 
-    qt_add_executable(test-history tests/test_history.cpp src/history.hpp src/history.cpp)
+    qt_add_executable(test-history tests/test_history.cpp src/history.hpp src/history.cpp src/textsearch.hpp src/textsearch.cpp)
     target_include_directories(test-history PRIVATE src)
     target_link_libraries(test-history PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME history COMMAND test-history)
@@ -617,6 +623,7 @@ if(BUILD_TESTING)
         src/cachefolder.hpp src/cachefolder.cpp
         src/gitrun.hpp src/gitrun.cpp
         src/sandbox.hpp src/sandbox.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/packagelist.hpp src/packagelist.cpp
         src/alpmdb.hpp src/alpmdb.cpp
         src/neededby.hpp src/neededby.cpp

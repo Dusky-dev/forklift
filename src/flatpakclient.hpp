@@ -2,6 +2,7 @@
 #pragma once
 
 #include "catalog.hpp"
+#include "textsearch.hpp"
 
 #include <QFutureWatcher>
 #include <QObject>
@@ -37,7 +38,7 @@ struct FlatpakApp {
     QString license;
     QString version;  ///< in the catalogue, or the new version of an update
     QStringList screenshots;
-    QString haystack;  ///< lower case text the search looks at
+    TextSearch::Key searchKey;
 };
 
 /// One installed ref, as `flatpak list` reports it.

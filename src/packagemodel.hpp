@@ -10,6 +10,8 @@
 #include <QSortFilterProxyModel>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
 /// The packages of Backend's PackageList for the views. It only reads the list: every role
 /// is a field the delegates show, so a delegate gets an implicitly shared string, not a copy
 /// of the whole package.
@@ -136,7 +138,8 @@ class PackageFilter : public QSortFilterProxyModel {
     bool lessThan(const QModelIndex& left, const QModelIndex& right) const override;
 
  private:
-    int rank(const Package& pkg, const PackageList::SearchKey& key) const;
+    /// Whether to look for typos: when no package at all is called what was typed.
+    bool allowsTypos(const PackageList& list) const;
     template <typename Apply>
     void refilter(Apply apply, bool resort);
     void updateCount();
@@ -146,7 +149,8 @@ class PackageFilter : public QSortFilterProxyModel {
     void set(T& member, const T& value, void (PackageFilter::*changed)());
 
     QString m_query;
-    QString m_needle;  ///< the query in lower case; empty unless the query is plain ASCII
+    TextSearch m_search;                  ///< for `m_query`
+    mutable std::optional<bool> m_typos;  ///< allowsTypos(), once a row needed it
     QString m_category;
     Mode m_mode = All;
     Type m_type = AnyType;

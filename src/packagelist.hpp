@@ -2,6 +2,7 @@
 #pragma once
 
 #include "alpmdb.hpp"
+#include "textsearch.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -14,15 +15,6 @@
 /// the loading thread.
 class PackageList {
  public:
-    /// What the search low-case compares against.
-    struct SearchKey {
-        QString name;
-        QString title;
-        QString summary;
-        QString description;  ///< empty when it repeats the summary
-        bool ascii = false;
-    };
-
     PackageList() = default;
     explicit PackageList(QList<Package> packages);
 
@@ -31,7 +23,8 @@ class PackageList {
     [[nodiscard]] const Package& at(qsizetype row) const { return m_packages.at(row); }
 
     [[nodiscard]] const QList<Package>& packages() const { return m_packages; }
-    [[nodiscard]] const SearchKey& searchKey(qsizetype row) const { return m_keys.at(row); }
+    /// What the search looks at. The description is empty when it repeats the summary.
+    [[nodiscard]] const TextSearch::Key& searchKey(qsizetype row) const { return m_keys.at(row); }
 
     /// The position of a row when all packages are sorted by title, ignoring case; rows
     /// whose titles compare equal share one.
@@ -53,7 +46,7 @@ class PackageList {
 
  private:
     QList<Package> m_packages;
-    QList<SearchKey> m_keys;
+    QList<TextSearch::Key> m_keys;
     QList<qsizetype> m_titleOrder;
     QHash<QString, qsizetype> m_index;
 };

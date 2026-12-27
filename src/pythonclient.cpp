@@ -3,6 +3,7 @@
 #include "pi/alpm.hpp"
 #include "pythonrules.hpp"
 #include "qt_utils.hpp"
+#include "textsearch.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -187,13 +188,23 @@ void PythonClient::clear() {
 }
 
 QList<PythonPackage> PythonClient::list(const QString& kind, const QString& query) const {
-    const auto wanted = query.trimmed();
-    QList<PythonPackage> found;
-    std::ranges::copy_if(m_packages, std::back_inserter(found), [&](const PythonPackage& package) {
-        const auto has = [&wanted](const QString& text) { return text.contains(wanted, Qt::CaseInsensitive); };
-        return isOfKind(package, kind) && (wanted.isEmpty() || has(package.name) || has(package.summary) || std::ranges::any_of(package.commands, has));
+    QList<PythonPackage> packages;
+    std::ranges::copy_if(m_packages, std::back_inserter(packages), [&kind](const PythonPackage& package) { return isOfKind(package, kind); });
+    const TextSearch search(query);
+    if (search.isEmpty()) {
+        return packages;
+    }
+    const auto found = search.find(packages, [](const PythonPackage& package) {
+        return TextSearch::Key{
+            .name        = TextSearch::fold(package.name),
+            .title       = {},
+            .summary     = TextSearch::fold(package.summary),
+            .description = TextSearch::fold(package.commands.join(u' ')),
+        };
     });
-    return found;
+    QList<PythonPackage> result;
+    std::ranges::transform(found, std::back_inserter(result), [](const PythonPackage* package) { return *package; });
+    return result;
 }
 
 int PythonClient::countOf(const QString& kind) const {

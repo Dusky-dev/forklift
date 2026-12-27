@@ -90,7 +90,12 @@ void loadCatalogue(FlatpakState& state, QHash<QString, qsizetype>& positions, co
         if (const auto releases = component.releasesPlain().entries(); !releases.isEmpty()) {
             app.version = releases.first().version();
         }
-        app.haystack = (app.title + u'\n' + app.id + u'\n' + app.summary + u'\n' + component.keywords().join(u' ')).toLower();
+        app.searchKey = {
+            .name        = TextSearch::fold(app.id),
+            .title       = TextSearch::fold(app.title),
+            .summary     = TextSearch::fold(app.summary),
+            .description = TextSearch::fold(component.keywords().join(u' ')),
+        };
 
         const auto known = positions.constFind(app.id);
         if (known != positions.cend() && !preferred(app, state.apps.at(*known))) {
@@ -334,23 +339,13 @@ int FlatpakClient::runtimeUpdates() const {
 }
 
 void FlatpakClient::search(const QString& query) {
-    m_query = query.trimmed().toLower();
+    m_query = query.trimmed();
     m_results.clear();
     if (m_query.size() >= 2) {
-        const auto words = m_query.split(u' ', Qt::SkipEmptyParts);
-        QList<FlatpakItem> rest;
-        for (const auto& app : std::as_const(m_state.apps)) {
-            const bool matches = std::ranges::all_of(words, [&app](const QString& word) { return app.haystack.contains(word); });
-            if (!matches) {
-                continue;
-            }
-            // apps whose name starts with the query come first
-            (app.title.startsWith(m_query, Qt::CaseInsensitive) ? m_results : rest) << toItem(&app, bestCopy(app.id));
-            if (m_results.size() + rest.size() >= MAX_RESULTS) {
-                break;
-            }
+        const auto found = TextSearch(m_query).find(m_state.apps, [](const FlatpakApp& app) -> const auto& { return app.searchKey; });
+        for (const auto* app : found.first(std::min(found.size(), MAX_RESULTS))) {
+            m_results << toItem(app, bestCopy(app->id));
         }
-        m_results += rest;
     }
     emit resultsChanged();
 }
