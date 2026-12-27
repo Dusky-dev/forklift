@@ -94,6 +94,10 @@ QList<Run> projectRuns(const ProjectChange& change);
 /// What the packages that stay in there ask of one another, for a constraints file.
 QByteArray environmentConstraints(const PythonEnvironment& environment, const QStringList& changing);
 
+/// What the list shows of them, to keep for the next start. Not what is inside.
+QByteArray saveEnvironments(const QList<PythonEnvironment>& environments);
+QList<PythonEnvironment> loadEnvironments(const QByteArray& saved);
+
 }  // namespace python
 
 /// Finds the environments of projects, and knows which of them the user wants to manage.
@@ -132,6 +136,9 @@ class PythonEnvironments : public QObject {
     /// The ones a search through the home folder found before, without reading anything yet.
     void setFound(const QStringList& paths) { m_found = paths; }
     QStringList found() const { return m_found; }
+    /// What was listed last time, which is shown until something is read again.
+    void setSaved(const QByteArray& saved) { m_list = m_saved = python::loadEnvironments(saved); }
+    QByteArray saved() const { return python::saveEnvironments(m_saved); }
 
     /// Looks for them in `folders`, those with the user's code, and reads the known ones again.
     void refresh(const QStringList& folders);
@@ -169,10 +176,12 @@ class PythonEnvironments : public QObject {
     void changed();
     void managedChanged();
     void foundChanged();
+    void savedChanged();
     void notice(const QString& text);
 
  private:
     void start(bool everywhere);
+    void save();
 
     QFutureWatcher<QList<PythonEnvironment>> m_reading;
     std::atomic<bool> m_stopping = false;
@@ -182,6 +191,7 @@ class PythonEnvironments : public QObject {
     QStringList m_opened;  ///< to be read in full
     QStringList m_found;   ///< by the searches through the home folder, also earlier ones
     QList<PythonEnvironment> m_list;
+    QList<PythonEnvironment> m_saved;  ///< the last list, also while the source is off
     QHash<QString, QHash<QString, QString>> m_latest;
     QString m_checking;
     int m_revision    = 0;

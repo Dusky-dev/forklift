@@ -7,6 +7,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <QTimer>
@@ -284,6 +287,52 @@ QByteArray environmentConstraints(const PythonEnvironment& environment, const QS
     return lines;
 }
 
+QByteArray saveEnvironments(const QList<PythonEnvironment>& environments) {
+    QJsonArray all;
+    for (const auto& environment : environments) {
+        all << QJsonObject{{u"key"_s, environment.key}, {u"name"_s, environment.name}, {u"project"_s, environment.project},
+            {u"manager"_s, environment.manager}, {u"python"_s, environment.python}, {u"working"_s, environment.working},
+            {u"lists"_s, QJsonArray::fromStringList(environment.lists)}, {u"foreign"_s, QJsonArray::fromStringList(environment.foreign)},
+            {u"count"_s, environment.count}, {u"size"_s, environment.size}, {u"shared"_s, environment.shared}, {u"used"_s, environment.used},
+            {u"managed"_s, environment.managed}, {u"gone"_s, environment.gone}};
+    }
+    return QJsonDocument(all).toJson(QJsonDocument::Compact);
+}
+
+QList<PythonEnvironment> loadEnvironments(const QByteArray& saved) {
+    const auto texts = [](const QJsonValue& value) {
+        QStringList all;
+        for (const auto& entry : value.toArray()) {
+            all << entry.toString();
+        }
+        return all;
+    };
+    QList<PythonEnvironment> environments;
+    for (const auto& value : QJsonDocument::fromJson(saved).array()) {
+        const auto entry = value.toObject();
+        PythonEnvironment environment;
+        environment.key = entry.value("key"_L1).toString();
+        if (environment.key.isEmpty()) {
+            continue;
+        }
+        environment.name    = entry.value("name"_L1).toString();
+        environment.project = entry.value("project"_L1).toString();
+        environment.manager = entry.value("manager"_L1).toString();
+        environment.python  = entry.value("python"_L1).toString();
+        environment.working = entry.value("working"_L1).toBool();
+        environment.lists   = texts(entry.value("lists"_L1));
+        environment.foreign = texts(entry.value("foreign"_L1));
+        environment.count   = entry.value("count"_L1).toInt();
+        environment.size    = entry.value("size"_L1).toInteger();
+        environment.shared  = entry.value("shared"_L1).toInteger();
+        environment.used    = entry.value("used"_L1).toInteger();
+        environment.managed = entry.value("managed"_L1).toBool();
+        environment.gone    = entry.value("gone"_L1).toBool();
+        environments << environment;
+    }
+    return environments;
+}
+
 QList<Run> projectRuns(const ProjectChange& change) {
     const auto& environment = change.environment;
     auto newer              = change.update.keys();
@@ -338,21 +387,18 @@ QList<Run> projectRuns(const ProjectChange& change) {
 PythonEnvironments::PythonEnvironments(QObject* parent) : QObject(parent) {
     connect(&m_reading, &QFutureWatcher<QList<PythonEnvironment>>::finished, this, [this] {
         const bool everywhere = std::exchange(m_everywhere, false);
-        if (!std::exchange(m_dropped, false)) {
+        // a search that was stopped has not seen everything, so what was known stays
+        if (!std::exchange(m_dropped, false) && !(everywhere && m_stopping)) {
             m_list = m_reading.result();
             if (everywhere) {
                 m_searched = true;
-                // one that was stopped has not seen everything, so what was known stays
-                if (!m_stopping) {
-                    m_found.clear();
-                    for (const auto& environment : std::as_const(m_list)) {
-                        m_found << environment.key;
-                    }
-                    emit foundChanged();
-                } else if (m_next == Next::Nothing) {
-                    m_next = Next::Refresh;  // to list those again
+                m_found.clear();
+                for (const auto& environment : std::as_const(m_list)) {
+                    m_found << environment.key;
                 }
+                emit foundChanged();
             }
+            save();
             ++m_revision;
         }
         if (const auto next = std::exchange(m_next, Next::Nothing); next != Next::Nothing) {
@@ -382,7 +428,7 @@ void PythonEnvironments::start(bool everywhere) {
     m_everywhere = everywhere;
     m_stopping   = false;
     m_looked     = 0;
-    m_reading.setFuture(QtConcurrent::run([this, everywhere, folders = m_folders, managed = m_managed, opened = m_opened, found = m_found, before = m_list] {
+    m_reading.setFuture(QtConcurrent::run([this, everywhere, folders = m_folders, managed = m_managed, opened = m_opened, found = m_found, before = m_list.isEmpty() ? m_saved : m_list] {
         const auto stopped = [this] { return m_stopping.load(); };
         const auto places  = python::places();
         // those of the apps are with the apps
@@ -399,10 +445,13 @@ void PythonEnvironments::start(bool everywhere) {
             if (stopped() && !chosen) {
                 break;
             }
-            // measuring takes a while, so the others are only read once, until the next search
+            // measuring takes a while, so the others are only read again when opened or searched for,
+            // or when their Python went away or came back
             const auto known = std::ranges::find(before, path, &PythonEnvironment::key);
-            if (!everywhere && !chosen && !opened.contains(path) && known != before.end() && isEnvironment(path)) {
+            if (!everywhere && !chosen && !opened.contains(path) && known != before.end() && isEnvironment(path)
+                && (python::versionAt(path + "/bin/python"_L1) == known->python) == known->working) {
                 all << *known;
+                all.last().managed = false;
                 continue;
             }
             auto environment  = python::readEnvironment(path, chosen || opened.contains(path));
@@ -415,6 +464,13 @@ void PythonEnvironments::start(bool everywhere) {
         return all;
     }));
     emit loadingChanged();
+}
+
+void PythonEnvironments::save() {
+    if (m_saved != m_list) {
+        m_saved = m_list;
+        emit savedChanged();
+    }
 }
 
 void PythonEnvironments::refresh(const QStringList& folders) {
@@ -472,6 +528,7 @@ void PythonEnvironments::manage(const QString& key, bool managed) {
     }
     ++m_revision;
     emit managedChanged();
+    save();
     emit changed();
     start(false);
 }
@@ -518,6 +575,7 @@ void PythonEnvironments::moveToTrash(const QString& key) {
     m_latest.remove(key);
     m_list.removeIf([&key](const PythonEnvironment& other) { return other.key == key; });
     ++m_revision;
+    save();
     if (chosen) {
         emit managedChanged();
     }
