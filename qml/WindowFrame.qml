@@ -29,6 +29,13 @@ Item {
     // the overlay that holds the dialogs is at 1000001
     z: 1000002
 
+    // Only the bar and the edges take the mouse. A wheel event in the middle of the window would
+    // reach this first, and a modal dialog drops those that are for something outside of it.
+    readonly property QtObject nowhere: QtObject {
+        function contains(point: point): bool { return false; }
+    }
+    containmentMask: nowhere
+
     /// The edges that a press at this point resizes: both near a corner.
     function edgesAt(x: real, y: real): int {
         const left = x < gripSize, right = x >= width - gripSize;
@@ -200,6 +207,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         visible: root.framed
+        containmentMask: root.nowhere
         color: "transparent"
         radius: Look.cornerRadius(root.window.visibility)
         border.width: 1

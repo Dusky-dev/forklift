@@ -195,6 +195,8 @@ class GitClient : public QObject {
     /// Records the reviewed package as installed and ends the review. The name of the package
     /// if it was built from source.
     QString installed();
+    /// While `held`, the review is of a package that is being installed: nothing takes its place.
+    void setHeld(bool held) { m_held = held; }
     bool checking() const { return m_checker.checking(); }
     QString error() const { return m_error; }
 
@@ -254,6 +256,7 @@ class GitClient : public QObject {
     gitprojects::Package m_pending;  ///< what is recorded once the package of the review is installed
     QString m_path;                  ///< the downloaded file, while there is one
     QByteArray m_sha256;
+    bool m_held     = false;
     bool m_verified = false;  ///< the download was compared with a checksum
     QString m_error;
 };

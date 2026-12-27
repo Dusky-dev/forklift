@@ -9,10 +9,13 @@ Flickable {
     property alias spacing: column.spacing
     /// distance of the first item from the top
     property real inset: Look.pagePadding
+    /// on the left, on the right and below the last item
+    property real sidePadding: Look.pagePadding
+    /// The page is a part of a dialog, where no bar covers its end.
+    property bool inDialog: false
 
     contentWidth: width
-    contentHeight: column.height + inset + Look.pagePadding
-        + (Backend.pendingCount > 0 ? Look.selectionBarHeight + Look.selectionBarMargin : 0)
+    contentHeight: column.height + inset + sidePadding + (inDialog ? 0 : Look.barSpace)
     boundsBehavior: Flickable.StopAtBounds
 
     ScrollBar.vertical: ScrollBar {}
@@ -21,9 +24,9 @@ Flickable {
 
     Column {
         id: column
-        x: Look.pagePadding
+        x: root.sidePadding
         y: root.inset
-        width: root.width - 2 * Look.pagePadding
+        width: root.width - 2 * root.sidePadding
         spacing: 22
     }
 }

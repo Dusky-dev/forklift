@@ -186,6 +186,29 @@ class TestGitUpdates : public QObject {
         QVERIFY(!updates.checking());
         QVERIFY(updates.items().isEmpty());
     }
+
+    // the window can be used while a package is installed: another one must not delete its file
+    void heldReviewStays() {
+        write(at(u"first"_s), "1");
+        write(at(u"second"_s), "2");
+        auto& client = m_all->git;
+        client.reviewBuilt(at(u"first"_s), "1", {});
+        QCOMPARE(client.reviewedPath(), at(u"first"_s));
+        QTRY_VERIFY(client.subject().isEmpty());  // it is no package, which ends the review
+        QVERIFY(!QFile::exists(at(u"first"_s)));
+
+        client.clearError();
+        client.setHeld(true);
+        client.reviewBuilt(at(u"second"_s), "2", {});
+        QVERIFY(client.reviewedPath().isEmpty());
+        QVERIFY(!client.error().isEmpty());
+
+        auto& source = m_all->source;
+        source.setHeld(true);
+        source.fetch({.source = {}, .release = u"1"_s, .asset = {}, .recipe = {}, .package = {}, .version = {}});
+        QVERIFY(source.subject().isEmpty());
+        QVERIFY(!source.error().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGitUpdates)

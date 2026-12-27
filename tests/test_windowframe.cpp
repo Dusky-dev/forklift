@@ -78,6 +78,18 @@ class TestWindowFrame : public QObject {
         QCOMPARE(popup->property("opened").toBool(), dialog);
     }
 
+    // the frame lies above the dialogs, which must not keep the wheel from them
+    void wheelInDialog() {
+        QQmlEngine engine;
+        const auto window = show(engine);
+        QVERIFY(window);
+        auto* popup = window->property("dialog").value<QObject*>();
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::wheelEvent(window.get(), QPointF(300, 200), QPoint(0, -120));
+        QCOMPARE(window->property("dialogWheels").toInt(), 1);
+    }
+
     void edges_data() {
         QTest::addColumn<QPointF>("point");
         QTest::addColumn<int>("edges");
@@ -275,6 +287,7 @@ class TestWindowFrame : public QObject {
                 property alias dialog: dialog
                 property alias frame: frame
                 property int contentClicks: 0
+                property int dialogWheels: 0
                 readonly property real contentTop: contentItem.y
                 width: 600
                 height: 400
@@ -287,7 +300,10 @@ class TestWindowFrame : public QObject {
                 Dialog {
                     id: dialog
                     closePolicy: Basic.Popup.NoAutoClose
-                    contentItem: Item { implicitHeight: 100 }
+                    contentItem: Item {
+                        implicitHeight: 100
+                        WheelHandler { onWheel: ++root.dialogWheels }
+                    }
                 }
             }
         )",

@@ -360,6 +360,10 @@ void GitClient::fetch(const appimage::Source& source, const appimage::Asset& ass
     if (!m_subject.isEmpty()) {
         return;
     }
+    if (m_held) {
+        setError(tr("Another package is still being built or installed. Try again when that is done."));
+        return;
+    }
     endReview();
     clearError();
     // what a crash left behind; a file of another window is younger than that
@@ -402,6 +406,11 @@ void GitClient::onDownloaded(const QString& path, const QByteArray& sha256, cons
 void GitClient::reviewBuilt(const QString& path, const QByteArray& sha256, const Installed& package, bool verified) {
     if (!m_subject.isEmpty()) {
         QFile::remove(path);
+        return;
+    }
+    if (m_held) {
+        QFile::remove(path);
+        setError(tr("Another package is still being built or installed. Try again when that is done."));
         return;
     }
     endReview();

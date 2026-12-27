@@ -20,6 +20,8 @@ Column {
     property string lookFor
     property string lookAt
     property string description
+    /// Smaller, and without a way back, for a dialog.
+    property bool compact: false
     default property alias actions: actionColumn.data
 
     signal back
@@ -27,6 +29,7 @@ Column {
     spacing: 22
 
     Row {
+        visible: !root.compact
         spacing: 14
 
         PillButton {
@@ -60,7 +63,7 @@ Column {
             id: icon
             anchors.verticalCenter: head.verticalCenter
             pkgName: root.iconName
-            size: 104
+            size: root.compact ? 64 : 104
         }
 
         Column {
@@ -76,7 +79,7 @@ Column {
                 // only as wide as the name, so the space next to it is not part of the link
                 width: Math.min(implicitWidth, texts.width)
                 text: root.title
-                font.pixelSize: Look.fontHero
+                font.pixelSize: root.compact ? Look.fontHeading : Look.fontHero
                 font.weight: Font.Bold
                 font.underline: pageLink.valid && titleHover.hovered
                 elide: Text.ElideRight

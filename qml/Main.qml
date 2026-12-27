@@ -108,7 +108,12 @@ ApplicationWindow {
 
     Connections {
         target: Backend
-        function onAurEnabledChanged(): void { root.forgetHiddenSources(); }
+        function onLoadingChanged(): void { root.continueSteps(); }
+        function onAurEnabledChanged(): void {
+            root.forgetHiddenSources();
+            if (!Backend.aurEnabled)
+                aurReview.end();
+        }
         function onFlatpakEnabledChanged(): void { root.forgetHiddenSources(); }
         function onAppImagesEnabledChanged(): void { root.forgetHiddenSources(); }
         function onGitEnabledChanged(): void { root.forgetHiddenSources(); }
@@ -132,6 +137,11 @@ ApplicationWindow {
     function pushPage(component: Component, properties: var): void {
         if (component === aurDetailsPage && hasAurReview)
             return;
+        if (component === aurDetailsPage && aurReview.active) {
+            aurReview.hidden = false;
+            showNotice(qsTr("Finish or cancel this review first."));
+            return;
+        }
         trail.push({"component": component, "properties": properties});
         stack.push(component, properties);
     }
@@ -139,11 +149,29 @@ ApplicationWindow {
     // What waits in the repositories goes first, in one operation, then the Flatpak apps and the Python
     // packages. The AUR
     // packages come last with their review. Each step starts once the one before it has worked out.
-    readonly property bool canApply: Backend.error.length === 0 && !Backend.gitUpdates.running
-        && (Backend.pendingCount > Backend.pendingAur.length || !hasAurReview)
+    readonly property bool operating: Backend.transaction.state !== Transaction.Idle && Backend.transaction.state !== Transaction.Finished
+    // Nothing else is started meanwhile, though the window can be used.
+    readonly property bool working: operating || steps.length > 0 || aurReview.active || Backend.gitUpdates.running
+    readonly property bool canApply: Backend.error.length === 0 && !working
     property list<string> steps
+    // The step before has worked out; the next one waits until the package list was read again.
+    property bool stepDone: false
     // What was ticked of the AUR on the Updates page, reviewed after the system update.
     property list<aurPackage> aurToUpdate
+
+    // Reviews AUR packages in a window of their own. The AUR client holds one review, so a page
+    // that shows a package of the AUR gives way.
+    function reviewAur(items: list<aurPackage>, updates: bool): void {
+        const first = trail.findIndex(page => page.component === aurDetailsPage);
+        if (first >= 0) {
+            trail = trail.slice(0, first);
+            undone = [];
+            stack.pop(stack.get(first), StackView.Immediate);
+        }
+        aurReview.start(items, updates);
+        if (!root.active)
+            root.alert(0);
+    }
 
     function applyPending(): void {
         const todo = [];
@@ -153,7 +181,7 @@ ApplicationWindow {
             todo.push("flatpak");
         if (Backend.pendingPython.length > 0)
             todo.push("python");
-        if (Backend.pendingAur.length > 0 && !hasAurReview)
+        if (Backend.pendingAur.length > 0)
             todo.push("aur");
         steps = todo;
         Backend.beginQueue();
@@ -186,7 +214,7 @@ ApplicationWindow {
             todo.push("pythonUpdates");
         if (git)
             todo.push("gitUpdates");
-        if (items.length > 0 && !hasAurReview)
+        if (items.length > 0)
             todo.push("aurUpdates");
         aurToUpdate = items;
         steps = todo;
@@ -194,7 +222,8 @@ ApplicationWindow {
     }
 
     function nextStep(): void {
-        const step = steps.shift();
+        const step = steps[0];
+        steps = steps.slice(1);
         if (step === "repositories")
             Backend.applyPending();
         else if (step === "upgrade")
@@ -206,19 +235,29 @@ ApplicationWindow {
         else if (step === "gitUpdates")
             Backend.gitUpdates.updateChosen();
         else if (step === "aurUpdates")
-            openPage(aurDetailsPage, {"item": aurToUpdate[0], "queue": aurToUpdate, "updates": true});
+            reviewAur(aurToUpdate, true);
         else if (step === "flatpak")
             Backend.applyPendingFlatpak();
         else if (step === "python")
             Backend.applyPendingPython();
         else if (step === "aur")
             reviewPendingAur();
+        // it came to nothing
+        if (["repositories", "upgrade", "pythonUpdates", "flatpak", "python"].includes(step) && Backend.transaction.state === Transaction.Idle)
+            nextStep();
     }
 
     function reviewPendingAur(): void {
         const items = Backend.pendingAur;
         if (items.length > 0)
-            openPage(aurDetailsPage, {"item": items[0], "queue": items});
+            reviewAur(items, false);
+    }
+
+    function continueSteps(): void {
+        if (stepDone && !Backend.loading && Backend.transaction.state === Transaction.Idle) {
+            stepDone = false;
+            nextStep();
+        }
     }
 
     Connections {
@@ -232,11 +271,22 @@ ApplicationWindow {
                 root.steps = [];
             } else if (tx.state === Transaction.Idle && root.steps.length > 0) {
                 // Idle without a result: it was cancelled in the review
+                root.stepDone = tx.success;
                 if (tx.success)
-                    root.nextStep();
+                    root.continueSteps();
                 else
                     root.steps = [];
             }
+        }
+    }
+
+    // the window may be in the background by the time something needs the user
+    Connections {
+        target: Backend.transaction
+        function onStateChanged(): void {
+            const tx = Backend.transaction;
+            if (!root.active && (tx.state === Transaction.Confirm || (tx.state === Transaction.Finished && !tx.success)))
+                root.alert(0);
         }
     }
 
@@ -303,7 +353,7 @@ ApplicationWindow {
         const view = pageScroller();
         if (view === null || scrollBottom(view) <= view.originY)
             return;
-        const step = Math.max(1, view.height - (root.barShown ? Look.selectionBarInset : 60));
+        const step = Math.max(1, view.height - Math.max(60, Look.barInset));
         view.contentY = Math.max(view.originY, Math.min(view.contentY + pages * step, scrollBottom(view)));
     }
 
@@ -321,7 +371,7 @@ ApplicationWindow {
                 continue;
             const top = item.mapToItem(view.contentItem, 0, 0).y;
             const bottom = top + item.height;
-            const bottomPad = 16 + (root.barShown ? Look.selectionBarHeight + Look.selectionBarMargin : 0);
+            const bottomPad = 16 + Look.barSpace;
             if (top - 16 < view.contentY)
                 view.contentY = Math.max(view.originY, top - 16);
             else if (bottom + bottomPad > view.contentY + view.height)
@@ -614,7 +664,7 @@ ApplicationWindow {
     Component {
         id: updatesPage
         UpdatesPage {
-            canReviewAur: !root.hasAurReview
+            canUpdate: !root.working
             onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
             onUpdateSelected: (repositories, items, flatpak, python, git) => root.updateSelected(repositories, items, flatpak, python, git)
             onOpenFlatpak: appId => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": ""})
@@ -658,7 +708,8 @@ ApplicationWindow {
             query: search.text
             onOpenSettings: root.showSources()
             onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
-            onReviewAll: items => root.openPage(aurDetailsPage, {"item": items[0], "queue": items, "updates": true})
+            canReview: !root.working
+            onReviewAll: items => root.reviewAur(items, true)
         }
     }
     Component {
@@ -778,19 +829,44 @@ ApplicationWindow {
         onFinished: root.finishWelcome()
     }
 
-    // One bar at a time: what is ticked on the Installed page is about to be acted on.
-    readonly property bool barShown: markedBar.visible || pendingBar.visible
+    // What runs is always shown. Of the others one at a time: what is ticked on the Installed page is
+    // about to be acted on, and the pending changes wait while something runs.
+    Binding {
+        target: Look
+        property: "barSpace"
+        value: (transactionBar.visible ? Look.selectionBarHeight + Look.selectionBarMargin : 0)
+            + (markedBar.visible || pendingBar.visible ? Look.selectionBarHeight + (transactionBar.visible ? 10 : Look.selectionBarMargin) : 0)
+    }
 
     component FloatingBar: Item {
+        property bool raised: false
+
         x: sidebar.width + (stack.width - width) / 2
-        y: root.contentItem.height - height - Look.selectionBarMargin
+        y: root.contentItem.height - height - Look.selectionBarMargin - (raised ? height + 10 : 0)
         width: Math.min(stack.width - 2 * Look.pagePadding, 680)
         height: Look.selectionBarHeight
         z: 50
     }
 
     FloatingBar {
+        id: transactionBar
+        readonly property bool reviewWaits: aurReview.active && aurReview.hidden && Backend.transaction.state === Transaction.Idle
+        visible: reviewWaits || (transactionDialog.hidden && Backend.transaction.state !== Transaction.Idle)
+        // clear of the buttons of the walkthrough
+        raised: root.welcoming
+
+        TransactionBar {
+            anchors.fill: parent
+            waitingReview: transactionBar.reviewWaits ? aurReview.subject : ""
+            goesOn: root.steps.length > 0 || Backend.gitUpdates.running
+            onOpen: transactionDialog.reopen()
+            onOpenReview: aurReview.hidden = false
+        }
+    }
+
+    FloatingBar {
         id: markedBar
+        raised: transactionBar.visible
         visible: !root.welcoming && root.section === "installed" && stack.depth === 1 && Backend.markedCount > 0
 
         ActionBar {
@@ -823,7 +899,7 @@ ApplicationWindow {
 
     FloatingBar {
         id: pendingBar
-        visible: !root.welcoming && Backend.pendingCount > 0 && !markedBar.visible && (root.section !== "pending" || stack.depth > 1)
+        visible: !root.welcoming && Backend.pendingCount > 0 && !markedBar.visible && !transactionBar.visible && (root.section !== "pending" || stack.depth > 1)
 
         PendingBar {
             anchors.fill: parent
@@ -852,7 +928,14 @@ ApplicationWindow {
         id: tagDialog
     }
 
-    TransactionDialog {}
+    TransactionDialog {
+        id: transactionDialog
+    }
+
+    AurReviewDialog {
+        id: aurReview
+        onOpenPackage: name => root.openPackage(name)
+    }
 
     Dialog {
         id: quitDialog
@@ -887,10 +970,16 @@ ApplicationWindow {
         }
     }
 
+    function showNotice(text: string): void {
+        toastText.text = text;
+        toast.open();
+        toastTimer.restart();
+    }
+
     Popup {
         id: toast
         x: (root.width - width) / 2
-        y: root.contentItem.height - height - (root.barShown ? Look.selectionBarInset : 24)
+        y: root.contentItem.height - height - Math.max(24, Look.barInset)
         width: Math.min(root.width - 80, 560)
         padding: 0
         background: null
@@ -912,9 +1001,7 @@ ApplicationWindow {
             root.openPage(aurDetailsPage, {"item": item});
         }
         function onNotice(text: string): void {
-            toastText.text = text;
-            toast.open();
-            toastTimer.restart();
+            root.showNotice(text);
         }
     }
 }

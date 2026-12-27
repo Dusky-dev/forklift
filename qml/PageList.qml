@@ -8,7 +8,7 @@ ListView {
     x: Look.pagePadding
     width: (parent?.width ?? 0) - 2 * Look.pagePadding
     spacing: 8
-    bottomMargin: Backend.pendingCount > 0 ? Look.selectionBarInset : 0
+    bottomMargin: Look.barInset
     boundsBehavior: Flickable.StopAtBounds
     reuseItems: true
     clip: true

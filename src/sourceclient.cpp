@@ -159,6 +159,11 @@ void SourceClient::stop() {
 }
 
 void SourceClient::fetch(const Request& request) {
+    if (m_held) {
+        m_error = tr("Another package is still being built or installed. Try again when that is done.");
+        emit errorChanged();
+        return;
+    }
     end();
     clearError();
     m_request       = request;
@@ -234,7 +239,7 @@ void SourceClient::show() {
 }
 
 void SourceClient::choose(const QString& recipe) {
-    if (m_checking || recipe == m_review.recipe || !m_review.recipes.contains(recipe)) {
+    if (m_held || m_checking || recipe == m_review.recipe || !m_review.recipes.contains(recipe)) {
         return;
     }
     setProblem({});
@@ -295,7 +300,7 @@ void SourceClient::choose(const QString& recipe) {
 }
 
 void SourceClient::accept() {
-    if (m_checking || m_review.pkgbuild.isEmpty()) {
+    if (m_held || m_checking || m_review.pkgbuild.isEmpty()) {
         return;
     }
     m_asked.clear();

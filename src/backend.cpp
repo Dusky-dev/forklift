@@ -103,7 +103,10 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         // a Flatpak operation leaves the pacman databases alone
         if (m_transaction.isFlatpak()) {
             if (success && m_transaction.kind() == Transaction::FlatpakApply) {
-                m_pending.flatpak.clear();
+                // more may have been queued while these were at work
+                m_pending.flatpak.removeIf([this](const PendingFlatpak& app) {
+                    return std::ranges::any_of(m_applyingFlatpaks, [&app](const PendingFlatpak& done) { return done.is(app.id, app.key); });
+                });
                 emit pendingChanged();
             }
             m_flatpak.refresh();
@@ -310,8 +313,17 @@ void Backend::fetchProgram(int file) {
     }
 }
 
-void Backend::removeStray(const QString& path) {
+bool Backend::ready() {
+    m_transaction.dismiss();  // a result that is still on show is no reason to wait
     if (m_transaction.state() == Transaction::Idle) {
+        return true;
+    }
+    emit notice(tr("“%1” is not finished yet. Try again when it is.").arg(m_transaction.title()));
+    return false;
+}
+
+void Backend::removeStray(const QString& path) {
+    if (ready()) {
         m_transaction.prepareFileRemoval(path);
         m_transaction.confirm();
     }
@@ -350,9 +362,13 @@ void Backend::connectSource() {
                 .package             = package.name,
                 .version             = package.version});
         });
-    connect(&m_source, &SourceClient::needsPackages, this, [this](const QStringList& names) { m_transaction.prepare(Transaction::InstallNeeded, names); });
+    connect(&m_source, &SourceClient::needsPackages, this, [this](const QStringList& names) {
+        if (ready()) {
+            m_transaction.prepare(Transaction::InstallNeeded, names);
+        }
+    });
     connect(&m_source, &SourceClient::readyToBuild, this, [this](const QString& name) {
-        if (m_transaction.state() == Transaction::Idle) {
+        if (ready()) {
             m_transaction.prepareBuild(name, m_source.startBuild());
         }
     });
@@ -360,11 +376,30 @@ void Backend::connectSource() {
         [this](const QString& path, const QByteArray& sha256, const gitprojects::Package& package) { m_git.reviewBuilt(path, sha256, package); });
     connect(&m_binaries, &BinaryClient::packaged, &m_git, &GitClient::reviewBuilt);
     connect(&m_git, &GitClient::updateOfPrograms, &m_binaries, &BinaryClient::fetchPackage);
+    // a problem of a recipe is said on its page, unless that was left while the build went on
+    connect(&m_source, &SourceClient::problemChanged, this, [this] {
+        if (m_recipeLeft && !m_source.problem().isEmpty()) {
+            emit notice(m_source.problem());
+            endRecipe();
+        }
+    });
+    // the window can be used while an operation runs, which must not lose what it works on
+    connect(&m_transaction, &Transaction::stateChanged, this, [this] {
+        const bool held = m_transaction.state() == Transaction::Running && isOfReview(m_transaction.kind());
+        m_git.setHeld(held);
+        m_source.setHeld(held);
+    });
     // the next step comes by itself; only a failure is left on screen
     connect(
         &m_transaction, &Transaction::finished, this,
         [this](bool success) {
             const auto kind = m_transaction.kind();
+            if (kind == Transaction::InstallFile && m_packageLeft) {
+                endPackageReview();  // an installed one has ended already
+            }
+            if (!success && m_recipeLeft && isOfReview(kind)) {
+                endRecipe();
+            }
             if (!success || (kind != Transaction::InstallNeeded && kind != Transaction::BuildSource)) {
                 return;
             }
@@ -378,8 +413,51 @@ void Backend::connectSource() {
         Qt::QueuedConnection);
 }
 
+bool Backend::isOfReview(Transaction::Kind kind) {
+    return kind == Transaction::InstallNeeded || kind == Transaction::BuildSource || kind == Transaction::InstallFile;
+}
+
+void Backend::openPackageReview() {
+    m_packageLeft = false;
+}
+
+void Backend::leavePackageReview() {
+    // pacman may be about to read the file
+    if (m_transaction.state() == Transaction::Running && m_transaction.kind() == Transaction::InstallFile) {
+        m_packageLeft = true;
+    } else {
+        endPackageReview();
+    }
+}
+
+void Backend::endPackageReview() {
+    m_packageLeft = false;
+    m_git.endReview();
+    if (m_recipeLeft) {
+        endRecipe();  // the package came from it, and its page is gone too
+    }
+}
+
+void Backend::openRecipe() {
+    m_recipeLeft = false;
+}
+
+void Backend::leaveRecipe() {
+    // the build works in the folder that ending removes, and what it made is still to be reviewed
+    if (m_transaction.state() == Transaction::Running && isOfReview(m_transaction.kind())) {
+        m_recipeLeft = true;
+    } else {
+        endRecipe();
+    }
+}
+
+void Backend::endRecipe() {
+    m_recipeLeft = false;
+    m_source.end();
+}
+
 void Backend::installReviewed(const QStringList& strays) {
-    if (const auto review = m_git.review(); !review.name.isEmpty() && review.problem.isEmpty()) {
+    if (const auto review = m_git.review(); !review.name.isEmpty() && review.problem.isEmpty() && ready()) {
         m_transaction.prepareFile(review.name, m_git.reviewedPath(), m_git.reviewedSum(), strays);
     }
 }
@@ -426,7 +504,7 @@ void Backend::toggleFlatpakPending(const QString& id, const QString& copy) {
 }
 
 void Backend::applyPendingFlatpak() {
-    if (!m_flatpakEnabled) {
+    if (!m_flatpakEnabled || !ready()) {
         return;
     }
     QStringList install;
@@ -446,6 +524,7 @@ void Backend::applyPendingFlatpak() {
             }
         }
     }
+    m_applyingFlatpaks = m_pending.flatpak;
     m_transaction.prepareFlatpakChanges(install, remove, runs, cleanups);
 }
 
@@ -622,6 +701,9 @@ void Backend::startPython(Transaction::Kind kind, const QList<PlanEntry>& plan, 
 }
 
 void Backend::applyPendingPython() {
+    if (!ready()) {
+        return;  // before the files that a running operation reads are replaced
+    }
     python::Changes changes;
     QStringList keys;
     QStringList moved;
@@ -818,6 +900,9 @@ void Backend::choosePythonUpdates(const QStringList& keys, bool chosen) {
 }
 
 void Backend::updatePython(const QStringList& keys) {
+    if (!ready()) {
+        return;  // as above
+    }
     QList<PythonPackage> packages;
     QList<PlanEntry> plan;
     for (const auto& update : m_python.updates()) {
@@ -856,13 +941,13 @@ void Backend::prunePendingPython() {
 }
 
 void Backend::updateFlatpaks() {
-    if (m_flatpakEnabled) {
+    if (m_flatpakEnabled && ready()) {
         m_transaction.prepareFlatpak(Transaction::FlatpakUpdate, {}, {u"update"_s, u"--noninteractive"_s});
     }
 }
 
 bool Backend::updateChosenFlatpaks() {
-    if (!m_flatpakEnabled || m_transaction.state() != Transaction::Idle) {
+    if (!m_flatpakEnabled || !ready()) {
         return false;
     }
     const auto updates = m_flatpak.updates();
@@ -889,7 +974,7 @@ bool Backend::updateChosenFlatpaks() {
 }
 
 void Backend::addFlathub() {
-    if (m_flatpakEnabled && m_flatpak.available()) {
+    if (m_flatpakEnabled && m_flatpak.available() && ready()) {
         m_transaction.prepareFlatpak(Transaction::FlatpakSetup, {u"Flathub"_s},
             {u"remote-add"_s, u"--system"_s, u"--if-not-exists"_s, u"flathub"_s, u"https://dl.flathub.org/repo/flathub.flatpakrepo"_s});
     }
@@ -1199,7 +1284,7 @@ void Backend::applyPending() {
         installMany(m_pending.install);
     } else if (m_pending.install.isEmpty()) {
         removeMany(m_pending.remove);
-    } else {
+    } else if (ready()) {
         m_transaction.prepareChanges(m_pending.install, m_pending.remove, companionsOf(m_pending.install));
     }
 }
@@ -1576,7 +1661,7 @@ QList<Addon> Backend::companionsOf(const QStringList& names) const {
 }
 
 void Backend::installMany(const QStringList& names) {
-    if (!names.isEmpty()) {
+    if (!names.isEmpty() && ready()) {
         m_transaction.prepare(Transaction::Install, names, companionsOf(names));
     }
 }
@@ -1592,19 +1677,19 @@ void Backend::removeMany(const QStringList& names) {
             targets << name;
         }
     }
-    if (!targets.isEmpty()) {
+    if (!targets.isEmpty() && ready()) {
         m_transaction.prepare(Transaction::Remove, targets);
     }
 }
 
 void Backend::markExplicit(const QString& name) {
-    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && pkg->dependency) {
+    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && pkg->dependency && ready()) {
         m_transaction.prepare(Transaction::MarkExplicit, {name});
     }
 }
 
 void Backend::markDependency(const QString& name, const QStringList& requiredBy, const QStringList& optionalFor) {
-    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && !pkg->dependency) {
+    if (const auto* pkg = m_list.find(name); pkg != nullptr && pkg->installed() && !pkg->dependency && ready()) {
         m_transaction.prepareDependency(name, requiredBy, optionalFor);
     }
 }
@@ -1664,6 +1749,9 @@ void Backend::skipFlatpakUpdates(const QStringList& refs) {
 }
 
 void Backend::upgradeAll() {
+    if (!ready()) {
+        return;
+    }
     // a notice may have been published since the last look; the dialog waits for the answer
     m_updateNotice.check();
     m_transaction.prepare(Transaction::Upgrade, m_skippedUpdates);
@@ -1674,13 +1762,15 @@ bool Backend::canRateMirrors() const {
 }
 
 void Backend::rateMirrors() {
-    if (canRateMirrors()) {
+    if (canRateMirrors() && ready()) {
         m_transaction.prepare(Transaction::RateMirrors, {});
     }
 }
 
 void Backend::refreshFileLists() {
-    m_transaction.prepare(Transaction::RefreshFiles, {});
+    if (ready()) {
+        m_transaction.prepare(Transaction::RefreshFiles, {});
+    }
 }
 
 void Backend::installFromAur(const QString& name) {
@@ -1688,7 +1778,7 @@ void Backend::installFromAur(const QString& name) {
 }
 
 void Backend::installManyFromAur(const QStringList& names) {
-    if (m_aurEnabled && m_paruAvailable && !names.isEmpty()) {
+    if (m_aurEnabled && m_paruAvailable && !names.isEmpty() && ready()) {
         const auto directories = m_aur.buildDirectories(names);
         if (!directories) {
             emit notice(directories.error());
