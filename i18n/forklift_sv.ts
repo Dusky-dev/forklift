@@ -1023,54 +1023,6 @@
         <translation>Varje uppdatering byggs från en ny PKGBUILD. Öppna ett paket för att granska det innan du uppdaterar.</translation>
     </message>
     <message>
-        <location filename="../qml/AurPage.qml" line="85"/>
-        <source>%1, held back</source>
-        <translation>%1, undantaget från uppdatering</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="87"/>
-        <source>%1 → newest commit</source>
-        <translation>%1 → senaste commit</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="89"/>
-        <source>Installed</source>
-        <translation>Installerat</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="90"/>
-        <source>In the repositories</source>
-        <translation>I paketförråden</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="91"/>
-        <source>Out of date</source>
-        <translation>Föråldrat</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../qml/AurPage.qml" line="92"/>
-        <source>%1 · %n vote(s)</source>
-        <translation>
-            <numerusform>%1 · %n röst</numerusform>
-            <numerusform>%1 · %n röster</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="96"/>
-        <source>Version %1 is held back in pacman.conf</source>
-        <translation>Version %1 undantas från uppdatering i pacman.conf</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="97"/>
-        <source>Update from %1 to the newest commit of its source</source>
-        <translation>Uppdatera från %1 till den senaste committen i källkoden</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="98"/>
-        <source>Update from %1 to %2</source>
-        <translation>Uppdatera från %1 till %2</translation>
-    </message>
-    <message>
         <location filename="../qml/AurPage.qml" line="112"/>
         <source>Looking up your AUR packages…</source>
         <translation>Söker efter dina AUR-paket…</translation>
@@ -1084,6 +1036,57 @@
         <location filename="../qml/AurPage.qml" line="116"/>
         <source>No AUR packages match “%1”.</source>
         <translation>Inga AUR-paket matchar ”%1”.</translation>
+    </message>
+</context>
+<context>
+    <name>AurRow</name>
+    <message>
+        <location filename="../qml/AurRow.qml" line="16"/>
+        <source>%1, held back</source>
+        <translation>%1, undantaget från uppdatering</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="18"/>
+        <source>%1 → newest commit</source>
+        <translation>%1 → senaste commit</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="20"/>
+        <source>Installed</source>
+        <translation>Installerat</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="21"/>
+        <source>In the repositories</source>
+        <translation>I paketförråden</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="22"/>
+        <source>Out of date</source>
+        <translation>Föråldrat</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/AurRow.qml" line="23"/>
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n röst</numerusform>
+            <numerusform>%1 · %n röster</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="27"/>
+        <source>Version %1 is held back in pacman.conf</source>
+        <translation>Version %1 undantas från uppdatering i pacman.conf</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="28"/>
+        <source>Update from %1 to the newest commit of its source</source>
+        <translation>Uppdatera från %1 till den senaste committen i källkoden</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="29"/>
+        <source>Update from %1 to %2</source>
+        <translation>Uppdatera från %1 till %2</translation>
     </message>
 </context>
 <context>
@@ -1426,9 +1429,9 @@
         <translation>Inget hittades i paketförråden.</translation>
     </message>
     <message>
-        <location filename="../qml/BrowsePage.qml" line="388"/>
-        <source>Try the AUR tab for community packages.</source>
-        <translation>Prova fliken AUR för paket från gemenskapen.</translation>
+        <location filename="../qml/BrowsePage.qml" line="418"/>
+        <source>Community packages, built on your machine. Not reviewed by CachyOS.</source>
+        <translation>Paket från gemenskapen som byggs på din dator. De har inte granskats av CachyOS.</translation>
     </message>
 </context>
 <context>

@@ -2,6 +2,7 @@
 #include "pythonenvironments.hpp"
 #include "process.hpp"
 #include "pythonchanges.hpp"
+#include "pythoninstall.hpp"
 #include "pythonrules.hpp"
 
 #include <QDir>
@@ -312,17 +313,45 @@ PythonStanding standing(const PythonEnvironment& environment, const QString& id,
     if (const auto asked = version.isEmpty() ? QString() : askedInsteadOf(environment, id, newest.isEmpty() ? version : newest); !asked.isEmpty()) {
         return {.state = u"against"_s, .text = asked};
     }
+    if (const auto part = std::ranges::find(environment.inside, id, &PythonPart::id); part != environment.inside.end() && !newest.isEmpty()) {
+        if (const auto build = specialBuild(part->version); !build.isEmpty() && build != specialBuild(newest)) {
+            return {.state = u"against"_s, .text = PythonEnvironments::tr("this is the special build “%1”, the update is the regular one").arg(build)};
+        }
+    }
     return files.isEmpty() || newest.isEmpty() ? PythonStanding() : PythonStanding{.state = u"fits"_s, .text = PythonEnvironments::tr("fits %1").arg(files.join(", "_L1))};
 }
 
+QString specialBuild(const QString& version) {
+    return version.section(u'+', 1);
+}
+
+QStringList goingAlong(const PythonEnvironment& environment, const QStringList& changing) {
+    auto going = changing;
+    for (bool more = true; more;) {
+        more = false;
+        for (const auto& part : environment.inside) {
+            if (!part.neededBy.isEmpty() && !going.contains(part.id) && std::ranges::all_of(part.neededBy, [&going](const QString& name) { return going.contains(normalized(name)); })) {
+                going << part.id;
+                more = true;
+            }
+        }
+    }
+    return going;
+}
+
 QByteArray environmentConstraints(const PythonEnvironment& environment, const QStringList& changing) {
+    const auto going = goingAlong(environment, changing);
     QByteArray lines;
     for (const auto& part : environment.inside) {
         QStringList wanted;
         for (const auto& link : part.limits) {
-            if (link.fits && !link.wanted.isEmpty() && !changing.contains(normalized(link.name))) {
+            if (link.fits && !link.wanted.isEmpty() && !going.contains(normalized(link.name))) {
                 wanted << link.wanted;
             }
+        }
+        // uv would take the regular one from PyPI if that suits the others better
+        if (!specialBuild(part.version).isEmpty() && !changing.contains(part.id)) {
+            wanted << "=="_L1 + part.version;
         }
         wanted.removeDuplicates();
         if (!wanted.isEmpty()) {
@@ -430,7 +459,7 @@ QList<Run> projectRuns(const ProjectChange& change) {
         install << name + "=="_L1 + change.update.value(name);
     }
     if (!install.isEmpty()) {
-        runs << Run{u"uv"_s, QStringList{u"pip"_s, u"install"_s} + python + QStringList{u"--constraint"_s, change.constraintsFile} + install, {}};
+        runs << Run{u"uv"_s, QStringList{u"pip"_s, u"install"_s} + python + QStringList{u"--constraint"_s, change.constraintsFile} + install, {}, false, std::make_shared<Install>(change)};
     }
     return runs;
 }
@@ -548,6 +577,7 @@ void PythonEnvironments::clear() {
     m_searched = false;
     m_opened.clear();
     m_latest.clear();
+    m_skipped.clear();
     m_list.clear();
     ++m_revision;
     emit changed();
@@ -626,6 +656,7 @@ void PythonEnvironments::moveToTrash(const QString& key) {
         emit foundChanged();
     }
     m_latest.remove(key);
+    m_skipped.remove(key);
     m_list.removeIf([&key](const PythonEnvironment& other) { return other.key == key; });
     ++m_revision;
     save();
@@ -675,6 +706,7 @@ void PythonEnvironments::checkUpdates(const QString& key) {
             m_checking.clear();
             if (output) {
                 m_latest.insert(key, python::parsePip(*output));
+                m_skipped.remove(key);
             } else {
                 emit notice(tr("uv could not look for newer versions."));
             }
@@ -699,6 +731,22 @@ QString PythonEnvironments::heldBackBy(const QString& key, const QString& name) 
     return {};
 }
 
+void PythonEnvironments::setSkipped(const QList<python::Skipped>& skipped) {
+    for (const auto& entry : skipped) {
+        m_skipped[entry.environment].insert(entry.id, entry);
+    }
+    if (!skipped.isEmpty()) {
+        ++m_revision;
+        emit changed();
+    }
+}
+
 PythonStanding PythonEnvironments::standing(const QString& key, const QString& name) const {
-    return python::standing(environment(key), python::normalized(name), latest(key, name));
+    const auto id      = python::normalized(name);
+    const auto newest  = latest(key, name);
+    const auto skipped = m_skipped.value(key).value(id);
+    if (!newest.isEmpty() && skipped.version == newest) {
+        return {.state = u"against"_s, .text = tr("could not be updated: %1").arg(skipped.reason)};
+    }
+    return python::standing(environment(key), id, newest);
 }

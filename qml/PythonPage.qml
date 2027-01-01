@@ -205,12 +205,12 @@ Item {
             }
         }
 
-        Muted {
+        CopyText {
             visible: root.kind === "leftover" && list.count > 0
             width: pageHeader.width - Look.gutter
             text: qsTr("These take up %1. They came along with something, and no installed package needs them now. %2 Tick what you want to remove.").arg(root.leftoverSize(root.client.revision))
                 .arg(root.client.codeFolders.length > 0 ? qsTr("The code in your folders doesn't import them.") : qsTr("Scripts of your own still might."))
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Notice {

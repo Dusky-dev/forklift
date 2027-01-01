@@ -4,6 +4,7 @@
 #include "pythonremoval.hpp"
 #include "pythonchanges.hpp"
 #include "pythonchecks.hpp"
+#include "pythoninstall.hpp"
 #include "pythonenvironments.hpp"
 #include "pythonindex.hpp"
 #include "pythonrules.hpp"
@@ -752,6 +753,75 @@ class TestPython : public QObject {
         QVERIFY(write(folder + "/main.py"_L1, "") && write(folder + "/.git/config"_L1, ""));
         QCOMPARE(python::readEnvironment(folder, false).foreign, (QStringList{u".git"_s, u"main.py"_s}));
         QVERIFY(python::readEnvironment(computer.path("app"), false).gone);
+    }
+
+    void skippedUpdates() {
+        Computer computer;
+        const auto folder = computer.path("app/.venv");
+        const auto add    = [&computer](const Computer::Package& package) { computer.add(u"app/.venv"_s, package); };
+        // as PyTorch's own builds are: each brings the exact versions of its companions
+        add({.name = "torch", .needs = {"toolkit==13.4"}, .version = "2.15.0+cu134"});
+        add({.name = "toolkit", .needs = {"solver==12.3.*"}, .requested = false, .version = "13.4"});
+        add({.name = "solver", .requested = false, .version = "12.3.2"});
+        add({.name = "flash", .needs = {"torch"}, .version = "1"});
+        add({.name = "vision", .needs = {"torch", "regex<3"}, .version = "1"});
+        add({.name = "regex", .version = "1"});
+        add({.name = "six", .version = "1"});
+        QVERIFY(QDir().mkpath(folder + "/bin"_L1));
+        QVERIFY(QFile::link(computer.path("usr/bin/python3.14"), folder + "/bin/python"_L1));
+        QVERIFY(write(folder + "/pyvenv.cfg"_L1, "home = /usr/bin\n"));
+        const auto environment = python::readEnvironment(folder, true);
+        const auto limits      = [&environment](const QStringList& changing) { return QString::fromUtf8(python::environmentConstraints(environment, changing)).simplified(); };
+        // uv would swap the special build when it is not told to keep it
+        QCOMPARE(limits({u"six"_s}), "regex<3 solver==12.3.* toolkit==13.4 torch==2.15.0+cu134"_L1);
+        // what the toolkit that goes with torch asks for is no limit for the next one
+        QCOMPARE(limits({u"torch"_s}), "regex<3"_L1);
+        QCOMPARE(python::standing(environment, u"torch"_s, u"2.16"_s).state, u"against"_s);
+        QCOMPARE(python::standing(environment, u"torch"_s, u"2.16+cu134"_s).state, QString());
+        QCOMPARE(python::standing(environment, u"six"_s, u"2"_s).state, QString());
+
+        // a uv that answers like the real one: these don't go together, and these can't be built
+        const auto run = [&](const QHash<QString, QString>& update, const QList<QStringList>& conflicts, const QString& unbuilt = {}, const QStringList& added = {}) {
+            python::Install install({.environment = environment, .add = added, .remove = {}, .update = update, .constraintsFile = computer.path("limits.txt")});
+            QStringList said;
+            bool more = install.begin();
+            int runs  = 0;
+            for (; more && runs < 50; ++runs) {
+                const auto arguments = install.arguments();
+                const bool conflict  = std::ranges::any_of(conflicts, [&arguments](const QStringList& parts) {
+                    return std::ranges::all_of(parts, [&arguments](const QString& part) { return arguments.contains(part); });
+                });
+                const bool fails = !conflict && !install.looking() && !unbuilt.isEmpty() && arguments.contains(unbuilt.section(u'|', 0, 0));
+                more = install.next(!conflict && !fails, conflict ? u"  × No solution found when\n    resolving dependencies:"_s : fails ? unbuilt.section(u'|', 1) : u"Resolved"_s);
+            }
+            for (const auto& entry : install.skipped()) {
+                said << entry.id + u": "_s + entry.reason;
+            }
+            said << (install.succeeded() ? install.arguments().mid(6).join(u' ') : u"failed"_s);
+            return said.join(u'\n');
+        };
+        const QHash<QString, QString> four{{u"flash"_s, u"2"_s}, {u"regex"_s, u"2"_s}, {u"six"_s, u"2"_s}, {u"torch"_s, u"2.16"_s}};
+        QCOMPARE(run(four, {}), u"flash==2 regex==2 six==2 torch==2.16"_s);
+        for (const auto& bad : {u"flash==2"_s, u"regex==2"_s, u"six==2"_s, u"torch==2.16"_s}) {
+            auto rest = QStringList{u"flash==2"_s, u"regex==2"_s, u"six==2"_s, u"torch==2.16"_s};
+            rest.removeOne(bad);
+            QCOMPARE(run(four, {{bad}}), bad.section(u'=', 0, 0) + u": it does not go together with what is in there.\n"_s + rest.join(u' '));
+        }
+        QCOMPARE(run(four, {{u"flash==2"_s, u"six==2"_s}}), u"six: it does not go together with flash 2.\nflash==2 regex==2 torch==2.16"_s);
+        QCOMPARE(run({{u"six"_s, u"2"_s}}, {{u"six==2"_s}}), u"six: it does not go together with what is in there.\nfailed"_s);
+        QCOMPARE(run({{u"six"_s, u"2"_s}}, {{u"new"_s}}, {}, {u"new"_s}), u"new: it does not go together with what is in there.\nsix==2"_s);
+        // a limit of something that stays needs no search
+        QCOMPARE(run({{u"regex"_s, u"3"_s}, {u"six"_s, u"2"_s}}, {}), u"regex: vision, which stays as it is, needs <3.\nsix==2"_s);
+        QCOMPARE(run({{u"regex"_s, u"3"_s}, {u"vision"_s, u"2"_s}}, {}), u"regex==3 vision==2"_s);
+        // and one that only becomes one because another is skipped
+        QCOMPARE(run({{u"regex"_s, u"3"_s}, {u"vision"_s, u"2"_s}}, {{u"vision==2"_s}}), u"vision: it does not go together with what is in there.\nregex: vision, which stays as it is, needs <3.\nfailed"_s);
+        // both conflict and build, with what uv 0.11 and 0.12 print
+        QCOMPARE(run(four, {{u"torch==2.16"_s}}, u"flash==2|   Building flash==2\n  × Failed to build `flash==2`\n  ModuleNotFoundError: No module named 'torch'\n\nhint: This error likely indicates that `flash@2` depends on `torch`"_s),
+            u"torch: it does not go together with what is in there.\nflash: there is no ready-made version for this computer, and building it failed because it did not find torch.\nregex==2 six==2"_s);
+        QCOMPARE(run(four, {}, u"flash==2|error: Failed to build `bad-c==1.0`\n  cause: The build backend returned an error\n\nhint: `bad-c` (v1.0) was included because `flash` (v2) depends on `mid`\n  (v1) which depends on `bad-c`\nhint: `six` is fine"_s),
+            u"flash: it needs bad-c, which can't be built on this computer.\nregex==2 six==2 torch==2.16"_s);
+        // no network, so nothing is to blame
+        QCOMPARE(run(four, {}, u"six==2|error: Failed to fetch: `https://pypi.org/simple/six/`"_s), u"failed"_s);
     }
 
     void requirementsFiles() {

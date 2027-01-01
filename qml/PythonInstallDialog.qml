@@ -46,14 +46,13 @@ Sheet {
             text: root.adding ? qsTr("Add a package to %1").arg(root.app) : qsTr("Install a Python app")
         }
 
-        Muted {
+        CopyProse {
             width: body.width
-            text: root.ofProject ? qsTr("Give the exact name of a package on PyPI. It goes into the environment of %1, and nothing else on the computer sees it.").arg(root.app)
+            plain: root.ofProject ? qsTr("Give the exact name of a package on PyPI. It goes into the environment of %1, and nothing else on the computer sees it.").arg(root.app)
                 : root.adding ? qsTr("Give the exact name of a package on PyPI, such as a plugin of %1. It goes into the environment of the app, and nothing else on the computer sees it.").arg(root.app)
                 : qsTr("Give the exact name of an app on PyPI, such as “ruff”. PyPI has no search for programs. uv installs it for you alone, in an environment of its own.")
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Notice {
@@ -92,12 +91,11 @@ Sheet {
             }
         }
 
-        PlainText {
+        CopyText {
             visible: text.length > 0
             width: body.width
             text: root.index.error
             color: Look.danger
-            wrapMode: Text.WordWrap
         }
 
         Column {
@@ -105,26 +103,24 @@ Sheet {
             width: body.width
             spacing: 6
 
-            PlainText {
+            CopyLine {
                 width: body.width
                 text: root.project.request + "  " + root.project.version
                 font.pixelSize: Look.fontLead
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
             }
 
-            PlainText {
+            CopyText {
                 visible: text.length > 0
                 width: body.width
                 text: root.project.summary
-                wrapMode: Text.WordWrap
             }
 
-            Muted {
+            CopyLine {
                 visible: text.length > 0
                 width: body.width
                 text: [root.project.author, root.project.released.length > 0 ? qsTr("newest version from %1").arg(root.project.released) : ""].filter(part => part.length > 0).join(" · ")
-                elide: Text.ElideRight
+                muted: true
             }
 
             WebLink {

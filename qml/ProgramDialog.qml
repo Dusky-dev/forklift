@@ -29,13 +29,12 @@ Sheet {
             text: qsTr("Install programs")
         }
 
-        Muted {
+        CopyProse {
             width: body.width
-            text: qsTr("%1 from release %2 of %3. Nobody has checked these programs, and they run with all your rights.")
+            plain: qsTr("%1 from release %2 of %3. Nobody has checked these programs, and they run with all your rights.")
                 .arg(root.client.review.file).arg(root.client.review.release).arg(root.client.review.page)
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            muted: true
         }
 
         CappedList {
@@ -60,13 +59,12 @@ Sheet {
                         onToggled: root.picked = checked ? root.picked.concat([choice.modelData.name]) : root.picked.filter(name => name !== choice.modelData.name)
                     }
 
-                    PlainText {
+                    CopyText {
                         visible: text.length > 0 && !root.everyone
                         x: 30
                         width: choice.width - 30
                         text: choice.modelData.warning
                         color: Look.warning
-                        wrapMode: Text.WordWrap
                     }
                 }
             }
@@ -92,11 +90,11 @@ Sheet {
                 onClicked: root.everyone = true
             }
 
-            Muted {
+            CopyText {
                 visible: root.everyone
                 width: body.width
                 text: qsTr("Forklift makes a small package of them, which pacman installs, updates and removes like any other. You see it before it is installed.")
-                wrapMode: Text.WordWrap
+                muted: true
             }
         }
 

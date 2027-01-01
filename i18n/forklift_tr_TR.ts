@@ -1016,53 +1016,6 @@
         <translation>Her güncelleme yeni bir PKGBUILD&apos;den derlenir. Güncelleme yapmadan önce bir paketi açarak inceleyin.</translation>
     </message>
     <message>
-        <location filename="../qml/AurPage.qml" line="85"/>
-        <source>%1, held back</source>
-        <translation>%1, engellendi</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="87"/>
-        <source>%1 → newest commit</source>
-        <translation>%1 → en yeni commit</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="89"/>
-        <source>Installed</source>
-        <translation>Yüklendi</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="90"/>
-        <source>In the repositories</source>
-        <translation>Depolarda</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="91"/>
-        <source>Out of date</source>
-        <translation>Güncelliğini yitirmiş</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../qml/AurPage.qml" line="92"/>
-        <source>%1 · %n vote(s)</source>
-        <translation>
-            <numerusform>%1 · %n oy</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="96"/>
-        <source>Version %1 is held back in pacman.conf</source>
-        <translation>%1 sürümü pacman.conf dosyasında engellendi</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="97"/>
-        <source>Update from %1 to the newest commit of its source</source>
-        <translation>%1 sürümünden kaynağındaki en yeni commit&apos;e güncelle</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="98"/>
-        <source>Update from %1 to %2</source>
-        <translation>%1&apos;den %2&apos;ye güncelle</translation>
-    </message>
-    <message>
         <location filename="../qml/AurPage.qml" line="112"/>
         <source>Looking up your AUR packages…</source>
         <translation>AUR paketlerinize bakılıyor...</translation>
@@ -1076,6 +1029,56 @@
         <location filename="../qml/AurPage.qml" line="116"/>
         <source>No AUR packages match “%1”.</source>
         <translation>&quot;%1&quot; ile eşleşen AUR paketi bulunamadı.</translation>
+    </message>
+</context>
+<context>
+    <name>AurRow</name>
+    <message>
+        <location filename="../qml/AurRow.qml" line="16"/>
+        <source>%1, held back</source>
+        <translation>%1, engellendi</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="18"/>
+        <source>%1 → newest commit</source>
+        <translation>%1 → en yeni commit</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="20"/>
+        <source>Installed</source>
+        <translation>Yüklendi</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="21"/>
+        <source>In the repositories</source>
+        <translation>Depolarda</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="22"/>
+        <source>Out of date</source>
+        <translation>Güncelliğini yitirmiş</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/AurRow.qml" line="23"/>
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n oy</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="27"/>
+        <source>Version %1 is held back in pacman.conf</source>
+        <translation>%1 sürümü pacman.conf dosyasında engellendi</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="28"/>
+        <source>Update from %1 to the newest commit of its source</source>
+        <translation>%1 sürümünden kaynağındaki en yeni commit&apos;e güncelle</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="29"/>
+        <source>Update from %1 to %2</source>
+        <translation>%1&apos;den %2&apos;ye güncelle</translation>
     </message>
 </context>
 <context>
@@ -1417,9 +1420,9 @@
         <translation>Depolarda bir şey bulunmadı.</translation>
     </message>
     <message>
-        <location filename="../qml/BrowsePage.qml" line="388"/>
-        <source>Try the AUR tab for community packages.</source>
-        <translation>Topluluk paketleri için AUR sekmesini kullanın.</translation>
+        <location filename="../qml/BrowsePage.qml" line="418"/>
+        <source>Community packages, built on your machine. Not reviewed by CachyOS.</source>
+        <translation>Kendi bilgisayarınızda derlenen topluluk paketleri. CachyOS tarafından incelenmemiştir.</translation>
     </message>
 </context>
 <context>

@@ -39,19 +39,19 @@ Dialog {
             elide: Text.ElideRight
         }
 
-        Muted {
+        CopyLine {
             visible: root.names.length > 1
             width: body.width
             text: root.names.join(", ")
-            elide: Text.ElideRight
+            muted: true
         }
 
-        Muted {
+        CopyText {
             visible: tagList.count === 0
             width: body.width
             text: qsTr("Tags are your own categories, such as “Work” or “Music”. The Installed page can be filtered by them.")
             font.pixelSize: Look.fontBody
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Notice {

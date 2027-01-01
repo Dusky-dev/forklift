@@ -22,12 +22,17 @@ Column {
             readonly property bool located: modelData.line > 0
             readonly property color ink: Look.severityColor(severity, false)
 
+            function show(): void {
+                if (located)
+                    findingList.reveal(modelData.file, modelData.line);
+            }
+
             width: findingList.width
             height: findingBody.height + 24
             color: findingHover.hovered && located ? Look.surfaceHover : "transparent"
             Accessible.role: located ? Accessible.Button : Accessible.StaticText
             Accessible.name: severityPill.text + ": " + (modelData.fresh ? qsTr("New in this update") + ": " : "") + modelData.title + ". " + modelData.detail
-            Accessible.onPressAction: findingList.reveal(modelData.file, modelData.line)
+            Accessible.onPressAction: show()
 
             Rectangle {
                 visible: finding.index > 0
@@ -65,28 +70,29 @@ Column {
                     color: Look.severityColor(finding.severity, true)
                 }
 
-                PlainText {
+                CopyText {
                     width: findingBody.width
                     text: finding.modelData.title
+                    onTapped: finding.show()
                     font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
                 }
 
-                Muted {
+                CopyText {
                     font.pixelSize: Look.fontBody
-                    wrapMode: Text.WordWrap
                     width: findingBody.width
                     text: finding.modelData.detail
+                    onTapped: finding.show()
+                    muted: true
                 }
 
-                PlainText {
+                CopyLine {
                     visible: finding.located
                     width: findingBody.width
                     text: qsTr("%1, line %2").arg(finding.modelData.file).arg(finding.modelData.line) + "   " + finding.modelData.excerpt
+                    onTapped: finding.show()
                     color: finding.ink
                     font.family: "monospace"
                     font.pixelSize: Look.fontSmall
-                    elide: Text.ElideRight
                 }
             }
 
@@ -98,7 +104,7 @@ Column {
 
             TapHandler {
                 enabled: finding.located
-                onTapped: findingList.reveal(finding.modelData.file, finding.modelData.line)
+                onTapped: finding.show()
             }
         }
     }

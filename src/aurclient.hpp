@@ -241,9 +241,10 @@ class AurClient : public QObject {
     void changesChanged();
 
  private:
-    /// Asks the AUR for the first of `terms`, and for the next when it refuses that one. `done` gets
-    /// the packages or an error, unless a newer search was started.
-    void searchFor(const QStringList& terms, int generation, std::function<void(const QList<AurPackage>&, const QString&)> done);
+    /// Asks the AUR for the first of `terms` in names and descriptions. When it refuses that, asks
+    /// for it in names only, then for the next. `done` gets the packages or an error, unless a
+    /// newer search was started.
+    void searchFor(const QStringList& terms, int generation, std::function<void(const QList<AurPackage>&, const QString&)> done, bool namesOnly = false);
     [[nodiscard]] AurPackage fromJson(const QJsonObject& object) const;
     /// Sets installed, installedVersion, upgradable, heldBack and inRepos from the local database.
     void applyLocal(AurPackage& package) const;

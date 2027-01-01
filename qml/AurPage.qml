@@ -76,32 +76,9 @@ Item {
         // without a search: the installed AUR packages, those with updates first
         model: root.aur.sorted(root.searching ? root.aur.results : root.aur.installed, sorting.order, sorting.reversed)
 
-        delegate: PackageRow {
-            required property aurPackage modelData
-
+        delegate: AurRow {
             width: list.rowWidth
-            pkgName: modelData.name
-            title: modelData.name
-            summary: modelData.description
-            source: "aur"
-            trailing: modelData.upgradable && modelData.heldBack ? qsTr("%1, held back").arg(modelData.installedVersion)
-                // the AUR names no newer version, only its source has new commits
-                : modelData.newSource ? qsTr("%1 → newest commit").arg(modelData.installedVersion)
-                : modelData.upgradable ? modelData.installedVersion + " → " + modelData.version
-                : modelData.installed ? (root.searching ? qsTr("Installed") : modelData.installedVersion)
-                : modelData.inRepos ? qsTr("In the repositories")
-                : modelData.outOfDate ? qsTr("Out of date")
-                : qsTr("%1 · %n vote(s)", "", modelData.votes).arg(modelData.version)
-            trailingColor: (modelData.upgradable && !modelData.heldBack) || (modelData.outOfDate && !modelData.installed)
-                ? Look.warning : Look.textMuted
-            Accessible.description: modelData.upgradable && modelData.heldBack
-                ? qsTr("Version %1 is held back in pacman.conf").arg(modelData.version)
-                : modelData.newSource ? qsTr("Update from %1 to the newest commit of its source").arg(modelData.installedVersion)
-                : modelData.upgradable ? qsTr("Update from %1 to %2").arg(modelData.installedVersion).arg(modelData.version) : ""
-            queueable: true
-            queued: Backend.pendingCount > 0 && Backend.isAurPending(modelData.name)
-            forRemoval: modelData.installed
-            onToggleQueued: Backend.toggleAurPending(modelData)
+            showVersion: !root.searching
             onClicked: root.openAur(modelData)
         }
     }

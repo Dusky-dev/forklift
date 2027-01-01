@@ -108,6 +108,16 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_transaction, &Transaction::stateChanged, this, &Backend::findSecondCopies);
     connect(&m_transaction, &Transaction::stateChanged, this, &Backend::rememberBefore);
     connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
+        if (const auto skipped = m_transaction.skipped(); !skipped.isEmpty()) {
+            m_python.environments()->setSkipped(skipped);
+            // the rest is done, and these would only be skipped again
+            const auto gone = !success ? 0 : m_pending.python.removeIf([&skipped](const PendingPython& entry) {
+                return std::ranges::any_of(skipped, [&entry](const python::Skipped& other) { return entry.key == PendingPython::keyIn(other.environment, other.id); });
+            });
+            if (gone > 0) {
+                emit pendingChanged();
+            }
+        }
         if (success && m_transaction.kind() == Transaction::InstallFile) {
             if (const auto built = m_git.installed(); !built.isEmpty()) {
                 m_source.installed(built);
@@ -871,6 +881,7 @@ void Backend::applyPendingPython() {
         }
     }
     QStringList against;
+    QStringList special;
     QStringList listed;
     QStringList other;
     bool files = false;
@@ -881,6 +892,10 @@ void Backend::applyPendingPython() {
         for (const auto& [id, newest] : change.update.asKeyValueRange()) {
             if (const auto asked = python::askedInsteadOf(project, id, newest); !asked.isEmpty()) {
                 against << tr("%1 (%2)").arg(shown(id + u' ' + newest), asked);
+            }
+            const auto part = std::ranges::find(project.inside, id, &PythonPart::id);
+            if (const auto build = part != project.inside.end() ? python::specialBuild(part->version) : QString(); !build.isEmpty() && build != python::specialBuild(newest)) {
+                special << tr("%1 (%2)").arg(shown(id), part->version);
             }
         }
         QSet<QString> named;
@@ -904,6 +919,10 @@ void Backend::applyPendingPython() {
         // the first thing to read
         texts.prepend(tr("⚠ These go against what the project asks for: %1. It may not work with them, and installing from that file again brings the other version back.").arg(against.join(", "_L1)));
     }
+    if (!special.isEmpty()) {
+        special.sort();
+        texts.prepend(tr("⚠ These are special builds, for a certain graphics card for example, and the update puts the regular ones in their place: %1. The project may not work as before with them.").arg(special.join(", "_L1)));
+    }
     if (!listed.isEmpty()) {
         texts << tr("⚠ The project still asks for these, which are taken out: %1.").arg(listed.join(", "_L1));
     }
@@ -911,7 +930,10 @@ void Backend::applyPendingPython() {
         texts << tr("These are added in the version the project asks for: %1.").arg(other.join(", "_L1));
     }
     if (files) {
-        texts << tr("Everything else that fits the requirements files stays that way. If that does not work out, nothing is installed.");
+        texts << tr("Everything else that fits the requirements files stays that way.");
+    }
+    if (std::ranges::any_of(changes.projects, [](const python::ProjectChange& change) { return change.environment.manager != "uv"_L1 && change.add.size() + change.update.size() > 1; })) {
+        texts << tr("What can't be installed is skipped, and you are told why.");
     }
     if (!taken.isEmpty()) {
         texts << tr("These are taken out, together with what only they needed: %1. An app that uses one of them as a plugin loses that part.").arg(taken.join(", "_L1));
@@ -929,10 +951,6 @@ void Backend::applyPendingPython() {
     for (qsizetype i = 0; i < changes.projects.size(); ++i) {
         auto& change           = changes.projects[i];
         change.constraintsFile = m_pythonScratch->filePath(u"environment-%1.txt"_s.arg(i));
-        QFile file(change.constraintsFile);
-        if (!file.open(QIODevice::WriteOnly) || file.write(python::environmentConstraints(change.environment, change.remove + change.update.keys())) < 0) {
-            qWarning("cannot write the constraints for uv");  // uv stops when the file is missing
-        }
     }
     startPython(installs ? Transaction::PythonApply : Transaction::PythonRemove, plan,
         python::changeRuns(changes, python::versionAt(u"/usr/bin/python3"_s), m_pythonScratch->path(), constraints), texts.join("\n\n"_L1));
