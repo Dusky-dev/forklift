@@ -17,6 +17,7 @@ Sheet {
     onAboutToShow: {
         wantsPreReleases.checked = root.app.preReleases;
         filterField.text = root.app.filter;
+        pace.load(Backend.pace.days["appimage:" + root.app.id] ?? 0);
     }
 
     contentItem: Column {
@@ -43,6 +44,12 @@ Sheet {
             visible: root.app.offersPreReleases
             width: optionsBody.width
             text: qsTr("Include pre-releases")
+        }
+
+        UpdatePaceField {
+            id: pace
+            width: optionsBody.width
+            onAccepted: optionsSave.clicked()
         }
 
         Column {
@@ -113,9 +120,11 @@ Sheet {
 
             PillButton {
                 id: optionsSave
+                enabled: pace.acceptable
                 text: qsTr("Save")
                 onClicked: {
                     root.close();
+                    Backend.pace.setDays("appimage:" + root.app.id, pace.days);
                     root.client.setUpdateOptions(root.app.id, wantsPreReleases.checked, filterField.text);
                 }
             }

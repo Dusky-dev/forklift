@@ -485,15 +485,6 @@ void CloneClient::update(const QString& path) {
     }
 }
 
-void CloneClient::updateAll() {
-    const auto items = m_clones;
-    for (const auto& item : items) {
-        if (item.behind > 0 && item.ahead == 0) {
-            update(item.path);
-        }
-    }
-}
-
 void CloneClient::startUpdate(const QString& path) {
     if (!isClone(path)) {
         finish();

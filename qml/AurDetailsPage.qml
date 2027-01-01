@@ -234,6 +234,11 @@ ScrollPage {
         }
     }
 
+    UpdatePaceButton {
+        visible: root.info.installed && !root.info.inRepos && !root.applying && !root.inDialog
+        pkgName: root.item.name
+    }
+
     CopyText {
         visible: root.browsing && !root.info.inRepos
         width: parent.width
