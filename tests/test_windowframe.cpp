@@ -31,7 +31,7 @@ class TestWindowFrame : public QObject {
         qputenv("XDG_CONFIG_DIRS", m_config.path().toUtf8());
         QCoreApplication::setOrganizationName(u"test"_s);
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_config.path());
-        qmlRegisterTypesAndRevisions<ThemeEntry, ThemeCatalog, FrameEffects, SystemTitleBar>("CachyOS.PackageInstaller", 1);
+        QVERIFY(qmlTypeId("CachyOS.PackageInstaller", 1, 0, "themeCatalog") >= 0);
     }
 
     // The bar has to work while a modal dialog covers the content: one is open during a transaction.
