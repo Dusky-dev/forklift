@@ -124,6 +124,12 @@ class Transaction : public QObject {
     explicit Transaction(QObject* parent = nullptr);
     ~Transaction() override;
 
+    /// For the command line: operations stay in the terminal's foreground, so that whatever asks for a
+    /// password there can read it, and root is reached through sudo, if there is one.
+    void setInTerminal();
+    /// Whether the helper was let through and works as root.
+    bool elevated() const { return m_helperStarted; }
+
     State state() const { return m_state; }
     Kind kind() const { return m_kind; }
     QString title() const;
@@ -235,6 +241,10 @@ class Transaction : public QObject {
     void onRunFinished(int exitCode, QProcess::ExitStatus status);
     void finish(bool success);
     bool usesHelper() const;
+    /// In a terminal flatpak may ask for the password itself, which --noninteractive forbids.
+    QStringList flatpakArguments(QStringList arguments) const;
+    /// What starts the helper as root.
+    QString elevator() const { return m_sudo ? QStringLiteral("sudo") : QStringLiteral("pkexec"); }
 
     QPointer<QProcess> m_process;  ///< released, never destroyed, while it runs
     State m_state = Idle;
@@ -272,6 +282,8 @@ class Transaction : public QObject {
     QStringDecoder m_decoder{QStringDecoder::Utf8};
     QString m_partial;  ///< the line being written, before its '\n'
     QString m_lastLine;
+    bool m_inTerminal = false;
+    bool m_sudo       = false;
     bool m_helperStarted = false;  ///< pkexec let the helper through: a 126 or 127 is then not a refusal
     QStringList m_scanHits;
     QStringList m_unseenScripts;

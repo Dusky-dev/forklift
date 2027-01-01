@@ -49,6 +49,7 @@ optdepends=(
   'fuse2: start most AppImages'
   'pacman-contrib: see updates without refreshing the system databases'
   'cachyos-rate-mirrors: rank the mirrors by speed from the settings'
+  'sudo: ask for the password in the terminal when forklift runs there'
   'kdecoration: draw the title bar like the one of Plasma'
   'kcoreaddons: draw the title bar like the one of Plasma'
   'vulkan-icd-loader: render with Vulkan instead of OpenGL'

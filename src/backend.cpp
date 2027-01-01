@@ -57,13 +57,13 @@ QStringList secondCopiesOf(const QStringList& packages) {
 Backend* s_instance = nullptr;
 }  // namespace
 
-Backend::Backend(IconProvider* icons, QObject* parent)
+Backend::Backend(IconProvider* icons, Checks checks, QObject* parent)
   : QObject(parent), m_tags(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/tags.json"_L1),
     m_neededBy(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/needed-by.json"_L1),
     m_history(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/history.json"_L1), m_aur(&m_list), m_icons(icons),
     m_pictures(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-pictures"_L1),
     m_screenshots(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/screenshots"_L1),
-    m_notes(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-notes"_L1) {
+    m_notes(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/project-notes"_L1), m_checks(checks) {
     Q_ASSERT(s_instance == nullptr);
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
@@ -97,7 +97,9 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             scanInstalled();
         }
     });
-    m_rescan.start();
+    if (m_checks == Checks::ByItself) {
+        m_rescan.start();
+    }
     m_moreScreenshots = m_settings.value(u"screenshots/more"_s, true).toBool();
     connect(&m_screenshots, &screenshots::Finder::arrived, this, [this] {
         ++m_screenshotRevision;
@@ -1214,12 +1216,20 @@ void Backend::markUpdates(const QHash<QString, QString>& newVersions) {
 }
 
 void Backend::refreshSources() {
-    const bool first = !std::exchange(m_loadedOnce, true);
     // paru may have been installed or removed, by this app or outside of it
     if (const bool paru = !QStandardPaths::findExecutable(u"paru"_s).isEmpty(); paru != m_paruAvailable) {
         m_paruAvailable = paru;
         emit paruAvailableChanged();
     }
+    if (m_checks == Checks::OnRequest) {
+        m_git.refresh();  // a small file, which tells where a package came from
+        return;
+    }
+    checkSources();
+}
+
+void Backend::checkSources() {
+    const bool first = !std::exchange(m_loadedOnce, true);
     // also when the flatpak package itself was just installed or removed
     const bool flatpakChanged = m_flatpak.available() == QStandardPaths::findExecutable(u"flatpak"_s).isEmpty();
     if (m_flatpakEnabled && !m_flatpak.loading() && (first || flatpakChanged)) {

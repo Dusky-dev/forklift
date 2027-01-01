@@ -11,6 +11,8 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QRegularExpression>
+#include <QStandardPaths>
 #include <QUuid>
 #include <QWindow>
 #include <QtConcurrent/QtConcurrentRun>
@@ -89,6 +91,11 @@ Transaction::~Transaction() {
         // ~QProcess would SIGKILL it and wait: let it go and finish on its own
         m_process->setParent(nullptr);
     }
+}
+
+void Transaction::setInTerminal() {
+    m_inTerminal = true;
+    m_sudo       = !QStandardPaths::findExecutable(u"sudo"_s).isEmpty();
 }
 
 bool Transaction::isFlatpak() const {
@@ -289,7 +296,7 @@ void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Add
         || kind == MarkDependency) {
         return;
     }
-    m_program = u"pkexec"_s;
+    m_program = elevator();
     m_args    = {helperPath(), helperVerb(kind)};
     if (std::ranges::contains(MARK_KINDS, kind)) {
         m_args << targets;
@@ -318,7 +325,7 @@ void Transaction::prepareDependency(const QString& name, const QStringList& requ
     }
     lines << tr("It will be marked as installed for them. Once none of them is installed, it is listed as an orphan and can be removed.");
     m_consequences     = lines.join("\n\n"_L1);
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_args             = {helperPath(), helperVerb(MarkDependency), name};
     m_workingDirectory = u"/"_s;
     m_companions.clear();
@@ -329,7 +336,7 @@ void Transaction::prepareChanges(const QStringList& install, const QStringList& 
     if (m_state != Idle || install.isEmpty() || remove.isEmpty()) {
         return;
     }
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_args             = {helperPath()};
     m_workingDirectory = u"/"_s;
     m_companions       = companions;
@@ -348,7 +355,7 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
     m_program = u"paru"_s;
     // What the user set up for a chroot or a repository of their own would go past the sandbox.
     m_args    = QStringList{u"-B"_s, u"-i"_s, u"--noconfirm"_s, u"--nosudoloop"_s, u"--nochroot"_s, u"--nolocalrepo"_s,
-                   u"--makepkg"_s, makepkgPath(), u"--sudo"_s, u"pkexec"_s,
+                   u"--makepkg"_s, makepkgPath(), u"--sudo"_s, elevator(),
                    u"--sudoflags"_s, helperPath(), u"--mode=pkgbuilds"_s,
                    u"--aururl"_s, u"http://127.0.0.1:1"_s, u"--aurrpcurl"_s, u"http://127.0.0.1:1/rpc"_s}
         + directories;
@@ -390,7 +397,7 @@ void Transaction::prepareFile(const QString& name, const QString& path, const QB
     if (m_state != Idle) {
         return;
     }
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_file             = {QString::fromLatin1(sha256.toHex()), path};
     m_args             = QStringList{helperPath(), helperVerb(InstallFile)} + m_file;
     m_workingDirectory = u"/"_s;
@@ -402,7 +409,7 @@ void Transaction::prepareFileRemoval(const QString& path) {
     if (m_state != Idle) {
         return;
     }
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_args             = {helperPath(), helperVerb(RemoveFile), path};
     m_workingDirectory = u"/"_s;
     m_strays           = {path};
@@ -419,12 +426,19 @@ void Transaction::prepareBuild(const QString& name, const QStringList& arguments
     begin(BuildSource, {name});
 }
 
+QStringList Transaction::flatpakArguments(QStringList arguments) const {
+    if (m_inTerminal) {
+        arguments.replaceInStrings(QRegularExpression(u"^--noninteractive$"_s), u"--assumeyes"_s);
+    }
+    return arguments;
+}
+
 void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup) {
     if (m_state != Idle || !std::ranges::contains(FLATPAK_KINDS, kind) || arguments.isEmpty()) {
         return;
     }
     m_program          = u"flatpak"_s;
-    m_args             = arguments;
+    m_args             = flatpakArguments(arguments);
     m_workingDirectory = u"/"_s;
     begin(kind, names);
     if (!cleanup.isEmpty()) {
@@ -439,11 +453,11 @@ void Transaction::prepareFlatpakChanges(const QStringList& install, const QStrin
         return;
     }
     m_program          = u"flatpak"_s;
-    m_args             = runs.first();
+    m_args             = flatpakArguments(runs.first());
     m_workingDirectory = u"/"_s;
     begin(FlatpakApply, install, remove);
     for (const auto& run : runs.sliced(1)) {
-        m_followUps.append({run, tr("Some of the Flatpak changes were made, but not all of them.")});
+        m_followUps.append({flatpakArguments(run), tr("Some of the Flatpak changes were made, but not all of them.")});
     }
     for (const auto& cleanup : cleanups) {
         m_followUps.append({cleanup, {}, true});
@@ -694,9 +708,10 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
         process->setProcessEnvironment(all);
     }
     // a group of its own, so one SIGINT reaches everything it started (makepkg, ...)
+    // except in a terminal, which sends it to everything itself, and lets only its foreground group read
     if (m_kind == BuildSource) {
-        sandbox::apply(*process, [] { ::setpgid(0, 0); });
-    } else {
+        sandbox::apply(*process, m_inTerminal ? +[] { } : +[] { ::setpgid(0, 0); });
+    } else if (!m_inTerminal) {
         process->setChildProcessModifier([] { ::setpgid(0, 0); });
     }
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
@@ -724,6 +739,9 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
 void Transaction::interrupt() {
     if (m_process && m_process->processId() > 0) {
         m_interrupted = true;
+        if (m_inTerminal) {
+            return;  // the key that stops it reached everything in the foreground already
+        }
         ::kill(-static_cast<pid_t>(m_process->processId()), SIGINT);
     }
 }
@@ -793,7 +811,7 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
     bool success = status == QProcess::NormalExit && exitCode == 0;
     if (m_attempts) {
         const bool looked  = m_attempts->looking();
-        const bool another = status == QProcess::NormalExit && m_attempts->next(success, m_attemptOutput);
+        const bool another = !m_interrupted && status == QProcess::NormalExit && m_attempts->next(success, m_attemptOutput);
         tellSkipped();
         if (another) {
             if (m_attempts->looking() && !looked) {
@@ -868,7 +886,7 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
                            .arg(m_unseenScripts.join(", "_L1));
         }
         m_failureReason = reasons.join("\n\n"_L1);
-    } else if (!success && usesHelper() && (exitCode == 126 || exitCode == 127) && !m_helperStarted) {
+    } else if (!success && usesHelper() && (m_sudo ? exitCode == 1 : exitCode == 126 || exitCode == 127) && !m_helperStarted) {
         m_failureReason = tr("Authentication was cancelled or denied. Nothing was changed.");
     } else if (!success) {
         appendLog(tr("\nThe operation failed (exit code %1).\n").arg(exitCode));
@@ -910,7 +928,8 @@ void Transaction::cancel() {
     case Confirm: setState(Idle); break;
     case Running:
         // Never interrupt pacman itself; only work done as the user can be stopped.
-        if (cancellable()) {
+        // In a terminal the key press reached pip or uv already, and is only to be noted.
+        if (cancellable() || (m_inTerminal && isPython())) {
             interrupt();
         }
         break;

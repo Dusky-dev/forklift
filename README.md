@@ -18,6 +18,7 @@ settings of its own, so both can be installed.
 - A Git page for projects on GitHub, Codeberg and GitLab.com: add their AppImages and
   see when there is a newer release.
 - A title bar of its own, in the colours of the theme or of the desktop.
+- Commands for the terminal, such as `forklift install` and `forklift update`, for every source of the app.
 
 ## Features
 
@@ -58,6 +59,23 @@ settings of its own, so both can be installed.
   review, from Flatpak, or with uv for a Python app; for what came from a Git project, its page
   opens. What other programs installed or removed is not in it. It is kept in
   `~/.local/share/Forklift/forklift/history.json`.
+- **In the terminal**, without a window, for every source that is turned on in the settings:
+
+  | Command | Like yay | Does |
+  | --- | --- | --- |
+  | `forklift <words>` | `yay <words>` | searches and lets you pick what to install |
+  | `forklift search <words>` | `-Ss` | searches |
+  | `forklift install <name>...` | `-S` | installs |
+  | `forklift remove <name>...` | `-R` | removes, with what nothing else needs |
+  | `forklift update [name]...` | `-Syu` | updates everything, or only what you name |
+  | `forklift updates` | `-Qu` | lists the updates |
+
+  A name can say where to look: `extra/gimp`, `aur/yay`, `flatpak/org.gimp.GIMP`, `python/ruff`. The
+  link of a project on GitHub, Codeberg or GitLab.com works too. It is the same code as in the
+  window: nothing changes before you saw what would, AUR packages show what the check found and
+  their files first, builds are scanned and run in the sandbox, and it all ends up in the history.
+  `-y` or `--noconfirm` answers every question with its default, but does not build an
+  AUR package with a dangerous finding. `forklift help` lists it all.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
   Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere
   the same clicks queue packages for installation.
@@ -206,6 +224,8 @@ settings of its own, so both can be installed.
   `install-file` copies the package to a folder only root can write to, compares the
   copy with the checksum of the file that was reviewed and installs that copy. pacman
   is held to the package names in the preview, and the password is asked for every time.
+  In the terminal the helper is started with `sudo`, if it is installed. sudo decides how
+  long a password is remembered, so the prompts of their own described here are for the window.
   After installing new optional dependencies, the app requests separate authorization
   to mark them with `pacman -D --asdeps` so they can be cleaned up as orphans.
   `replace-file` and `remove-file` reach files right in `/usr/bin` and `/usr/local/bin` only,
@@ -419,6 +439,7 @@ projects and the files of Python packages are not scanned by ClamAV.
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/installedscan.*` | the weekly malware scan of what is installed |
 | `src/pkgscan.*` | static PKGBUILD and script check |
+| `src/terminal/` | the commands for the terminal: reading them, asking, and running them with the parts above |
 | `src/scan/` | the `forklift-scan` command line tool |
 | `tests/` | unit tests for the check, the AppImage menu entries and `pkglist.yaml` |
 | `src/transaction.*` | plan → confirm → run state machine |
