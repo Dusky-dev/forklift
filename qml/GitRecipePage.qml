@@ -55,9 +55,8 @@ ScrollPage {
             contentY = Math.max(0, Math.min(view.mapToItem(contentItem, 0, view.lineY(line)).y - height / 3, contentHeight - height));
     }
 
-    component Paragraph: PlainText {
+    component Paragraph: CopyText {
         color: Look.textMuted
-        wrapMode: Text.WordWrap
     }
 
     component FileSection: Column {

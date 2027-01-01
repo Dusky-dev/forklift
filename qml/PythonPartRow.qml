@@ -24,13 +24,12 @@ Item {
 
     height: action.length > 0 || update.length > 0 ? 40 : 28
 
-    PlainText {
+    CopyLine {
         id: partName
         anchors.verticalCenter: part.verticalCenter
         width: Math.min(implicitWidth, part.width * 0.4)
         text: part.name
         font.weight: part.action.length > 0 ? Font.DemiBold : Font.Normal
-        elide: Text.ElideRight
     }
 
     Row {
@@ -42,28 +41,28 @@ Item {
         anchors.leftMargin: 8
         anchors.verticalCenter: part.verticalCenter
 
-        Muted {
+        CopyLine {
             id: said
             width: Math.min(implicitWidth, notes.room)
             text: [part.version, part.note].filter(text => text.length > 0).join(" · ")
             color: part.marked ? Look.accent : Look.textMuted
-            elide: Text.ElideRight
+            muted: true
         }
 
-        Muted {
+        CopyLine {
             id: judged
             visible: part.verdict.length > 0
             width: Math.min(implicitWidth, Math.max(0, notes.room - said.width))
             text: " · " + part.verdict
             color: part.verdictState === "above" ? Look.danger : part.verdictState === "fits" ? Look.good : Look.warning
-            elide: Text.ElideRight
+            muted: true
         }
 
-        Muted {
+        CopyLine {
             visible: part.extra.length > 0
             width: Math.min(implicitWidth, Math.max(0, notes.room - said.width - (judged.visible ? judged.width : 0)))
             text: " · " + part.extra
-            elide: Text.ElideRight
+            muted: true
         }
     }
 

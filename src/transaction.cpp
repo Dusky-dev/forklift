@@ -478,10 +478,11 @@ void Transaction::preparePython(Kind kind, const QList<PlanEntry>& plan, const Q
     m_consequences     = consequences;
     m_workingDirectory = u"/"_s;
     begin(kind, names);
+    m_attempts = runs.first().attempts;
     for (const auto& run : runs.sliced(1)) {
         m_followUps.append({run.arguments, run.trial ? tr("uv can't install one of the apps. Nothing was changed.")
                                                    : kind == PythonRemove ? tr("Some of the packages were removed, but not all of them.")
-                                                                          : tr("Some of the changes were made, but not all of them. The details say which one failed."), false, run.program, run.environment});
+                                                                          : tr("Some of the changes were made, but not all of them. The details say which one failed."), false, run.program, run.environment, run.attempts});
     }
     m_plan      = plan;
     m_planError = obstacle;
@@ -517,9 +518,12 @@ void Transaction::begin(Kind kind, const QStringList& targets, const QStringList
     m_success = false;
     m_failureReason.clear();
     m_scanHits.clear();
-    m_interrupted = false;
     m_unseenScripts.clear();
     m_unseenText.clear();
+    m_interrupted = false;
+    m_attempts.reset();
+    m_skipped.clear();
+    m_changed = false;
     emit lastLineChanged();
 
     if ((usesHelper() || kind == AurInstall) && !QFileInfo(helperPath()).isExecutable()) {
@@ -712,13 +716,13 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
     }
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
         if (process == m_process && m_state == Running) {
-            appendLog(m_decoder(process->readAllStandardOutput()));
+            onOutput(m_decoder(process->readAllStandardOutput()));
         }
     });
     connect(process, &QProcess::finished, this, [this, process](int exitCode, QProcess::ExitStatus status) {
         process->deleteLater();
         m_process = nullptr;
-        appendLog(m_decoder(process->readAllStandardOutput()));
+        onOutput(m_decoder(process->readAllStandardOutput()));
         onRunFinished(exitCode, status);
     });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
@@ -747,13 +751,91 @@ void Transaction::confirm() {
         return;
     }
     setState(Running);
+    if (m_attempts) {
+        startAttempts();
+        return;
+    }
     // the script at the end of the arguments has several lines
     appendLog(m_kind == BuildSource ? u"$ makepkg\n"_s : u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
     launch(m_program, m_args, m_workingDirectory, isPython() || m_kind == AurInstall ? m_environment : QStringList());
 }
 
+void Transaction::startAttempts() {
+    m_told = 0;
+    m_attemptOutput.clear();
+    if (m_attempts->begin()) {
+        tellSkipped();
+        launchAttempt();
+    } else {
+        onRunFinished(0, QProcess::NormalExit);
+    }
+}
+
+void Transaction::tellSkipped() {
+    const auto skipped = m_attempts->skipped();
+    for (const auto& entry : skipped.sliced(m_told)) {
+        appendLog(u'\n' + tr("Skipped %1: %2").arg(entry.version.isEmpty() ? entry.name : entry.name + u' ' + entry.version, entry.reason) + u"\n\n"_s);
+    }
+    m_told = skipped.size();
+}
+
+void Transaction::launchAttempt() {
+    const auto program = m_following && !m_following->program.isEmpty() ? m_following->program : m_program;
+    const auto args    = m_attempts->arguments();
+    m_attemptOutput.clear();
+    if (!m_attempts->looking()) {
+        appendLog(u"$ %1 %2\n"_s.arg(program, args.join(u' ')));
+    }
+    launch(program, args, m_workingDirectory, m_following ? m_following->environment : m_environment);
+}
+
+void Transaction::onOutput(const QString& text) {
+    if (m_attempts) {
+        m_attemptOutput += text;
+        if (m_attempts->looking()) {
+            return;
+        }
+    }
+    appendLog(text);
+}
+
+QString Transaction::skippedText() const {
+    QStringList lines;
+    for (const auto& entry : m_skipped) {
+        lines << tr("%1: %2").arg(entry.version.isEmpty() ? entry.name : entry.name + u' ' + entry.version, entry.reason);
+    }
+    return lines.join(u'\n');
+}
+
 void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
-    const bool success = status == QProcess::NormalExit && exitCode == 0;
+    bool success = status == QProcess::NormalExit && exitCode == 0;
+    if (m_attempts) {
+        const bool looked  = m_attempts->looking();
+        const bool another = status == QProcess::NormalExit && m_attempts->next(success, m_attemptOutput);
+        tellSkipped();
+        if (another) {
+            if (m_attempts->looking() && !looked) {
+                appendLog(u'\n' + tr("Looking for what is in the way…") + u'\n');
+            }
+            launchAttempt();
+            return;
+        }
+        if (looked && !success) {
+            appendLog(m_attemptOutput);  // it ended the search, so it has to be shown after all
+        }
+        const auto attempts = std::exchange(m_attempts, {});
+        m_skipped << attempts->skipped();
+        // the other projects have nothing to do with it
+        success = attempts->succeeded() || (attempts->nothingLeft() && (m_changed || !m_followUps.isEmpty()));
+        m_changed = m_changed || attempts->succeeded();
+        if (!success && !attempts->skipped().isEmpty()) {
+            m_failureReason = (m_following ? m_following->failure : tr("None of it could be installed.")) + u'\n' + skippedText();
+            finish(false);
+            return;
+        }
+    } else {
+        m_changed = m_changed || success;
+    }
     if (!success && m_following && m_following->optional) {
         appendLog(tr("\nThe unused runtimes could not be removed (exit code %1).\n").arg(exitCode));
         finish(true);
@@ -761,6 +843,11 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
     }
     if (success && !m_followUps.isEmpty()) {
         m_following = m_followUps.takeFirst();
+        if (m_following->attempts) {
+            m_attempts = m_following->attempts;
+            startAttempts();
+            return;
+        }
         const auto program = m_following->program.isEmpty() ? m_program : m_following->program;
         appendLog(u"$ %1 %2\n"_s.arg(program, m_following->args.join(u' ')));
         launch(program, m_following->args, m_workingDirectory, m_following->environment);

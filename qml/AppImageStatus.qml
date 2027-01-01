@@ -50,7 +50,7 @@ Column {
             running: visible
         }
 
-        PlainText {
+        CopyText {
             anchors.verticalCenter: parent.verticalCenter
             width: status.width - (status.working ? 32 : 0) - (stop.visible ? stop.width + 10 : 0)
             text: status.client.downloading && status.client.progress < 0 ? qsTr("Downloading %1…").arg(status.client.subject)
@@ -60,7 +60,6 @@ Column {
                 : status.looking ? qsTr("Looking for newer releases…")
                 : [status.client.error, status.client.added, status.client.added.length > 0 ? status.addedNote : ""].filter(part => part.length > 0).join("\n")
             color: status.working ? Look.textMuted : status.client.error.length > 0 ? Look.danger : Look.accent
-            wrapMode: Text.WordWrap
         }
 
         PillButton {

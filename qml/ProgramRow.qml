@@ -38,12 +38,11 @@ Card {
             width: texts.width
             spacing: 8
 
-            PlainText {
+            CopyLine {
                 width: Math.min(implicitWidth, texts.width - (badge.visible ? badge.width + 8 : 0))
                 text: row.modelData.name
                 font.pixelSize: row.tracked ? Look.fontLead : Look.fontBody
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
             }
 
             SourceBadge {
@@ -54,21 +53,21 @@ Card {
             }
         }
 
-        Muted {
+        CopyLine {
             visible: text.length > 0
             width: texts.width
             text: row.about
-            elide: Text.ElideRight
+            muted: true
         }
 
-        Muted {
+        CopyLine {
             width: texts.width
             text: row.unknown && row.hasUpdate ? qsTr("Version unknown, newest is %1 from %2").arg(row.modelData.update).arg(row.modelData.page)
                 : row.hasUpdate ? qsTr("Release %1 is available from %2").arg(row.modelData.update).arg(row.modelData.page)
                 : [row.modelData.release, row.modelData.target.length > 0 ? qsTr("%1, a link to %2").arg(row.modelData.location).arg(row.modelData.target) : row.modelData.location,
                     row.modelData.size, row.modelData.page].filter(part => part.length > 0).join(" · ")
             color: row.hasUpdate && !row.unknown ? Look.accent : Look.textMuted
-            elide: Text.ElideRight
+            muted: true
         }
     }
 

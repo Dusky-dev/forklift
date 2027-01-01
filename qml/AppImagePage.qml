@@ -187,20 +187,21 @@ Item {
             id: addBody
             spacing: 14
 
-            Heading {
+            CopyLine {
                 width: addBody.width
                 text: root.candidate.ok ? qsTr("Add %1?").arg(root.candidate.name) : qsTr("Cannot add this file")
                 elide: Text.ElideMiddle
+                font.pixelSize: Look.fontHeading
+                font.weight: Font.Bold
             }
 
-            Muted {
+            CopyProse {
                 width: addBody.width
-                text: root.candidate.ok
+                plain: root.candidate.ok
                     ? qsTr("The file (%1) is copied to %2 and added to your menu. To read its name and icon the file itself is run right away, so only add files from a source you trust: nobody has checked this program and it is not sandboxed.").arg(root.candidate.size).arg(root.client.directory)
                     : root.candidate.reason
                 font.pixelSize: Look.fontBody
-                lineHeight: 1.25
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             Row {
@@ -234,19 +235,19 @@ Item {
             id: importBody
             spacing: 14
 
-            Heading {
+            CopyText {
                 width: importBody.width
-                text: qsTr("Bring your AppImages along from %1?").arg(root.client.importTools)
                 // two programs make it longer than a line
-                wrapMode: Text.WordWrap
+                text: qsTr("Bring your AppImages along from %1?").arg(root.client.importTools)
+                font.pixelSize: Look.fontHeading
+                font.weight: Font.Bold
             }
 
-            Muted {
+            CopyProse {
                 width: importBody.width
-                text: qsTr("You added these AppImages with %1. They can be moved to %2 and looked after by this app from now on:").arg(root.client.importTools).arg(root.client.directory)
+                plain: qsTr("You added these AppImages with %1. They can be moved to %2 and looked after by this app from now on:").arg(root.client.importTools).arg(root.client.directory)
                 font.pixelSize: Look.fontBody
-                lineHeight: 1.25
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             CappedList {
@@ -264,28 +265,27 @@ Item {
                         width: importBody.width
                         spacing: 2
 
-                        PlainText {
+                        CopyLine {
                             width: importedApp.width
                             text: importedApp.modelData.name
                             font.weight: Font.DemiBold
-                            elide: Text.ElideRight
                         }
 
-                        Muted {
+                        CopyLine {
                             width: importedApp.width
                             text: importedApp.modelData.detail
                             elide: Text.ElideMiddle
+                            muted: true
                         }
                     }
                 }
             }
 
-            Muted {
+            CopyProse {
                 width: importBody.width
-                text: qsTr("Each file gets a new menu entry and its old one is removed, so it shows up only once. Apps that are updated from GitHub keep getting their updates here. Other update sources, environment variables and extra arguments are not carried over. To read its name and icon each file is run right away.")
+                plain: qsTr("Each file gets a new menu entry and its old one is removed, so it shows up only once. Apps that are updated from GitHub keep getting their updates here. Other update sources, environment variables and extra arguments are not carried over. To read its name and icon each file is run right away.")
                 font.pixelSize: Look.fontBody
-                lineHeight: 1.25
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             Row {

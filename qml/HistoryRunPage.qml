@@ -118,11 +118,11 @@ ScrollPage {
             }
         }
 
-        Muted {
+        CopyText {
             visible: apps.along.length > 0
             width: apps.width
             text: (apps.gone ? qsTr("Also removed, because nothing else needed it: %1") : qsTr("Also installed, because it was needed: %1")).arg(apps.along)
-            wrapMode: Text.WordWrap
+            muted: true
         }
     }
 

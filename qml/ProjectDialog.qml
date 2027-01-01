@@ -69,14 +69,16 @@ Sheet {
         id: projectBody
         spacing: 14
 
-        Heading {
+        CopyText {
             width: projectBody.width
             text: root.linking ? qsTr("Link %1 to a project").arg(root.program.name) : root.everything ? qsTr("Add a project") : qsTr("Add an AppImage from a project")
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
-        Muted {
+        CopyProse {
             width: projectBody.width
-            text: root.linking
+            plain: root.linking
                 ? (root.program.system ? qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. An update is a package for pacman that takes the place of the file. Nothing is changed until you install one.")
                     : qsTr("Give the link of the project on GitHub, Codeberg or GitLab.com that %1 is from, then pick the file it comes in. Nothing is changed until you update it.")).arg(root.program.location)
                 : root.everything
@@ -85,8 +87,7 @@ Sheet {
                     : qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com. You can install an AppImage, an Arch package or a plain program of its newest release, build it from source if it has a recipe for that, or only be told about new releases."))
                 : qsTr("Give the link of a project on GitHub, Codeberg or GitLab.com that publishes AppImage files. The file of its newest release is downloaded, and newer releases are offered on this page as updates.")
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Row {
@@ -134,21 +135,20 @@ Sheet {
             }
         }
 
-        PlainText {
+        CopyText {
             visible: text.length > 0 && (root.linking ? root.fileCount === 0 : root.packageCount + root.programCount === 0)
             width: projectBody.width
             text: !root.linking || root.client.offer.release.length === 0 ? root.client.offer.error
                 : qsTr("The newest release of %1 (%2) has no program for this computer.").arg(root.client.offer.source).arg(root.client.offer.release)
             color: root.followable ? Look.textMuted : Look.danger
-            wrapMode: Text.WordWrap
         }
 
-        Muted {
+        CopyText {
             visible: root.linking && !root.program.appImage && root.client.offer.files.length > 0
             width: projectBody.width
             text: qsTr("The release also has an AppImage. It is only offered for a file that is one, and %1 is not.").arg(root.program.name)
             font.pixelSize: Look.fontBody
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Column {
@@ -156,20 +156,19 @@ Sheet {
             width: projectBody.width
             spacing: 8
 
-            PlainText {
+            CopyLine {
                 visible: root.client.offer.release.length > 0
                 width: projectBody.width
                 text: qsTr("Release %1 of %2").arg(root.client.offer.release).arg(root.client.offer.source)
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
             }
 
-            Muted {
+            CopyText {
                 visible: text.length > 0
                 width: projectBody.width
                 text: Backend.notes.descriptions[root.client.offer.source] ?? ""
                 font.pixelSize: Look.fontBody
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             PillButton {
@@ -260,7 +259,7 @@ Sheet {
                 onClicked: root.picked = root.fileCount
             }
 
-            Muted {
+            CopyText {
                 visible: !root.following && !root.linking && (root.cloning || root.fileCount > 0 || root.building)
                 width: projectBody.width
                 text: root.cloning ? qsTr("You pick the folder next. Nothing is built or run, and new commits are offered on this page as updates.")
@@ -269,8 +268,7 @@ Sheet {
                     : root.plain ? qsTr("The file is downloaded and its programs shown to you before any is installed. Nobody has checked them and they are not sandboxed, so only go on with projects you trust.")
                     : qsTr("The file is saved in %1 and added to your menu. To read its name and icon the file itself is run right away, so only add projects you trust: nobody has checked this program and it is not sandboxed.").arg(root.client.directory)
                 font.pixelSize: Look.fontBody
-                lineHeight: 1.25
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             Notice {

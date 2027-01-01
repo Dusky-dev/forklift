@@ -45,12 +45,11 @@ Sheet {
             text: qsTr("Clone a project")
         }
 
-        Muted {
+        CopyProse {
             width: cloneBody.width
-            text: qsTr("The source code is copied into a folder with git, and new commits are offered on the Git page as updates. Nothing is built or run. Your own changes in the folder are never overwritten.")
+            plain: qsTr("The source code is copied into a folder with git, and new commits are offered on the Git page as updates. Nothing is built or run. Your own changes in the folder are never overwritten.")
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         TextInputField {
@@ -82,14 +81,14 @@ Sheet {
             }
         }
 
-        Muted {
+        CopyText {
             visible: text.length > 0
             width: cloneBody.width
             text: root.target.length > 0 ? qsTr("Goes to %1").arg(root.target)
                 : linkField.text.trim().length === 0 ? ""
                 : !root.client.usable(linkField.text) ? qsTr("This is not a link to a project that can be cloned.")
                 : qsTr("Give the full path of a folder.")
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            muted: true
         }
 
         Item {

@@ -24,16 +24,16 @@ Column {
 
     spacing: 10
 
-    Muted {
+    CopyText {
         id: status
         visible: root.files.length === 0 || root.outdated
         width: parent.width
-        wrapMode: Text.WordWrap
         text: root.outdated ? qsTr("These are the files of version %1.").arg(root.listedVersion)
             : root.loading ? qsTr("Reading the file list…")
             : root.installed || root.listedVersion.length > 0 ? qsTr("This package has no files.")
             : root.listsDownloaded ? qsTr("The downloaded file lists do not have this package yet.")
             : qsTr("To see what this package would install, download pacman’s file lists.")
+        muted: true
     }
 
     PillButton {
@@ -72,14 +72,13 @@ Column {
 
         WheelScroll {}
 
-        delegate: PlainText {
+        delegate: CopyLine {
             required property string modelData
 
             width: ListView.view.width - Look.gutter
             height: 24
             text: modelData
             elide: Text.ElideMiddle
-            verticalAlignment: Text.AlignVCenter
         }
     }
 }

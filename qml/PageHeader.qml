@@ -25,17 +25,18 @@ Column {
             width: bar.width - actionRow.width - 12
             spacing: 2
 
-            Heading {
+            CopyLine {
                 id: titleLabel
                 width: titles.width
-                elide: Text.ElideRight
+                font.pixelSize: Look.fontHeading
+                font.weight: Font.Bold
             }
 
-            Muted {
+            CopyLine {
                 id: subtitleLabel
                 visible: text.length > 0
                 width: titles.width
-                elide: Text.ElideRight
+                muted: true
             }
         }
 
