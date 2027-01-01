@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 // The right-click menu of a text field, or of text that can only be copied, in the theme's colours. Qt's own takes the desktop's palette.
 // To be set as `ContextMenu.menu: TextMenu { editor: ... }`.
 Menu {
-    id: menu
+    id: root
 
     /// a TextInput or a TextEdit
     required property var editor
@@ -54,65 +54,65 @@ Menu {
 
     Entry {
         text: qsTr("Undo")
-        visible: !menu.editor.readOnly
+        visible: !root.editor.readOnly
         icon.name: "edit-undo"
-        enabled: menu.editor.canUndo
-        onTriggered: menu.editor.undo()
+        enabled: root.editor.canUndo
+        onTriggered: root.editor.undo()
     }
 
     Entry {
         text: qsTr("Redo")
-        visible: !menu.editor.readOnly
+        visible: !root.editor.readOnly
         icon.name: "edit-redo"
-        enabled: menu.editor.canRedo
-        onTriggered: menu.editor.redo()
+        enabled: root.editor.canRedo
+        onTriggered: root.editor.redo()
     }
 
     Line {
-        visible: !menu.editor.readOnly
+        visible: !root.editor.readOnly
         height: visible ? implicitHeight : 0
     }
 
     Entry {
         text: qsTr("Cut")
-        visible: !menu.editor.readOnly
+        visible: !root.editor.readOnly
         icon.name: "edit-cut"
-        enabled: !menu.editor.readOnly && menu.hasSelection
-        onTriggered: menu.editor.cut()
+        enabled: !root.editor.readOnly && root.hasSelection
+        onTriggered: root.editor.cut()
     }
 
     Entry {
         text: qsTr("Copy")
         icon.name: "edit-copy"
-        enabled: menu.hasSelection
-        onTriggered: menu.editor.copy()
+        enabled: root.hasSelection
+        onTriggered: root.editor.copy()
     }
 
     Entry {
         text: qsTr("Paste")
-        visible: !menu.editor.readOnly
+        visible: !root.editor.readOnly
         icon.name: "edit-paste"
-        enabled: menu.editor.canPaste
-        onTriggered: menu.editor.paste()
+        enabled: root.editor.canPaste
+        onTriggered: root.editor.paste()
     }
 
     Entry {
         text: qsTr("Delete")
-        visible: !menu.editor.readOnly
+        visible: !root.editor.readOnly
         icon.name: "edit-delete"
-        enabled: !menu.editor.readOnly && menu.hasSelection
-        onTriggered: menu.editor.remove(menu.editor.selectionStart, menu.editor.selectionEnd)
+        enabled: !root.editor.readOnly && root.hasSelection
+        onTriggered: root.editor.remove(root.editor.selectionStart, root.editor.selectionEnd)
     }
 
     Line {
-        visible: !menu.editor.readOnly
+        visible: !root.editor.readOnly
         height: visible ? implicitHeight : 0
     }
 
     Entry {
         text: qsTr("Select All")
         icon.name: "edit-select-all"
-        enabled: menu.editor.length > 0
-        onTriggered: menu.editor.selectAll()
+        enabled: root.editor.length > 0
+        onTriggered: root.editor.selectAll()
     }
 }

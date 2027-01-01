@@ -46,7 +46,7 @@ Item {
         actions: [
             SortBox {
                 id: sorting
-                visible: list.count > 1
+                visible: packages.count > 1
                 list: "aur"
                 defaultOrder: AurClient.RelevanceOrder
                 options: [
@@ -71,7 +71,7 @@ Item {
     }
 
     PageList {
-        id: list
+        id: packages
         visible: Backend.aurEnabled
         anchors.top: pageHeader.bottom
         anchors.topMargin: 14
@@ -80,15 +80,15 @@ Item {
         model: root.aur.sorted(root.searching ? root.aur.results : root.aur.installed, sorting.order, sorting.reversed)
 
         delegate: AurRow {
-            width: list.rowWidth
+            width: packages.rowWidth
             showVersion: !root.searching
             onClicked: root.openAur(modelData)
         }
     }
 
     EmptyState {
-        visible: Backend.aurEnabled && list.count === 0
-        anchors.centerIn: list
+        visible: Backend.aurEnabled && packages.count === 0
+        anchors.centerIn: packages
         busy: root.aur.searching
         title: !busy && root.aur.error.length === 0 && !root.searching && root.aur.checkingUpdates
             ? qsTr("Looking up your AUR packages…") : ""

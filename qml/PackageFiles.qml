@@ -52,7 +52,7 @@ Column {
     }
 
     Muted {
-        id: count
+        id: total
         visible: root.files.length > 0
         text: qsTr("%1 of %2").arg(root.shown.length).arg(root.files.length)
     }
@@ -60,7 +60,7 @@ Column {
     ListView {
         visible: root.files.length > 0
         width: parent.width
-        height: root.height - filter.height - count.height - 2 * root.spacing
+        height: root.height - filter.height - total.height - 2 * root.spacing
             - (status.visible ? status.height + root.spacing : 0)
             - (download.visible ? download.height + root.spacing : 0)
         clip: true

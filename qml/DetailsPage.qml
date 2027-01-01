@@ -200,6 +200,8 @@ ScrollPage {
             model: root.tagsOf(root.pkgName, Backend.tags.revision)
 
             TagPill {
+                id: tagPill
+
                 required property appTag modelData
 
                 implicitHeight: 32
@@ -209,7 +211,7 @@ ScrollPage {
                 icon: modelData.icon
 
                 TapHandler {
-                    onTapped: tagEditor.edit(modelData.name)
+                    onTapped: tagEditor.edit(tagPill.modelData.name)
                 }
 
                 HoverHandler {
