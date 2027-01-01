@@ -3,6 +3,7 @@
 
 #include "clones.hpp"
 #include "gitprojects.hpp"
+#include "history.hpp"
 
 #include <QHash>
 #include <QList>
@@ -137,6 +138,8 @@ class CloneClient : public QObject {
     void progressChanged();
     void lastFolderChanged();
     void errorChanged();
+    /// What was done, or could not be, for the history.
+    void done(const HistoryRun& run);
 
  private:
     struct Job {
@@ -164,6 +167,10 @@ class CloneClient : public QObject {
     };
 
     void setError(const QString& error);
+    /// Says why the clone or update of `path` did not work out, here and in the history.
+    void fail(const QString& path, const QString& error);
+    /// For the history, from the record.
+    [[nodiscard]] HistoryItem historyItem(const QString& path) const;
     bool change(const std::function<void(gitprojects::Record&)>& change);
     void queue(const Job& job);
     void next();

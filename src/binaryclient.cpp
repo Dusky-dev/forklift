@@ -99,6 +99,19 @@ const binaries::Program* match(const QList<binaries::Program>& programs, const Q
     return program.isEmpty() && programs.size() == 1 ? &programs.first() : nullptr;
 }
 
+HistoryItem historyItem(const Binary& binary) {
+    const auto source = appimage::sourceFromValue(binary.source);
+    HistoryItem item;
+    item.kind    = u"program"_s;
+    item.name    = binary.path;
+    item.title   = baseName(binary.path);
+    item.summary = displayPath(binary.path);
+    item.source  = item.kind;
+    item.version = binary.release;
+    item.page    = source ? source->page() : QString();
+    return item;
+}
+
 }  // namespace
 
 BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binaries"_s, u"binaries/lastUpdateCheck"_s) {
@@ -112,8 +125,12 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
     connect(&m_download, &AssetDownload::progressChanged, this, &BinaryClient::progressChanged);
     connect(&m_download, &AssetDownload::finished, this, [this](const QString& path, const QByteArray&, const QString& error) {
         if (path.isEmpty()) {
-            discard();
-            setError(error);
+            if (error.isEmpty()) {
+                discard();  // the user stopped it
+                setError({});
+            } else {
+                fail(error);
+            }
             return;
         }
         emit fetchChanged();  // not downloading any more
@@ -124,11 +141,11 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
         const auto made     = m_wrapping.result();
         const auto package  = m_package;
         const bool verified = m_verified;
-        discard();
         if (made) {
+            discard();
             emit packaged(m_packagePath, *made, package, verified);
         } else {
-            setError(made.error());
+            fail(made.error());
         }
     });
     connect(&m_scanning, &QFutureWatcher<System>::finished, this, [this] {
@@ -169,6 +186,16 @@ void BinaryClient::setError(const QString& error) {
     if (std::exchange(m_error, error) != error) {
         emit errorChanged();
     }
+}
+
+void BinaryClient::fail(const QString& error) {
+    auto run = HistoryRun::failure(tr("Install or update %1").arg(m_subject), error);
+    for (const auto& binary : std::as_const(m_updating)) {
+        run.missed << historyItem(binary);
+    }
+    discard();
+    setError(error);
+    emit done(run);
 }
 
 void BinaryClient::clearError() {
@@ -339,14 +366,12 @@ void BinaryClient::cancelFetch() {
 void BinaryClient::onUnpacked(const binaries::Contents& contents) {
     const auto file = m_subject;
     if (contents.programs.isEmpty()) {
-        discard();
-        setError(contents.foreign ? tr("%1 has no program for this kind of computer (x86_64).").arg(file)
+        fail(contents.foreign ? tr("%1 has no program for this kind of computer (x86_64).").arg(file)
                                   : tr("%1 has no program in it, or cannot be read.").arg(file));
         return;
     }
     const auto missing = [this, &file](const QString& name) {
-        discard();
-        setError(tr("%1 has no program called %2, so nothing was updated.").arg(file, name));
+        fail(tr("%1 has no program called %2, so nothing was updated.").arg(file, name));
     };
     if (!m_package.name.isEmpty()) {
         QList<std::pair<QString, gitprojects::Package::Program>> files;
@@ -377,8 +402,7 @@ void BinaryClient::onUnpacked(const binaries::Contents& contents) {
         // there is no review to show what it finds, so it comes first
         m_scan.start(m_work, [this, files, file] {
             if (const auto hits = m_scan.hits(); !hits.isEmpty()) {
-                discard();
-                setError(tr("The malware scan recognised %1 in %2, so nothing was updated. If you are sure that it is a false alarm, install it again from the link of the project.")
+                fail(tr("The malware scan recognised %1 in %2, so nothing was updated. If you are sure that it is a false alarm, install it again from the link of the project.")
                              .arg(hits.join(u", "_s), file));
                 return;
             }
@@ -478,10 +502,21 @@ void BinaryClient::wrap(const QList<std::pair<QString, gitprojects::Package::Pro
 void BinaryClient::put(const QList<std::pair<QString, Binary>>& files) {
     QList<Binary> done;
     QString failed;
+    auto run          = HistoryRun::now();
+    const auto before = projectrecord::read().value_or(Record()).binaries;
     for (auto [from, entry] : files) {
+        auto item = historyItem(entry);
         if (!binaries::place(from, entry.path)) {
             failed = tr("%1 could not be written.").arg(displayPath(entry.path));
+            run.missed << item;
+            run.failures << HistoryFailure{.title = tr("Install or update %1").arg(item.title), .reason = failed, .output = {}};
             break;
+        }
+        if (const auto old = std::ranges::find(before, entry.path, &Binary::path); old != before.end()) {
+            item.previous = old->release;
+            run.updated << item;
+        } else {
+            run.added << item;
         }
         entry.stamp = binaries::stamp(entry.path);
         done << entry;
@@ -497,6 +532,7 @@ void BinaryClient::put(const QList<std::pair<QString, Binary>>& files) {
     if (saved && !failed.isEmpty()) {
         setError(failed);
     }
+    emit this->done(run);
 }
 
 void BinaryClient::endReview() {
@@ -619,10 +655,19 @@ void BinaryClient::remove(const QString& path) {
     if (!std::ranges::contains(m_tracked, path, &BinaryItem::path) || isSystem(path)) {
         return;
     }
+    const auto binaries = projectrecord::read().value_or(Record()).binaries;
+    const auto known    = std::ranges::find(binaries, path, &Binary::path);
+    auto run            = HistoryRun::now();
     if (!QFile::remove(path)) {
         setError(tr("%1 could not be deleted.").arg(displayPath(path)));
+        run = HistoryRun::failure(tr("Remove %1").arg(baseName(path)), m_error);
         refresh();
+        emit done(run);
         return;
     }
+    if (known != binaries.end()) {
+        run.removed << historyItem(*known);
+    }
     unlink(path);
+    emit done(run);
 }

@@ -132,6 +132,8 @@ class Transaction : public QObject {
     QString planError() const { return m_planError; }
     /// The output, one row per line ("display" role), capped to the last MAX_LOG_LINES.
     QAbstractItemModel* log() { return &m_log; }
+    /// The last `lines` lines of it.
+    QString logEnd(qsizetype lines) const;
     QString lastLine() const { return m_lastLine; }
     bool success() const { return m_success; }
     /// A plain explanation for well-known failures; empty when only the log can tell.
@@ -250,6 +252,7 @@ class Transaction : public QObject {
     QString m_lastLine;
     bool m_helperStarted = false;  ///< pkexec let the helper through: a 126 or 127 is then not a refusal
     QStringList m_scanHits;
+    bool m_interrupted = false;  ///< the user stopped it
     bool m_scans = false;  ///< paru runs makepkg through the scanner
     QString m_failureReason;
     bool m_success                = false;

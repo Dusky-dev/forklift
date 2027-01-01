@@ -92,6 +92,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     connect(&m_transaction, &Transaction::stateChanged, this, &Backend::findSecondCopies);
     connect(&m_transaction, &Transaction::stateChanged, this, &Backend::rememberBefore);
     connect(&m_transaction, &Transaction::finished, this, [this](bool success) {
+        recordEnd(success);
         if (success && m_transaction.kind() == Transaction::InstallFile) {
             if (const auto built = m_git.installed(); !built.isEmpty()) {
                 m_source.installed(built);
@@ -118,6 +119,11 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             reload();
         }
     });
+    connect(&m_appImages, &AppImageClient::done, this, &Backend::recordDone);
+    connect(&m_binaries, &BinaryClient::done, this, &Backend::recordDone);
+    connect(&m_clones, &CloneClient::done, this, &Backend::recordDone);
+    connect(&m_git, &GitClient::done, this, &Backend::recordDone);
+    connect(&m_source, &SourceClient::done, this, &Backend::recordDone);
     connect(&m_flatpak, &FlatpakClient::changed, this, &Backend::recordFlatpaks);
     connect(&m_python, &PythonClient::changed, this, &Backend::recordPython);
     connect(&m_flatpak, &FlatpakClient::changed, this, &Backend::prunePendingFlatpak);
@@ -905,9 +911,11 @@ void Backend::updatePython(const QStringList& keys) {
     }
     QList<PythonPackage> packages;
     QList<PlanEntry> plan;
+    m_updatingPython.clear();
     for (const auto& update : m_python.updates()) {
         if (m_pythonEnabled && keys.contains(update.key)) {
             packages << m_python.package(update.key);
+            m_updatingPython << update.key;
             plan.append({update.name, update.latest.isEmpty() ? tr("newest commit") : update.latest, true, false, true});
         }
     }
@@ -942,6 +950,10 @@ void Backend::prunePendingPython() {
 
 void Backend::updateFlatpaks() {
     if (m_flatpakEnabled && ready()) {
+        m_updatingFlatpaks.clear();
+        for (const auto& update : m_flatpak.updates()) {
+            m_updatingFlatpaks << update.ref;
+        }
         m_transaction.prepareFlatpak(Transaction::FlatpakUpdate, {}, {u"update"_s, u"--noninteractive"_s});
     }
 }
@@ -968,6 +980,7 @@ bool Backend::updateChosenFlatpaks() {
     } else {
         refs.removeDuplicates();
         names.removeDuplicates();
+        m_updatingFlatpaks = refs;
         m_transaction.prepareFlatpak(Transaction::FlatpakUpdate, names, QStringList{u"update"_s, u"--noninteractive"_s} + refs);
     }
     return true;
@@ -1289,34 +1302,89 @@ void Backend::applyPending() {
     }
 }
 
+void Backend::beginQueue() {
+    m_queue = QDateTime::currentMSecsSinceEpoch();
+}
+
 void Backend::rememberBefore() {
     if (m_transaction.state() != Transaction::Running) {
         return;
     }
+    m_operation     = m_queue != 0 ? m_queue : QDateTime::currentMSecsSinceEpoch();
     const auto kind = m_transaction.kind();
     switch (kind) {
     case Transaction::Install:
     case Transaction::Remove:
+    case Transaction::Upgrade:
     case Transaction::Apply:
     case Transaction::AurInstall:
     case Transaction::InstallNeeded:
     case Transaction::InstallFile: {
-        const auto requested = m_transaction.requested();
-        // paru is also given the dependencies, which are not in the queue
-        const bool ofQueue = std::ranges::any_of(requested, [this](const QString& name) { return isAurPending(name); });
+        // what an update was given is what it leaves out
+        const auto requested = kind == Transaction::Upgrade ? QStringList() : m_transaction.requested();
         // the last operation may not have been compared yet
         if (!m_packagesBefore) {
-            m_packagesBefore = PackagesBefore{.list = m_list, .requested = {}};
+            m_packagesBefore      = PackagesBefore{.list = m_list, .requested = {}, .wanted = {}, .doubtful = {}};
+            m_packagesBefore->run = m_operation;
         }
+        m_packagesBefore->nextRun = m_operation;
         m_packagesBefore->requested += requested;
         m_packagesBefore->requested += m_transaction.replacements();
-        m_packagesBefore->ofQueue  = ofQueue;
         m_packagesBefore->fromAur  = kind == Transaction::AurInstall;
         m_packagesBefore->removing = kind == Transaction::Remove || kind == Transaction::Apply;
+        m_packagesBefore->wanted.clear();
+        const auto want = [&](const QString& name, const QString& version) {
+            const auto* known = m_list.find(name);
+            auto item = known != nullptr ? historyItem(*known, requested) : HistoryItem();
+            if (known == nullptr) {
+                item.kind   = u"package"_s;
+                item.name   = name;
+                item.title  = name;
+                item.source = kind == Transaction::AurInstall ? u"aur"_s : item.kind;
+            }
+            item.previous  = item.version;
+            item.version   = version;
+            item.requested = true;
+            m_packagesBefore->wanted << item;
+        };
+        for (const auto& entry : m_transaction.plan()) {
+            if (entry.requested || kind == Transaction::Upgrade) {
+                want(entry.name, entry.removing ? QString() : entry.version);
+            }
+        }
+        if (m_packagesBefore->wanted.isEmpty()) {
+            for (const auto& name : requested) {
+                want(name, {});
+            }
+        }
         break;
     }
     case Transaction::FlatpakApply:
-        m_flatpaksBefore.clear();
+    case Transaction::FlatpakUpdate: rememberFlatpaks(); break;
+    case Transaction::PythonRemove:
+    case Transaction::PythonUpdate:
+    case Transaction::PythonApply: rememberPython(); break;
+    default: break;
+    }
+}
+
+void Backend::rememberFlatpaks() {
+    ItemsBefore before{.items = {}, .environments = {}, .run = m_operation};
+    if (m_transaction.kind() == Transaction::FlatpakUpdate) {
+        for (const auto& update : m_flatpak.updates()) {
+            if (m_updatingFlatpaks.contains(update.ref)) {
+                HistoryItem item;
+                item.kind      = u"flatpak"_s;
+                item.name      = update.id;
+                item.title     = update.title;
+                item.source    = item.kind;
+                item.version   = update.version;
+                item.previous  = update.installedVersion;
+                item.requested = update.isApp;
+                before.items.append({item, update.ref, QueuedBefore::Update});
+            }
+        }
+    } else {
         for (const auto& app : std::as_const(m_pending.flatpak)) {
             const auto known = m_flatpak.app(app.id, app.key);
             HistoryItem item;
@@ -1325,69 +1393,151 @@ void Backend::rememberBefore() {
             item.title   = app.title;
             item.summary = known.summary;
             item.source  = item.kind;
-            item.version = known.installedVersion;
-            m_flatpaksBefore.append({item, app.key, app.removal()});
+            item.version = app.removal() ? known.installedVersion : known.version;
+            before.items.append({item, app.key, app.removal() ? QueuedBefore::Remove : QueuedBefore::Add});
         }
-        break;
-    case Transaction::PythonRemove:
-    case Transaction::PythonApply:
-        m_pythonBefore.clear();
-        for (const auto& entry : std::as_const(m_pending.python)) {
-            if (entry.action == "update"_L1) {
-                continue;
+    }
+    m_flatpaksBefore = std::move(before);
+}
+
+void Backend::rememberPython() {
+    ItemsBefore before{.items = {}, .environments = {}, .run = m_operation};
+    const auto update = [&before](const PythonPackage& package, const QString& latest) {
+        HistoryItem item;
+        item.kind     = u"python"_s;
+        item.name     = python::normalized(package.name);
+        item.title    = package.name;
+        item.summary  = package.summary;
+        item.source   = package.origin;
+        item.version  = latest;
+        item.previous = package.version;
+        item.place    = package.location;
+        before.items.append({item, package.key, QueuedBefore::Update});
+    };
+    if (m_transaction.kind() == Transaction::PythonUpdate) {
+        const auto updates = m_python.updates();
+        for (const auto& key : std::as_const(m_updatingPython)) {
+            const auto known = std::ranges::find(updates, key, &PythonUpdate::key);
+            update(m_python.package(key), known != updates.end() ? known->latest : QString());
+        }
+        m_pythonBefore = std::move(before);
+        return;
+    }
+    for (const auto& entry : std::as_const(m_pending.python)) {
+        if (!entry.environment.isEmpty()) {
+            const auto app  = m_python.host(entry.environment);
+            const bool take = entry.action == "take"_L1;
+            if (!before.environments.contains(entry.environment)) {
+                before.environments.insert(entry.environment, m_python.parts(entry.environment));
             }
-            if (!entry.environment.isEmpty()) {
-                const auto app  = m_python.host(entry.environment);
-                const bool take = entry.action == "take"_L1;
-                HistoryItem item;
-                item.kind        = u"python"_s;
-                item.name        = entry.key.sliced(entry.environment.size() + 1);
-                item.title       = tr("%1 in %2").arg(entry.name, entry.app);
-                item.summary     = entry.summary;
-                item.source      = entry.origin;
-                item.version     = m_python.part(entry.environment, item.name).version;
-                item.environment = entry.environment;
-                // as it was asked for, which may have been a certain version
-                const auto asked = std::ranges::find_if(app.with, [&item](const QString& other) {
-                    const auto known = python::parseRequirement(other);
-                    return known && known->key == item.name;
-                });
-                item.request = !take || asked == app.with.end() ? entry.name : *asked;
-                m_pythonBefore.append({item, entry.key, take});
-                continue;
-            }
-            const bool removal = entry.action == "remove"_L1;
-            if (!removal && entry.action != "install"_L1) {
-                continue;  // it stays installed
-            }
-            const auto package = m_python.package(entry.key);
             HistoryItem item;
-            item.kind    = u"python"_s;
-            item.name    = removal ? python::normalized(package.name) : entry.key.sliced(1);
-            item.title   = entry.name;
-            item.summary = entry.summary;
-            item.source  = entry.origin;
-            item.version = package.version;
-            if (removal) {
-                item.place = package.location;
-                QStringList kept;
-                for (const auto& other : m_python.packages()) {
-                    const bool stays = !std::ranges::any_of(m_pending.python, [&other](const PendingPython& pending) { return pending.action == "remove"_L1 && pending.key == other.key; });
-                    if (stays && python::normalized(other.name) == item.name) {
-                        kept << other.location;
-                    }
+            item.kind        = u"python"_s;
+            item.name        = entry.key.sliced(entry.environment.size() + 1);
+            item.title       = tr("%1 in %2").arg(entry.name, entry.app);
+            item.summary     = entry.summary;
+            item.source      = entry.origin;
+            item.version     = m_python.part(entry.environment, item.name).version;
+            item.environment = entry.environment;
+            if (entry.action == "update"_L1) {
+                item.previous = item.version;
+                item.version  = m_python.environments()->latest(entry.environment, item.name);
+                before.items.append({item, entry.key, QueuedBefore::Update});
+                continue;
+            }
+            // as it was asked for, which may have been a certain version
+            const auto asked = std::ranges::find_if(app.with, [&item](const QString& other) {
+                const auto known = python::parseRequirement(other);
+                return known && known->key == item.name;
+            });
+            item.request = !take || asked == app.with.end() ? entry.name : *asked;
+            before.items.append({item, entry.key, take ? QueuedBefore::Remove : QueuedBefore::Add});
+            continue;
+        }
+        const bool removal = entry.action == "remove"_L1;
+        const auto package = m_python.package(entry.key);
+        HistoryItem item;
+        item.kind    = u"python"_s;
+        item.name    = removal ? python::normalized(package.name) : entry.key.sliced(1);
+        item.title   = entry.name;
+        item.summary = entry.summary;
+        item.source  = entry.origin;
+        item.version = package.version;
+        if (!removal && entry.action != "install"_L1) {
+            item.place = package.location;
+            if (entry.action == "move"_L1) {
+                item.previous = item.source;
+                item.version  = u"uv"_s;
+                item.source   = item.version;
+            }
+            before.items.append({item, entry.key, QueuedBefore::Keep});
+            continue;
+        }
+        if (removal) {
+            item.place = package.location;
+            QStringList kept;
+            for (const auto& other : m_python.packages()) {
+                const bool stays = !std::ranges::any_of(m_pending.python, [&other](const PendingPython& pending) { return pending.action == "remove"_L1 && pending.key == other.key; });
+                if (stays && python::normalized(other.name) == item.name) {
+                    kept << other.location;
                 }
-                item.kept = kept.join(u'\n');
             }
-            // only an app has an environment of its own to be installed into
-            if (removal && (entry.origin == "uv"_L1 || entry.origin == "pipx"_L1)) {
-                item.request = !package.request.isEmpty() ? package.request : package.address.isEmpty() ? package.name : QString();
-            }
-            m_pythonBefore.append({item, entry.key, removal});
+            item.kept = kept.join(u'\n');
+        }
+        // only an app has an environment of its own to be installed into
+        if (removal && (entry.origin == "uv"_L1 || entry.origin == "pipx"_L1)) {
+            item.request = !package.request.isEmpty() ? package.request : package.address.isEmpty() ? package.name : QString();
+        }
+        before.items.append({item, entry.key, removal ? QueuedBefore::Remove : QueuedBefore::Add});
+    }
+    m_pythonBefore = std::move(before);
+}
+
+void Backend::recordEnd(bool success) {
+    const auto kind = m_transaction.kind();
+    switch (kind) {
+    case Transaction::RateMirrors:
+    case Transaction::RefreshFiles:
+    case Transaction::MarkExplicit:
+    case Transaction::MarkDependency:
+    case Transaction::FlatpakSetup: return;  // no app was to change
+    case Transaction::BuildSource:
+        if (success) {
+            return;  // what was built is installed next
         }
         break;
     default: break;
     }
+    auto run = HistoryRun::now();
+    run.id   = m_operation;
+    if (!success) {
+        run = HistoryRun::failure(m_transaction.title(), m_transaction.failureReason(), m_transaction.logEnd(80));
+        run.id = m_operation;
+        if (m_packagesBefore && !m_transaction.isFlatpak() && !m_transaction.isPython()) {
+            m_packagesBefore->doubtful += std::exchange(m_packagesBefore->wanted, {});
+        }
+    }
+    run.actions = {m_transaction.title()};
+    if (m_transaction.isFlatpak() && m_flatpaksBefore) {
+        m_flatpaksBefore->success = success;
+    } else if (m_transaction.isPython() && m_pythonBefore) {
+        m_pythonBefore->success = success;
+    } else if (kind == Transaction::RemoveFile) {
+        for (const auto& path : m_transaction.strays()) {
+            HistoryItem item;
+            item.kind    = u"program"_s;
+            item.name    = path;
+            item.title   = QFileInfo(path).fileName();
+            item.summary = path;
+            item.source  = item.kind;
+            (success ? run.removed : run.missed) << item;
+        }
+    }
+    m_history.record(std::move(run));
+}
+
+void Backend::recordDone(HistoryRun run) {
+    run.id = m_gitUpdates.running() ? m_queue : 0;
+    m_history.record(std::move(run));
 }
 
 HistoryItem Backend::historyItem(const Package& package, const QStringList& requested) const {
@@ -1416,14 +1566,24 @@ void Backend::recordPackages() {
     if (!m_packagesBefore || m_reloadQueued) {
         return;
     }
-    HistoryRun run{.time = QDateTime::currentSecsSinceEpoch(), .added = {}, .removed = {}};
+    auto run = HistoryRun::now();
+    run.id   = m_packagesBefore->run;
     for (const auto& package : m_packagesBefore->list.packages()) {
         const auto* now = package.installed() ? m_list.find(package.name) : nullptr;
-        if (package.installed() && (now == nullptr || !now->installed())) {
+        if (!package.installed()) {
+            continue;
+        }
+        if (now == nullptr || !now->installed()) {
             auto item = historyItem(package, m_packagesBefore->requested);
             // an installation only removes what the new package takes the place of
             item.requested = item.requested || !m_packagesBefore->removing;
             run.removed << item;
+        } else if (now->installedVersion != package.installedVersion) {
+            auto item      = historyItem(*now, m_packagesBefore->requested);
+            item.previous  = package.installedVersion;
+            item.requested = true;
+            item.summary.clear();  // there can be hundreds, which are only listed by name
+            run.updated << item;
         }
     }
     for (const auto& package : m_list.packages()) {
@@ -1436,57 +1596,139 @@ void Backend::recordPackages() {
             run.added << item;
         }
     }
-    const bool ofQueue = m_packagesBefore->ofQueue;
+    for (const auto& item : std::as_const(m_packagesBefore->doubtful)) {
+        const auto* before = m_packagesBefore->list.find(item.name);
+        const auto* now    = m_list.find(item.name);
+        if ((before != nullptr ? before->installedVersion : QString()) == (now != nullptr ? now->installedVersion : QString())) {
+            run.missed << item;
+        }
+    }
     if (m_transaction.state() == Transaction::Running) {
-        m_packagesBefore->list = m_list;  // the next operation has begun, and the rest is of that one
+        // the next operation has begun, and the rest is of that one
+        m_packagesBefore->list = m_list;
+        m_packagesBefore->doubtful.clear();
+        m_packagesBefore->run = m_packagesBefore->nextRun;
     } else {
         m_packagesBefore.reset();
     }
-    record(std::move(run), ofQueue);
+    m_history.record(std::move(run));
 }
 
 void Backend::recordFlatpaks() {
-    if (m_flatpaksBefore.isEmpty() || m_flatpak.loading() || !m_flatpak.available() || m_transaction.state() == Transaction::Running) {
+    if (!m_flatpaksBefore || m_flatpak.loading() || !m_flatpak.available() || m_transaction.state() == Transaction::Running) {
         return;
     }
-    HistoryRun run{.time = QDateTime::currentSecsSinceEpoch(), .added = {}, .removed = {}};
-    for (const auto& [item, key, removal] : std::exchange(m_flatpaksBefore, {})) {
-        if (removal && m_flatpak.removeArguments(key).isEmpty()) {
-            run.removed << item;
-        } else if (!removal && m_flatpak.app(item.name, {}).installed) {
-            run.added << item;
+    const auto before = *std::exchange(m_flatpaksBefore, std::nullopt);
+    auto run          = HistoryRun::now();
+    run.id            = before.run;
+    for (const auto& [known, key, change] : before.items) {
+        auto item = known;
+        if (change == QueuedBefore::Update) {
+            const auto version = m_flatpak.installedVersion(key);
+            // an update may keep the version, so after a failure it is not known to be there
+            const bool done = before.success || version != item.previous;
+            if (done && !version.isEmpty()) {
+                item.version = version;
+            }
+            (done ? run.updated : run.missed) << item;
+            continue;
         }
+        const bool removal = change == QueuedBefore::Remove;
+        const bool there   = removal ? !m_flatpak.removeArguments(key).isEmpty() : m_flatpak.app(item.name, {}).installed;
+        (there == removal ? run.missed : removal ? run.removed : run.added) << item;
     }
-    record(std::move(run), true);
+    m_history.record(std::move(run));
 }
 
 void Backend::recordPython() {
-    if (m_pythonBefore.isEmpty() || m_transaction.state() == Transaction::Running || m_python.loading() || m_python.environments()->loading()) {
+    if (!m_pythonBefore || m_transaction.state() == Transaction::Running || m_python.loading() || m_python.environments()->loading()) {
         return;
     }
-    HistoryRun run{.time = QDateTime::currentSecsSinceEpoch(), .added = {}, .removed = {}};
-    for (const auto& [item, key, removal] : std::exchange(m_pythonBefore, {})) {
-        const bool gone = item.environment.isEmpty() ? m_python.package(key).name.isEmpty() : !isBack(item, 0, 0, 0);
-        if (removal && gone) {
-            run.removed << item;
-        } else if (!removal && isBack(item, 0, 0, 0)) {
-            run.added << item;
+    const auto before = *std::exchange(m_pythonBefore, std::nullopt);
+    auto run          = HistoryRun::now();
+    run.id            = before.run;
+    QSet<QString> named;
+    for (const auto& [known, key, change] : before.items) {
+        auto item = known;
+        named.insert(item.environment + u':' + item.name);
+        switch (change) {
+        case QueuedBefore::Add: (isBack(item, 0, 0, 0) ? run.added : run.missed) << item; break;
+        case QueuedBefore::Remove: {
+            const bool gone = item.environment.isEmpty() ? m_python.package(key).name.isEmpty() : !isBack(item, 0, 0, 0);
+            (gone ? run.removed : run.missed) << item;
+            break;
+        }
+        case QueuedBefore::Keep: (before.success ? run.updated : run.missed) << item; break;
+        case QueuedBefore::Update: {
+            QString version;
+            if (!item.environment.isEmpty()) {
+                version = m_python.part(item.environment, item.name).version;
+            } else {
+                // the record of another version is another one
+                for (const auto& package : m_python.packages()) {
+                    if (package.location == item.place && package.origin == item.source && python::normalized(package.name) == item.name) {
+                        version = package.version;
+                    }
+                }
+            }
+            // newer source code can have the same version
+            const bool done = version != item.previous || (before.success && item.version.isEmpty());
+            if (done) {
+                item.version = version;
+            }
+            (done ? run.updated : run.missed) << item;
+            break;
+        }
         }
     }
-    record(std::move(run), true);
-}
-
-void Backend::record(HistoryRun run, bool ofQueue) {
-    if (run.added.isEmpty() && run.removed.isEmpty()) {
-        return;
+    // what else changed in the environments, along with that
+    for (const auto& [environment, old] : before.environments.asKeyValueRange()) {
+        const auto now = m_python.parts(environment);
+        if (old.isEmpty() || now.isEmpty()) {
+            continue;  // it was not read in full
+        }
+        const auto app  = m_python.host(environment);
+        const auto note = [&](QList<HistoryItem>& list, const PythonPart& part, const QString& previous) {
+            if (named.contains(environment + u':' + part.id)) {
+                return;
+            }
+            HistoryItem item;
+            item.kind        = u"python"_s;
+            item.name        = part.id;
+            item.title       = tr("%1 in %2").arg(part.name, app.name);
+            item.source      = app.origin;
+            item.version     = part.version;
+            item.previous    = previous;
+            item.environment = environment;
+            item.requested   = false;
+            list << item;
+        };
+        for (const auto& part : now) {
+            const auto known = std::ranges::find(old, part.id, &PythonPart::id);
+            if (known == old.end()) {
+                note(run.added, part, {});
+            } else if (known->version != part.version) {
+                note(run.updated, part, known->version);
+            }
+        }
+        for (const auto& part : old) {
+            if (!std::ranges::contains(now, part.id, &PythonPart::id)) {
+                note(run.removed, part, {});
+            }
+        }
     }
-    m_history.record(std::move(run), ofQueue && m_queueRecorded);
-    m_queueRecorded = ofQueue;
+    m_history.record(std::move(run));
 }
 
 bool Backend::isBack(const HistoryItem& item, int /*packages*/, int /*flatpaks*/, int /*python*/) const {
     if (item.kind == "flatpak"_L1) {
         return m_flatpak.app(item.name, {}).installed;
+    }
+    if (item.kind == "appimage"_L1) {
+        return std::ranges::contains(m_appImages.apps(), item.name, &AppImageItem::id);
+    }
+    if (item.kind == "program"_L1 || item.kind == "clone"_L1) {
+        return QFileInfo::exists(item.name);
     }
     if (!item.environment.isEmpty()) {
         return m_python.part(item.environment, item.name).role == "added"_L1;
@@ -1517,14 +1759,15 @@ bool Backend::isReturning(const HistoryItem& item) const {
         const auto queued = std::ranges::find(m_pending.python, PendingPython::keyIn(item.environment, item.name), &PendingPython::key);
         return queued != m_pending.python.end() && queued->action != "take"_L1;
     }
-    return m_pending.install.contains(item.name) || std::ranges::contains(m_pending.aur, item.name, &AurPackage::name);
+    return item.kind == "package"_L1 && (m_pending.install.contains(item.name) || std::ranges::contains(m_pending.aur, item.name, &AurPackage::name));
 }
 
 void Backend::putBack(const QList<HistoryItem>& items) {
     QStringList packages;
     QStringList elsewhere;
     for (const auto& item : items) {
-        if (isBack(item, 0, 0, 0) || isReturning(item)) {
+        // AppImages, programs and clones are picked on the page of their project
+        if (isBack(item, 0, 0, 0) || isReturning(item) || item.kind == "appimage"_L1 || item.kind == "program"_L1 || item.kind == "clone"_L1) {
             continue;
         }
         if (item.kind == "flatpak"_L1) {
