@@ -420,6 +420,24 @@ class TestPkgscan : public QObject {
         QVERIFY(!found.contains(QStringLiteral("recent-change")));
     }
 
+    void youngAges() {
+        const auto now = QDateTime::fromSecsSinceEpoch(2'000'000'000);
+        const auto age = [&now](qint64 hours) { return pkgscan::youngAge(now.toSecsSinceEpoch() - hours * 3600, now); };
+        QVERIFY(age(0).contains(u"less than an hour"_s));
+        QVERIFY(age(71).startsWith(u"71 "_s));
+        QCOMPARE(age(72), QString());
+        QCOMPARE(age(-5), QString());  // a clock that is wrong
+        QCOMPARE(pkgscan::youngAge(0, now), QString());
+    }
+
+    void knownDownloads() {
+        const QString sum(64, u'a');
+        const auto found = pkgscan::scanPkgbuild(u"pkgname=x\npkgver=1\nsource=(local.patch app.deb::https://example.org/a-$pkgver.deb https://example.org/b.tar.gz git+https://example.org/c.git)\n"
+                                                 "sha256sums=(%1 %2 SKIP SKIP)\nsource_x86_64=(https://example.org/d.zip)\nsha256sums_x86_64=(%1)\n"_s.arg(sum, QString(64, u'B')));
+        // what is next to the recipe is no download, and SKIP says nothing about the file
+        QCOMPARE(found.downloads, (QList<pkgscan::Download>{{u"app.deb"_s, QString(64, u'b')}, {u"d.zip"_s, sum}}));
+    }
+
     void similarNames() {
         const QStringList known{QStringLiteral("firefox"), QStringLiteral("discord"), QStringLiteral("gtk3"), QStringLiteral("python-requests"), QStringLiteral("vlc")};
         QCOMPARE(pkgscan::similarName(QStringLiteral("firefoxx-bin"), known), QStringLiteral("firefox"));

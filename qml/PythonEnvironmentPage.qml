@@ -54,6 +54,17 @@ ScrollPage {
         return ["", "fits"].includes(client.standing(key, id).state)
     }
 
+    /// What is known against the installed version or its update; empty for nothing.
+    function reported(name: string, version: string, newest: string, revision: int): string {
+        const checks = Backend.python.checks;
+        return checks.reports(name, version).length > 0 ? qsTr("reported as malware")
+            : newest.length > 0 && checks.reports(name, newest).length > 0 ? qsTr("%1 is reported as malware").arg(newest) : "";
+    }
+
+    function youngAge(name: string, newest: string, revision: int): string {
+        return newest.length > 0 ? Backend.youngAge(Backend.python.checks.published(name, newest)) : "";
+    }
+
     function takeable(id: string, revision: int): bool {
         return client.canTake(key, id)
     }
@@ -70,17 +81,20 @@ ScrollPage {
         readonly property string newest: root.newest(modelData.id, root.client.revision)
         readonly property string held: newest.length > 0 ? root.client.heldBackBy(root.key, modelData.id) : ""
         readonly property pythonStanding standing: root.standing(modelData.id, root.client.revision)
+        readonly property string reported: root.reported(modelData.name, modelData.version, newest, Backend.python.checks.revision)
+        readonly property string age: root.youngAge(modelData.name, newest, Backend.python.checks.revision)
         property string about
 
         width: root.width - 2 * Look.pagePadding
         name: modelData.name
         version: modelData.version
         marked: change.length > 0
-        verdict: change === "take" || held.length > 0 ? "" : standing.text
-        verdictState: standing.state
+        verdict: reported.length > 0 ? reported : change === "take" || held.length > 0 ? "" : standing.text
+        verdictState: reported.length > 0 ? "above" : standing.state
         note: change === "take" ? qsTr("will be taken out")
             : change === "update" ? qsTr("will be updated to %1").arg(newest)
             : held.length > 0 ? qsTr("%1 is out, but held back by %2").arg(newest).arg(held)
+            : newest.length > 0 && age.length > 0 ? qsTr("%1 is out (%2)").arg(newest).arg(age)
             : newest.length > 0 ? qsTr("%1 is out").arg(newest) : ""
         extra: change.length > 0 ? "" : about
         action: change.length > 0 ? qsTr("Undo") : root.changeable && root.takeable(modelData.id, root.client.revision) ? qsTr("Take out") : ""
@@ -256,7 +270,7 @@ ScrollPage {
 
             PillButton {
                 // what goes against the requirements files is only updated when asked for by itself
-                readonly property var open: root.newer.filter(part => root.pendingFor(part.id).length === 0)
+                readonly property var open: root.newer.filter(part => root.pendingFor(part.id).length === 0 && root.reported(part.name, part.version, root.newest(part.id, root.client.revision), Backend.python.checks.revision).length === 0)
                 readonly property var waiting: open.filter(part => root.fits(part.id, root.client.revision))
                 visible: root.changeable && waiting.length > 1
                 size: "small"

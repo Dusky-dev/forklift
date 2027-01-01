@@ -3,6 +3,7 @@
 #include "pythonpackages.hpp"
 #include "pythonremoval.hpp"
 #include "pythonchanges.hpp"
+#include "pythonchecks.hpp"
 #include "pythoninstall.hpp"
 #include "pythonenvironments.hpp"
 #include "pythonindex.hpp"
@@ -11,10 +12,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 
 #include <algorithm>
 
@@ -1130,6 +1135,63 @@ class TestPython : public QObject {
         QVERIFY(PythonProject::read("{}", u"x"_s).name.isEmpty());
         const auto links = PythonProject::read("{\"info\": {\"name\": \"a\", \"project_urls\": {\"Changelog\": \"https://example.org/c\", \"Issues\": \"https://example.org/i\", \"Repository\": \"https://example.org/r\"}}}", u"a"_s);
         QCOMPARE(links.homepage, u"https://example.org/r"_s);
+    }
+
+    void reports() {
+        const auto asked   = python::askForReports({{.release = {u"ultralytics"_s, u"8.3.41"_s}, .page = {}, .reports = {}}, {.release = {u"django"_s, u"5.0"_s}, .page = u"next"_s, .reports = {}}});
+        const auto queries = QJsonDocument::fromJson(asked).object().value(u"queries"_s).toArray();
+        QCOMPARE(queries.size(), 2);
+        QCOMPARE(queries.at(0).toObject().value(u"package"_s).toObject(), (QJsonObject{{u"name"_s, u"ultralytics"_s}, {u"ecosystem"_s, u"PyPI"_s}}));
+        QCOMPARE(queries.at(0).toObject().value(u"version"_s).toString(), u"8.3.41"_s);
+        QVERIFY(!queries.at(0).toObject().contains(u"page_token"_s));
+        QCOMPARE(queries.at(1).toObject().value(u"page_token"_s).toString(), u"next"_s);
+
+        // a security hole is no malware
+        const auto answers = python::readReports("{\"results\":[{\"vulns\":[{\"id\":\"GHSA-1\"},{\"id\":\"MAL-2024-1\",\"modified\":\"2024-12-05T00:00:00Z\"}]},{},{\"vulns\":[{\"id\":\"PYSEC-1\"}],\"next_page_token\":\"more\"}]}", 3);
+        QVERIFY(answers.has_value());
+        QCOMPARE(answers->at(0).reports, QStringList{u"MAL-2024-1"_s});
+        QVERIFY(answers->at(1).reports.isEmpty() && answers->at(1).next.isEmpty());
+        QVERIFY(answers->at(2).reports.isEmpty());
+        QCOMPARE(answers->at(2).next, u"more"_s);
+        // an answer that leaves something out could be taken for a clean one
+        QVERIFY(!python::readReports("{\"results\":[{}]}", 2));
+        QVERIFY(!python::readReports("<html>", 1));
+
+        QCOMPARE(python::publishedAt("{\"urls\":[{\"upload_time_iso_8601\":\"2026-12-01T10:00:05.123456Z\"},{\"upload_time_iso_8601\":\"2026-12-01T10:00:00.000000Z\"}]}"),
+            QDateTime(QDate(2026, 12, 1), QTime(10, 0), QTimeZone::UTC).toSecsSinceEpoch());
+        QCOMPARE(python::publishedAt("{}"), 0);
+    }
+
+    void reported() {
+        Computer computer;
+        computer.user({.name = "Bad.Package", .version = "2.0"});
+        computer.user({.name = "mine", .directUrl = "{\"url\":\"file:///home/me/mine\",\"dir_info\":{}}"});
+        const auto packages = computer.scan();
+
+        PythonEnvironment environment;
+        environment.key    = u"/home/me/p/.venv"_s;
+        environment.name   = u"p"_s;
+        PythonPart part;
+        part.id = part.name = u"bad-package"_s;
+        part.version        = u"1.0"_s;
+        PythonPart local;
+        local.id = local.name = u"secret"_s;
+        local.version         = u"1.0"_s;
+        local.indexed         = false;
+        environment.inside    = {part, local};
+
+        // what did not come from an index is not sent anywhere
+        QCOMPARE(python::indexedReleases(packages, {environment}), (QSet<python::Release>{{u"bad-package"_s, u"2.0"_s}, {u"bad-package"_s, u"1.0"_s}}));
+
+        QHash<python::Release, QStringList> reports{{{u"bad-package"_s, u"1.0"_s}, {u"MAL-1"_s}}, {{u"secret"_s, u"1.0"_s}, {u"MAL-2"_s}}};
+        auto found = python::findingsIn(packages, {environment}, reports);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.constFirst(), (PythonFinding{u"bad-package"_s, u"1.0"_s, u"MAL-1"_s, u"p"_s, environment.key, true}));
+        reports = {{{u"bad-package"_s, u"2.0"_s}, {u"MAL-3"_s}}};
+        found   = python::findingsIn(packages, {environment}, reports);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.constFirst().name, u"Bad.Package"_s);
+        QVERIFY(!found.constFirst().project);
     }
 };
 

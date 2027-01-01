@@ -338,6 +338,32 @@ ScrollPage {
             width: checks.width
             text: qsTr("Downloads its sources from: %1").arg(Backend.aur.sourceHosts.join(", "))
         }
+
+        Paragraph {
+            visible: Backend.aur.downloads.length > 0
+            width: checks.width
+            text: qsTr("See what VirusTotal knows about these downloads. It opens virustotal.com with their checksum, and no file is sent:")
+        }
+
+        Flow {
+            visible: Backend.aur.downloads.length > 0
+            width: checks.width
+            spacing: 8
+
+            Repeater {
+                model: Backend.aur.downloads
+
+                Chip {
+                    required property recipeDownload modelData
+
+                    small: true
+                    text: modelData.name.length > 48 ? modelData.name.substring(0, 32) + "…" + modelData.name.slice(-14) : modelData.name
+                    Accessible.role: Accessible.Link
+                    Accessible.name: qsTr("See what VirusTotal knows about %1").arg(modelData.name)
+                    onClicked: Backend.openVirusTotal(modelData.sha256)
+                }
+            }
+        }
     }
 
     Column {

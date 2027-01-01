@@ -7,7 +7,9 @@
 
 void FileScanner::start(const QString& path, const std::function<void()>& done) {
     reset();
+    m_file = path;
     if (!filescan::enabled()) {
+        emit changed();
         if (done) {
             done();
         }
@@ -33,8 +35,9 @@ void FileScanner::reset() {
     if (m_stop) {
         m_stop->store(true);
     }
-    const bool shown = std::exchange(m_stop, nullptr) != nullptr || m_report.scanned || !m_report.note.isEmpty();
+    const bool shown = std::exchange(m_stop, nullptr) != nullptr || m_report.scanned || !m_report.note.isEmpty() || !m_file.isEmpty();
     m_report         = {};
+    m_file.clear();
     if (shown) {
         emit changed();
     }

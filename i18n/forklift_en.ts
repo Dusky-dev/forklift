@@ -210,6 +210,17 @@
     </message>
 </context>
 <context>
+    <name>SettingsSafety</name>
+    <message numerus="yes">
+        <location filename="../qml/SettingsSafety.qml" line="55"/>
+        <source>Something was recognised in %n app(s), see Updates.</source>
+        <translation>
+            <numerusform>Something was recognised in %n app, see Updates.</numerusform>
+            <numerusform>Something was recognised in %n apps, see Updates.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Transaction</name>
     <message numerus="yes">
         <location filename="../src/transaction.cpp" line="96"/>
@@ -309,6 +320,14 @@
 <context>
     <name>UpdatesPage</name>
     <message numerus="yes">
+        <location filename="../qml/UpdatesPage.qml" line="136"/>
+        <source>%n of the ticked update(s) came out in the last 3 days. Malicious versions are usually found within days, so waiting is a little safer.</source>
+        <translation>
+            <numerusform>%n of the ticked updates came out in the last 3 days. Malicious versions are usually found within days, so waiting is a little safer.</numerusform>
+            <numerusform>%n of the ticked updates came out in the last 3 days. Malicious versions are usually found within days, so waiting is a little safer.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <location filename="../qml/UpdatesPage.qml" line="39"/>
         <source>%n update(s) available</source>
         <translation>
@@ -338,6 +357,14 @@
 </context>
 <context>
     <name>pkgscan</name>
+    <message numerus="yes">
+        <location filename="../src/pkgscan.cpp" line="1044"/>
+        <source>%n hour(s) old</source>
+        <translation>
+            <numerusform>%n hour old</numerusform>
+            <numerusform>%n hours old</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <location filename="../src/pkgscan.cpp" line="1049"/>
         <source>It was first submitted %n day(s) ago, so few people have looked at it.</source>

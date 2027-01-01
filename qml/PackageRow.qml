@@ -11,6 +11,10 @@ AbstractButton {
     property string source
     property string trailing
     property color trailingColor: Look.textMuted
+    /// How old the version is, while it is new enough to matter. See Backend.youngAge().
+    property string age
+    /// A word of warning, such as that it is reported as malware.
+    property string alarm
     /// Shows a tick box at the end of the row.
     property bool selectable: false
     property bool selected: false
@@ -35,7 +39,7 @@ AbstractButton {
     signal toggleQueued
 
     implicitHeight: 64
-    Accessible.name: title
+    Accessible.name: [title, alarm, age].filter(part => part.length > 0).join(", ")
     Accessible.description: waitsUntil.length > 0 ? qsTr("Waits until %1").arg(waitsUntil) : ""
 
     Keys.onPressed: event => {
@@ -85,7 +89,7 @@ AbstractButton {
                 spacing: 8
 
                 PlainText {
-                    width: Math.min(implicitWidth, texts.width - badge.width - 8)
+                    width: Math.min(implicitWidth, texts.width - badge.width - 8 - (alarmPill.visible ? alarmPill.width + 8 : 0) - (agePill.visible ? agePill.width + 8 : 0))
                     text: root.title
                     font.pixelSize: Look.fontLead
                     font.weight: Font.DemiBold
@@ -96,6 +100,24 @@ AbstractButton {
                     id: badge
                     anchors.verticalCenter: titleRow.verticalCenter
                     source: root.source
+                }
+
+                Pill {
+                    id: alarmPill
+                    visible: text.length > 0
+                    anchors.verticalCenter: titleRow.verticalCenter
+                    text: root.alarm
+                    color: Look.dangerSoft
+                    ink: Look.danger
+                }
+
+                Pill {
+                    id: agePill
+                    visible: text.length > 0
+                    anchors.verticalCenter: titleRow.verticalCenter
+                    text: root.age
+                    color: Look.warningSoft
+                    ink: Look.warning
                 }
             }
 

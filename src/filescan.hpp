@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -30,6 +31,23 @@ void setEnabled(bool enabled);
 /// cannot look into all of them. Takes from seconds to minutes, so it is not for the GUI thread.
 [[nodiscard]] Report scan(const QString& path, const std::function<bool()>& cancelled = {});
 
+/// Something that was recognised, and in which file.
+struct Hit {
+    QString path;
+    QString name;
+
+    bool operator==(const Hit&) const = default;
+};
+
+struct FilesReport {
+    bool scanned = false;
+    QList<Hit> hits;
+    QString note;  ///< why nothing was scanned
+};
+/// Scans files that are installed already, all of them in one run. They are read as they are, so
+/// the contents of an AppImage need scan(). Takes minutes for many files.
+[[nodiscard]] FilesReport scanFiles(const QStringList& paths, const std::function<bool()>& cancelled = {});
+
 /// The YARA rules of this app.
 [[nodiscard]] QByteArray rules();
 
@@ -40,6 +58,7 @@ void setEnabled(bool enabled);
 struct Output {
     QStringList hits;
     bool limited = false;
+    QList<Hit> files;  ///< the same with the file of each
 };
 [[nodiscard]] Output readOutput(const QByteArray& output);
 

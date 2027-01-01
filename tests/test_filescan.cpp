@@ -28,6 +28,8 @@ class TestFilescan : public QObject {
                                                "/tmp/z: YARA.AUR_2026_rootkit.UNOFFICIAL FOUND\n/tmp/big: Heuristics.Limits.Exceeded.MaxFileSize FOUND\n/tmp/q: OK\n");
         QCOMPARE(read.hits, (QStringList{u"Win.Test.EICAR_HDB-1"_s, u"YARA.AUR_2026_rootkit"_s}));
         QVERIFY(read.limited);
+        QCOMPARE(read.files.size(), 3);
+        QCOMPARE(read.files.constFirst(), (filescan::Hit{u"/tmp/a b: c/x"_s, u"Win.Test.EICAR_HDB-1"_s}));
         QVERIFY(filescan::readOutput({}).hits.isEmpty());
     }
 
@@ -116,6 +118,27 @@ class TestFilescan : public QObject {
             QVERIFY2(report.scanned, qPrintable(report.note));
             QCOMPARE(report.hits, name == "bad"_L1 ? QStringList{u"YARA.AUR_2026_rootkit"_s} : QStringList());
         }
+    }
+
+    void installedFiles() {
+        if (!filescan::available()) {
+            QSKIP("needs clamav");
+        }
+        QTemporaryDir dir;
+        const auto write = [&dir](const QString& name, const QByteArray& text) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const QByteArray stem = "hidden_";
+        write(u"a bad one: x"_s, "x" + stem + "pids y" + stem + "names z" + stem + "inodes");
+        write(u"good"_s, "x");
+        QVERIFY(QFile::link(dir.filePath(u"a bad one: x"_s), dir.filePath(u"link"_s)));
+        const auto report = filescan::scanFiles({dir.filePath(u"good"_s), dir.filePath(u"gone"_s), dir.filePath(u"link"_s), dir.filePath(u"a bad one: x"_s)});
+        QVERIFY2(report.scanned, qPrintable(report.note));
+        QCOMPARE(report.hits, (QList<filescan::Hit>{{dir.filePath(u"a bad one: x"_s), u"YARA.AUR_2026_rootkit"_s}}));
+        QVERIFY(filescan::scanFiles({}).scanned);
+        QVERIFY(!filescan::scanFiles({dir.filePath(u"good"_s)}, [] { return true; }).scanned);
     }
 
  private:

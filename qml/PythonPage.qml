@@ -17,6 +17,7 @@ Item {
     signal openPackage(string key)
     signal openSettings
     signal openEnvironments
+    signal openEnvironment(string key)
     signal openUpdates
 
     // pip leaves no message when it is run in a terminal
@@ -105,6 +106,33 @@ Item {
                 onClicked: root.client.refresh()
             }
         ]
+
+        Notice {
+            visible: !root.client.checks.decided
+            width: pageHeader.width - Look.gutter
+            text: qsTr("Forklift can look up your Python packages in a public list of malware. That sends their names and versions, those in your projects too, to osv.dev, a service run by Google. You can change this under Settings, Sources, Safety.")
+
+            PillButton {
+                size: "small"
+                text: qsTr("Turn on")
+                Accessible.name: qsTr("Look up Python packages in the public list of malware")
+                onClicked: root.client.checks.enabled = true
+            }
+
+            PillButton {
+                size: "small"
+                tone: "soft"
+                text: qsTr("No thanks")
+                onClicked: root.client.checks.enabled = false
+            }
+        }
+
+        MalwareNotices {
+            width: pageHeader.width - Look.gutter
+            recognised: []
+            onOpenPython: key => root.openPackage(key)
+            onOpenEnvironment: key => root.openEnvironment(key)
+        }
 
         Notice {
             visible: root.stranded > 0 && root.kind !== "stranded"

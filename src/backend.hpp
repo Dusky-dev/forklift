@@ -10,6 +10,7 @@
 #include "flatpakclient.hpp"
 #include "gitclient.hpp"
 #include "gitupdates.hpp"
+#include "installedscan.hpp"
 #include "sourceclient.hpp"
 #include "packagemodel.hpp"
 #include "pendingchanges.hpp"
@@ -88,6 +89,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool scannerAvailable READ scannerAvailable NOTIFY revisionChanged FINAL)
     /// Finished files are scanned for malware before they are installed.
     Q_PROPERTY(bool scanFiles READ scanFiles WRITE setScanFiles NOTIFY scanFilesChanged FINAL)
+    /// Looks through the installed apps that are not from the repositories again.
+    Q_PROPERTY(InstalledScan* installedScan READ installedScan CONSTANT FINAL)
     Q_PROPERTY(bool canRateMirrors READ canRateMirrors NOTIFY revisionChanged FINAL)
     Q_PROPERTY(FlatpakClient* flatpak READ flatpak CONSTANT FINAL)
     Q_PROPERTY(UpdateNotice* updateNotice READ updateNotice CONSTANT FINAL)
@@ -165,6 +168,16 @@ class Backend : public QObject {
     bool scannerAvailable() const { return filescan::available(); }
     bool scanFiles() const { return filescan::enabled(); }
     void setScanFiles(bool enabled);
+    InstalledScan* installedScan() { return &m_installedScan; }
+    /// Starts that scan now.
+    Q_INVOKABLE void scanInstalled();
+    /// How old something that came out lately is, such as "5 hours old"; empty when it is not
+    /// that new. `since` is in seconds since the epoch.
+    Q_INVOKABLE static QString youngAge(qint64 since) { return pkgscan::youngAge(since, QDateTime::currentDateTimeUtc()); }
+    /// Opens the page of VirusTotal about a file with this SHA-256. The file stays here.
+    Q_INVOKABLE static void openVirusTotal(const QString& sha256);
+    /// The same for a file, whose checksum is worked out first.
+    Q_INVOKABLE void openVirusTotalFor(const QString& path);
     FlatpakClient* flatpak() { return &m_flatpak; }
     bool flatpakEnabled() const { return m_flatpakEnabled; }
     void setFlatpakEnabled(bool enabled);
@@ -463,6 +476,8 @@ class Backend : public QObject {
     CloneClient m_clones;
     GitUpdates m_gitUpdates{{.appImages = m_appImages, .binaries = m_binaries, .clones = m_clones, .git = m_git, .source = m_source}};
     PythonClient m_python;
+    InstalledScan m_installedScan;
+    QTimer m_rescan;
     std::unique_ptr<QTemporaryDir> m_pythonScratch;
     QStringList m_flippedPythonUpdates;  ///< ticked or unticked by hand
     Transaction m_transaction;

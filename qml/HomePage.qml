@@ -9,6 +9,10 @@ ScrollPage {
     signal openPackage(string name)
     signal browse
     signal showUpdates
+    signal openPython(string key)
+    signal openEnvironment(string key)
+    signal openAppImages
+    signal openGit
 
     // These names come from pkglist.yaml; static qsTr calls let lupdate
     // extract them. Unknown future categories keep their original name.
@@ -91,6 +95,15 @@ ScrollPage {
                 }
             }
         }
+    }
+
+    MalwareNotices {
+        width: parent.width
+        onOpenPackage: name => root.openPackage(name)
+        onOpenPython: key => root.openPython(key)
+        onOpenEnvironment: key => root.openEnvironment(key)
+        onOpenAppImages: root.openAppImages()
+        onOpenGit: root.openGit()
     }
 
     Rectangle {

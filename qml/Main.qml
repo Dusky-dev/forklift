@@ -653,6 +653,10 @@ ApplicationWindow {
             onOpenPackage: name => root.openPackage(name)
             onBrowse: root.show("browse")
             onShowUpdates: root.show("updates")
+            onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
+            onOpenEnvironment: key => root.openPage(pythonEnvironmentPage, {"key": key})
+            onOpenAppImages: root.show("appimage")
+            onOpenGit: root.show("git")
         }
     }
     Component {
@@ -681,6 +685,7 @@ ApplicationWindow {
             onOpenFlatpak: appId => root.openPage(flatpakDetailsPage, {"appId": appId, "copy": ""})
             onOpenAppImages: root.show("appimage")
             onOpenPython: key => root.openPage(pythonDetailsPage, {"key": key})
+            onOpenEnvironment: key => root.openPage(pythonEnvironmentPage, {"key": key})
             onOpenGit: root.show("git")
             onOpenPackage: name => root.openPackage(name)
         }
@@ -786,6 +791,7 @@ ApplicationWindow {
             onOpenPackage: key => root.openPage(pythonDetailsPage, {"key": key})
             onOpenUpdates: root.show("updates")
             onOpenEnvironments: root.openPage(pythonEnvironmentsPage, {})
+            onOpenEnvironment: key => root.openPage(pythonEnvironmentPage, {"key": key})
         }
     }
     Component {
