@@ -652,6 +652,8 @@ ApplicationWindow {
         BrowsePage {
             query: search.text
             onOpenPackage: name => root.openPackage(name)
+            onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
+            onShowAllAur: root.show("aur")
         }
     }
     Component {

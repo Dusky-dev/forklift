@@ -1016,53 +1016,6 @@
         <translation>每個更新都會基於新的 PKGBUILD 建置。更新前請開啟軟體包進行審查。</translation>
     </message>
     <message>
-        <location filename="../qml/AurPage.qml" line="85"/>
-        <source>%1, held back</source>
-        <translation>%1，已暫緩</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="87"/>
-        <source>%1 → newest commit</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="89"/>
-        <source>Installed</source>
-        <translation>已安裝</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="90"/>
-        <source>In the repositories</source>
-        <translation>軟體庫中提供</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="91"/>
-        <source>Out of date</source>
-        <translation>已過時</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../qml/AurPage.qml" line="92"/>
-        <source>%1 · %n vote(s)</source>
-        <translation>
-            <numerusform>%1 · %n 票</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="96"/>
-        <source>Version %1 is held back in pacman.conf</source>
-        <translation>版本 %1 在 pacman.conf 中被暫緩</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="97"/>
-        <source>Update from %1 to the newest commit of its source</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="98"/>
-        <source>Update from %1 to %2</source>
-        <translation>從 %1 更新到 %2</translation>
-    </message>
-    <message>
         <location filename="../qml/AurPage.qml" line="112"/>
         <source>Looking up your AUR packages…</source>
         <translation>正在查詢您的 AUR 軟體包…</translation>
@@ -1076,6 +1029,56 @@
         <location filename="../qml/AurPage.qml" line="116"/>
         <source>No AUR packages match “%1”.</source>
         <translation>沒有與“%1”匹配的 AUR 軟體包。</translation>
+    </message>
+</context>
+<context>
+    <name>AurRow</name>
+    <message>
+        <location filename="../qml/AurRow.qml" line="16"/>
+        <source>%1, held back</source>
+        <translation>%1，已暫緩</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="18"/>
+        <source>%1 → newest commit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="20"/>
+        <source>Installed</source>
+        <translation>已安裝</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="21"/>
+        <source>In the repositories</source>
+        <translation>軟體庫中提供</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="22"/>
+        <source>Out of date</source>
+        <translation>已過時</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/AurRow.qml" line="23"/>
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n 票</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="27"/>
+        <source>Version %1 is held back in pacman.conf</source>
+        <translation>版本 %1 在 pacman.conf 中被暫緩</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="28"/>
+        <source>Update from %1 to the newest commit of its source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="29"/>
+        <source>Update from %1 to %2</source>
+        <translation>從 %1 更新到 %2</translation>
     </message>
 </context>
 <context>
@@ -1417,9 +1420,9 @@
         <translation>軟體庫中未找到任何內容。</translation>
     </message>
     <message>
-        <location filename="../qml/BrowsePage.qml" line="388"/>
-        <source>Try the AUR tab for community packages.</source>
-        <translation>試試 AUR 標籤頁中的社群軟體包。</translation>
+        <location filename="../qml/BrowsePage.qml" line="418"/>
+        <source>Community packages, built on your machine. Not reviewed by CachyOS.</source>
+        <translation>社群軟體包，在您的機器上建置。未經 CachyOS 審查。</translation>
     </message>
 </context>
 <context>
