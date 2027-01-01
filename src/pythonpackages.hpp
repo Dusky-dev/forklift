@@ -64,6 +64,7 @@ struct PythonPart {
     QStringList neededBy;  ///< names of others in there
     QList<PythonLink> limits;  ///< the versions they ask for; without a name for those of the project itself
     qint64 size = 0;
+    bool indexed = true;  ///< it came from a package index, and not from a folder, a link or git
 
     bool operator==(const PythonPart&) const = default;
 };

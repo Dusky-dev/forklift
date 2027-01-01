@@ -24,6 +24,15 @@ Sheet {
 
     readonly property string unchecked: qsTr("Anyone can publish on PyPI, and some names are made to look like others. Check that this is the project you mean.")
 
+    readonly property PythonChecks checks: Backend.python.checks
+    readonly property var reports: found ? reportsOf(project, checks.revision) : []
+    readonly property string age: found ? Backend.youngAge(project.published) : ""
+
+    // `revision` only makes the binding ask again after an answer.
+    function reportsOf(project: pythonProject, revision: int): list<string> {
+        return checks.reports(project.name, project.version);
+    }
+
     firstButton: nameField
     onOpened: nameField.selectAll()
     onClosed: root.index.clear()
@@ -127,6 +136,25 @@ Sheet {
 
         Notice {
             width: body.width
+            tone: Notice.Danger
+            text: root.reports.length > 0 ? qsTr("Version %1 is in the public list of malicious packages (%2). Don't install it, unless you know that the report is wrong.").arg(root.project.version).arg(root.reports[0]) : ""
+
+            PillButton {
+                size: "small"
+                text: qsTr("Report")
+                Accessible.name: qsTr("Read the report about %1").arg(root.project.name)
+                onClicked: Qt.openUrlExternally(root.checks.page(root.reports[0]))
+            }
+        }
+
+        Notice {
+            width: body.width
+            tone: Notice.Warning
+            text: root.age.length > 0 && root.reports.length === 0 ? qsTr("The newest version is %1. Malicious versions are usually found and removed within days, so waiting is a little safer.").arg(root.age) : ""
+        }
+
+        Notice {
+            width: body.width
             tone: !root.adding && root.present.name.length > 0 ? Notice.Warning : Notice.Info
             text: !root.found ? ""
                 : root.adding && root.inside.name.length > 0 ? qsTr("Version %1 is in there already.").arg(root.inside.version)
@@ -149,6 +177,7 @@ Sheet {
 
             PillButton {
                 enabled: root.found && (root.adding ? root.inside.name.length === 0 : root.present.name.length === 0 && Backend.python.uvAvailable)
+                tone: root.reports.length > 0 ? "danger" : "primary"
                 text: root.adding ? qsTr("Add") : qsTr("Install")
                 onClicked: {
                     if (root.adding)

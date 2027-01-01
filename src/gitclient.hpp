@@ -83,6 +83,7 @@ struct PackageReview {
     Q_PROPERTY(QString file MEMBER file FINAL)
     Q_PROPERTY(QString page MEMBER page FINAL)
     Q_PROPERTY(QString release MEMBER release FINAL)
+    Q_PROPERTY(QString sha256 MEMBER sha256 FINAL)
     Q_PROPERTY(bool fromSource MEMBER fromSource FINAL)
     Q_PROPERTY(bool wrapped MEMBER wrapped FINAL)
     Q_PROPERTY(QStringList strays MEMBER strays FINAL)
@@ -107,6 +108,7 @@ struct PackageReview {
     QString file;     ///< its name in the release
     QString page;     ///< "github.com/owner/repo"
     QString release;
+    QString sha256;           ///< of the file as it was downloaded; empty when it was made here
     bool fromSource = false;  ///< it was built on this computer
     bool wrapped    = false;  ///< Forklift made it around programs of the release
     QStringList strays;       ///< files without a package that have to go for it, or would be started in its place

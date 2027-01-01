@@ -6,9 +6,11 @@ Column {
     id: root
 
     required property FileScanner scan
+    /// Of the file, when others can have the same one; empty for what was made on this computer.
+    property string sha256
 
     // not by what the notices show: they are hidden for as long as this is
-    visible: result.text.length > 0 || remark.text.length > 0
+    visible: result.text.length > 0 || remark.text.length > 0 || sha256.length > 0
     spacing: 10
 
     Notice {
@@ -33,5 +35,10 @@ Column {
             text: qsTr("Install ClamAV")
             onClicked: Backend.install("clamav")
         }
+    }
+
+    VirusTotalLink {
+        width: root.width
+        sha256: root.sha256
     }
 }

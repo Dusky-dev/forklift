@@ -55,8 +55,23 @@ struct Finding {
     bool operator==(const Finding&) const = default;
 };
 
+/// A file that a recipe downloads, with the checksum it is compared with.
+struct Download {
+    Q_GADGET
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString sha256 MEMBER sha256 FINAL)
+
+ public:
+    QString name;
+    QString sha256;
+
+    bool operator==(const Download&) const = default;
+};
+
 struct Analysis {
     QList<Finding> findings;
+    /// The downloads that are known by their SHA-256, which tells what the file will be.
+    QList<Download> downloads;
     /// Hosts the sources are downloaded from.
     QStringList hosts;
     /// Files next to the PKGBUILD that run on the machine (install scriptlet, scripts, hooks, units).
@@ -107,6 +122,11 @@ struct LocalFiles {
 /// Whether pacman runs this file as administrator: an install scriptlet or a pacman hook.
 [[nodiscard]] bool runsAsRoot(QStringView file);
 [[nodiscard]] QList<Finding> scanMetadata(const Metadata& meta, const QDateTime& now);
+/// What is younger than this is pointed out: most malicious releases are found within days.
+constexpr qint64 NEW_HOURS = 72;
+/// How old something from `since` (seconds since the epoch) is, such as "5 hours old". Empty
+/// when it is older than NEW_HOURS, or `since` is 0.
+[[nodiscard]] QString youngAge(qint64 since, const QDateTime& now);
 /// Returns the name from `known` that `name` could be mistaken for, or an empty string.
 [[nodiscard]] QString similarName(const QString& name, const QStringList& known);
 

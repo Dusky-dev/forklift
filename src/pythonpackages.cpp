@@ -799,7 +799,7 @@ QList<PythonPart> partsOf(const Site& site, const QString& id, QList<PythonLink>
     QList<PythonPart> parts;
     for (qsizetype i = 0; i < site.packages.size(); ++i) {
         const auto& package = site.packages.at(i);
-        PythonPart part{.id = package.id, .name = package.name, .version = package.version, .summary = package.summary, .role = {}, .neededBy = {}, .limits = {}, .size = package.size};
+        PythonPart part{.id = package.id, .name = package.name, .version = package.version, .summary = package.summary, .role = {}, .neededBy = {}, .limits = {}, .size = package.size, .indexed = package.address.isEmpty()};
         part.role = package.id == id ? u"app"_s : package.requested ? u"added"_s : graph.isReached(i) ? u"needed"_s : u"stray"_s;
         for (const auto& edge : graph.edges()) {
             if (edge.to == i) {

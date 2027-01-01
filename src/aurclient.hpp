@@ -99,6 +99,12 @@ struct ScriptFileForeign {
     QML_VALUE_TYPE(scriptFile)
 };
 
+struct DownloadForeign {
+    Q_GADGET
+    QML_FOREIGN(pkgscan::Download)
+    QML_VALUE_TYPE(recipeDownload)
+};
+
 struct DiffRunForeign {
     Q_GADGET
     QML_FOREIGN(git::DiffRun)
@@ -126,6 +132,8 @@ class AurClient : public QObject {
     Q_PROPERTY(int findingCount READ findingCount NOTIFY findingsChanged FINAL)
     Q_PROPERTY(bool dangerous READ dangerous NOTIFY findingsChanged FINAL)
     Q_PROPERTY(QStringList sourceHosts READ sourceHosts NOTIFY findingsChanged FINAL)
+    /// The files it downloads that are known by their checksum.
+    Q_PROPERTY(QList<pkgscan::Download> downloads READ downloads NOTIFY findingsChanged FINAL)
     /// AUR packages that the packages passed to resolve() need and that are neither installed
     /// nor in a repository, with `neededBy` set.
     Q_PROPERTY(QList<AurPackage> plan READ plan NOTIFY planChanged FINAL)
@@ -174,6 +182,7 @@ class AurClient : public QObject {
         return std::ranges::any_of(m_findings, [](const pkgscan::Finding& f) { return f.severity == pkgscan::Severity::Danger; });
     }
     QStringList sourceHosts() const { return m_recipe.analysis.hosts; }
+    QList<pkgscan::Download> downloads() const { return m_recipe.analysis.downloads; }
     QList<AurPackage> installed() const { return m_installed; }
     QList<AurPackage> updates() const;
     int updateCount() const { return static_cast<int>(std::ranges::count_if(m_installed, &AurPackage::offered)); }

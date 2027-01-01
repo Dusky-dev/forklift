@@ -33,6 +33,14 @@ ScrollPage {
         return Backend.python.removal([key])
     }
 
+    function reportsOf(name: string, version: string, revision: int): list<string> {
+        return Backend.python.checks.reports(name, version)
+    }
+
+    function partVerdict(part: pythonPart, revision: int): string {
+        return Backend.python.checks.reports(part.name, part.version).length > 0 ? qsTr("reported as malware") : ""
+    }
+
     function extendable(key: string, revision: int): bool {
         return Backend.python.canExtend(key)
     }
@@ -166,6 +174,22 @@ ScrollPage {
         visible: text.length > 0
         width: parent.width
         text: root.known ? Backend.python.obstacle(root.pkg.key) : ""
+    }
+
+    Notice {
+        id: reportNotice
+        readonly property var reports: root.reportsOf(root.pkg.name, root.pkg.version, Backend.python.checks.revision)
+
+        width: parent.width
+        tone: Notice.Danger
+        text: root.known && reports.length > 0 ? qsTr("This version is in the public list of malicious packages (%1). If the report is right, remove it and change the passwords and keys on this computer.").arg(reports[0]) : ""
+
+        PillButton {
+            size: "small"
+            text: qsTr("Report")
+            Accessible.name: qsTr("Read the report about %1").arg(root.pkg.name)
+            onClicked: Qt.openUrlExternally(Backend.python.checks.page(reportNotice.reports[0]))
+        }
     }
 
     Notice {
@@ -306,6 +330,8 @@ ScrollPage {
 
                 name: modelData.name
                 version: modelData.version
+                verdict: leaving ? "" : root.partVerdict(modelData, Backend.python.checks.revision)
+                verdictState: "above"
                 note: leaving ? (modelData.neededBy.length > 0 ? qsTr("no longer added by you, but %1 needs it").arg(modelData.neededBy[0]) : qsTr("will be taken out"))
                     : modelData.summary
                 marked: leaving
@@ -363,6 +389,8 @@ ScrollPage {
 
                 name: modelData.name
                 version: modelData.version
+                verdict: root.partVerdict(modelData, Backend.python.checks.revision)
+                verdictState: "above"
                 note: modelData.role === "stray" ? qsTr("nothing in there needs it") : qsTr("for %1").arg(modelData.neededBy.join(", "))
             }
         }

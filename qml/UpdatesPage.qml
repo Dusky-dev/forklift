@@ -15,6 +15,7 @@ Item {
     signal openGit
     signal openAppImages
     signal openPython(string key)
+    signal openEnvironment(string key)
     signal updateSelected(repositories: bool, items: list<aurPackage>, flatpak: bool, python: bool, git: bool)
 
     readonly property list<aurPackage> aurUpdates: Backend.aur.updates
@@ -37,6 +38,26 @@ Item {
     readonly property int chosenTotal: totalCount - noticeCount - skippedTotal
     readonly property bool checkingFlatpak: Backend.flatpakEnabled && (Backend.flatpak.loading || Backend.flatpak.checkingUpdates)
     readonly property bool checking: Backend.checkingUpdates || Backend.aur.checkingUpdates || checkingFlatpak || Backend.python.checkingUpdates || Backend.gitUpdates.checking
+
+    // `revision` only makes the bindings ask again after an answer.
+    function pythonAge(update: pythonUpdate, revision: int): string {
+        return Backend.youngAge(Backend.python.checks.published(update.name, update.latest));
+    }
+
+    function pythonAlarm(update: pythonUpdate, revision: int): string {
+        return Backend.python.checks.reports(update.name, update.latest).length > 0 ? qsTr("Reported as malware") : "";
+    }
+
+    // the version is as old as the last change of its recipe, while the newest source code has no date
+    function aurAge(item: aurPackage): string {
+        return item.newSource ? "" : Backend.youngAge(item.lastModified);
+    }
+
+    // Ticked, and out for so short a time that nobody may have noticed if something is wrong with it
+    readonly property var youngAur: chosenAur().filter(item => aurAge(item).length > 0).map(item => item.name)
+    readonly property var youngPython: pythonUpdates.filter(update => Backend.chosenPythonUpdates.includes(update.key)
+        && pythonAge(update, Backend.python.checks.revision).length > 0).map(update => update.key)
+    readonly property int youngCount: youngAur.length + youngPython.length
 
     function chosenAur(): list<aurPackage> {
         return aurUpdates.filter(item => !Backend.skippedAurUpdates.includes(item.name));
@@ -99,6 +120,31 @@ Item {
 
         UpdateNoticeBox {
             width: pageHeader.width
+        }
+
+        MalwareNotices {
+            width: pageHeader.width
+            onOpenPackage: name => root.openPackage(name)
+            onOpenPython: key => root.openPython(key)
+            onOpenEnvironment: key => root.openEnvironment(key)
+            onOpenAppImages: root.openAppImages()
+            onOpenGit: root.openGit()
+        }
+
+        Notice {
+            width: pageHeader.width
+            text: root.youngCount > 0 ? qsTr("%n of the ticked update(s) came out in the last 3 days. Malicious versions are usually found within days, so waiting is a little safer.", "", root.youngCount) : ""
+
+            PillButton {
+                size: "small"
+                tone: "soft"
+                text: qsTr("Untick")
+                Accessible.name: qsTr("Untick the updates that came out in the last 3 days")
+                onClicked: {
+                    Backend.choosePythonUpdates(root.youngPython, false);
+                    Backend.skipAurUpdates(Backend.skippedAurUpdates.concat(root.youngAur));
+                }
+            }
         }
 
         Notice {
@@ -244,6 +290,7 @@ Item {
                     title: modelData.name
                     summary: modelData.description
                     source: "aur"
+                    age: root.aurAge(modelData)
                     // the AUR names no newer version, only its source has new commits
                     trailing: modelData.newSource ? qsTr("%1 → newest commit").arg(modelData.installedVersion)
                         : modelData.installedVersion + "  →  " + modelData.version
@@ -312,6 +359,8 @@ Item {
                     summary: modelData.refusedBy.name.length > 0 ? qsTr("%1 asks for %2, so pip will probably refuse this alone").arg(modelData.refusedBy.name).arg(modelData.refusedBy.wanted)
                         : modelData.pin.length > 0 ? qsTr("You asked for %1 when you installed it").arg(modelData.pin) : modelData.summary
                     source: modelData.origin
+                    age: root.pythonAge(modelData, Backend.python.checks.revision)
+                    alarm: root.pythonAlarm(modelData, Backend.python.checks.revision)
                     trailing: modelData.latest.length === 0 ? qsTr("%1 → newest commit").arg(modelData.version)
                         : modelData.version + "  →  " + modelData.latest
                     trailingColor: selected ? Look.accent : Look.textMuted

@@ -87,6 +87,7 @@ struct BinaryReview {
     Q_PROPERTY(QString file MEMBER file FINAL)
     Q_PROPERTY(QString page MEMBER page FINAL)
     Q_PROPERTY(QString release MEMBER release FINAL)
+    Q_PROPERTY(QString sha256 MEMBER sha256 FINAL)
     Q_PROPERTY(QList<BinaryChoice> programs MEMBER programs FINAL)
     Q_PROPERTY(QStringList warnings MEMBER warnings FINAL)
 
@@ -94,6 +95,7 @@ struct BinaryReview {
     QString file;  ///< its name in the release; empty when there is no review
     QString page;
     QString release;
+    QString sha256{};  ///< of the file as it was downloaded
     QList<BinaryChoice> programs;
     QStringList warnings;
 };
@@ -244,5 +246,6 @@ class BinaryClient : public QObject {
     QString m_repo;                           ///< of the download
     QString m_work;                           ///< its folder, while there is one
     int m_count     = 0;
+    QString m_sha256;         ///< of the download
     bool m_verified = false;  ///< the download was compared with a checksum
 };

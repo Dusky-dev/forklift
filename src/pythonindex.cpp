@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pythonindex.hpp"
+#include "pythonchecks.hpp"
 #include "pythonrules.hpp"
 
 #include <QJsonArray>
@@ -50,6 +51,7 @@ PythonProject PythonProject::read(const QByteArray& answer, const QString& reque
         project.homepage.clear();
     }
     project.released = root.value("urls"_L1).toArray().at(0).toObject().value("upload_time"_L1).toString().left(10);
+    project.published = python::publishedAt(answer);
     return project;
 }
 

@@ -81,6 +81,7 @@ ScrollPage {
     ScanNotice {
         width: parent.width
         scan: Backend.git.scan
+        sha256: root.info.sha256
     }
 
     Screenshots {

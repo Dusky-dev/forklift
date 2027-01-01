@@ -3,6 +3,7 @@
 
 #include "pythonpackages.hpp"
 #include "pythonchanges.hpp"
+#include "pythonchecks.hpp"
 #include "pythonenvironments.hpp"
 #include "pythonindex.hpp"
 #include "pythonupdates.hpp"
@@ -40,6 +41,8 @@ class PythonClient : public QObject {
     /// False when there was too much to look through all of it.
     Q_PROPERTY(bool codeComplete READ codeComplete NOTIFY codeChanged FINAL)
     Q_PROPERTY(PythonIndex* index READ index CONSTANT FINAL)
+    /// Reports of malware, and how old the newest versions are.
+    Q_PROPERTY(PythonChecks* checks READ checks CONSTANT FINAL)
     /// The environments of projects.
     Q_PROPERTY(PythonEnvironments* environments READ environments CONSTANT FINAL)
 
@@ -69,6 +72,7 @@ class PythonClient : public QObject {
     Q_INVOKABLE QStringList shortPaths(const QStringList& paths) const;
     PythonIndex* index() { return &m_index; }
     PythonEnvironments* environments() { return &m_environments; }
+    PythonChecks* checks() { return &m_checks; }
 
     /// Asks for newer versions once the packages are read, unless that was done in the last hour.
     Q_INVOKABLE void checkUpdates(bool again = false);
@@ -116,6 +120,9 @@ class PythonClient : public QObject {
     Q_INVOKABLE void refresh();
     void clear();
 
+    /// A warning about those of `releases` that are reported as malware, and a note about those
+    /// that came out only now. `releases` is what would be installed, as far as that is known.
+    QStringList warnings(const QList<python::Release>& releases) const;
     /// What updating the packages does, in words.
     QString updateConsequences(const QStringList& keys) const;
 
@@ -131,6 +138,7 @@ class PythonClient : public QObject {
  private:
     void startCheck();
     void collectUpdates();
+    void collectOffered();
     void changeCodeFolders(const QStringList& folders);
     void setPackages(const QList<PythonPackage>& packages);
 
@@ -147,6 +155,7 @@ class PythonClient : public QObject {
     PythonUpdates m_checker;
     PythonIndex m_index;
     PythonEnvironments m_environments;
+    PythonChecks m_checks;
     QList<PythonUpdate> m_updates;
     QElapsedTimer m_sinceCheck;
     bool m_checkAfter  = false;  ///< once the packages are read

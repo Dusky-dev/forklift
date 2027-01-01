@@ -17,6 +17,7 @@ struct PythonProject {
     Q_PROPERTY(QString author MEMBER author FINAL)
     Q_PROPERTY(QString homepage MEMBER homepage FINAL)
     Q_PROPERTY(QString released MEMBER released FINAL)
+    Q_PROPERTY(qint64 published MEMBER published FINAL)
 
  public:
     QString name;
@@ -26,6 +27,7 @@ struct PythonProject {
     QString author;
     QString homepage;
     QString released;  ///< the day of the newest version
+    qint64 published = 0;  ///< the same in seconds since the epoch; 0 when it is not known
 
     bool operator==(const PythonProject&) const = default;
 

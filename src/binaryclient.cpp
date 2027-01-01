@@ -110,12 +110,13 @@ BinaryClient::BinaryClient(QObject* parent) : QObject(parent), m_checker(u"binar
         list();
     });
     connect(&m_download, &AssetDownload::progressChanged, this, &BinaryClient::progressChanged);
-    connect(&m_download, &AssetDownload::finished, this, [this](const QString& path, const QByteArray&, const QString& error) {
+    connect(&m_download, &AssetDownload::finished, this, [this](const QString& path, const QByteArray& sha256, const QString& error) {
         if (path.isEmpty()) {
             discard();
             setError(error);
             return;
         }
+        m_sha256 = QString::fromLatin1(sha256.toHex());
         emit fetchChanged();  // not downloading any more
         m_reading.setFuture(QtConcurrent::run(binaries::unpack, path, m_subject, m_work));
     });
@@ -387,7 +388,7 @@ void BinaryClient::onUnpacked(const binaries::Contents& contents) {
         return;
     }
     m_contents = contents;
-    m_review   = {.file = file, .page = {}, .release = m_pending.release, .programs = {}, .warnings = {}};
+    m_review   = {.file = file, .page = {}, .release = m_pending.release, .sha256 = m_sha256, .programs = {}, .warnings = {}};
     if (const auto source = appimage::sourceFromValue(m_pending.source)) {
         m_review.page = source->page();
     }
