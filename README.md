@@ -65,6 +65,9 @@ settings of its own, so both can be installed.
   the app warns about it, as Arch and CachyOS only support updating everything. When
   another update needs the one that is left out, nothing is updated and the app says which.
   Updates of git projects are listed too but not ticked at first.
+- **Update every few days** holds back an app from the AUR or a git project that gets
+  updates all the time, set on its page or under its "Options". Until the days since its last
+  update are over, an update is greyed out and not ticked, but can still be ticked by hand.
 - **AUR** is opt-in. Search and PKGBUILD review happen in the app; building is
   delegated to `paru`. A package is cloned for the review, and that checkout is
   what gets built, so a later change in the AUR cannot slip in. AUR packages it
@@ -367,6 +370,7 @@ the package database, so they are only done in the app.
 | `src/textsearch.*` | how a search matches: spaces, word order and typos |
 | `src/packagemodel.*` | list model and its search and filters |
 | `src/tagstore.*` | the user's tags and their file |
+| `src/updatepace.*` | apps that are updated only every few days |
 | `src/aurclient.*` | AUR RPC search, details and PKGBUILD download |
 | `src/flatpakclient.*` | Flatpak catalogue, installed apps and updates |
 | `src/appimageclient.*`, `src/appimagedesktop.*` | AppImage files: add, list, remove; menu entry rewriting |

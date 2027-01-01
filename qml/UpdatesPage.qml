@@ -38,6 +38,18 @@ Item {
     readonly property bool checkingFlatpak: Backend.flatpakEnabled && (Backend.flatpak.loading || Backend.flatpak.checkingUpdates)
     readonly property bool checking: Backend.checkingUpdates || Backend.aur.checkingUpdates || checkingFlatpak || Backend.python.checkingUpdates || Backend.gitUpdates.checking
 
+    // not due yet, see Backend.pace: these are only ticked one by one
+    readonly property list<string> waitingAur: aurUpdates.filter(item => waitsUntil("pacman:" + item.name).length > 0).map(item => item.name)
+    readonly property list<string> waitingGit: gitUpdates.filter(update => waitsUntil(update.pace).length > 0).map(update => update.key)
+    readonly property int waitingCount: waitingAur.length + waitingGit.length
+    /// What "Select all" would tick.
+    readonly property int unticked: skippedTotal - waitingAur.filter(name => Backend.skippedAurUpdates.includes(name)).length
+        - waitingGit.filter(key => !Backend.gitUpdates.chosen.includes(key)).length
+
+    function waitsUntil(key: string): string {
+        return Backend.pace.waiting[key] ?? "";
+    }
+
     function chosenAur(): list<aurPackage> {
         return aurUpdates.filter(item => !Backend.skippedAurUpdates.includes(item.name));
     }
@@ -77,16 +89,16 @@ Item {
                 }
             },
             PillButton {
-                visible: root.totalCount - root.noticeCount > 1
+                visible: root.totalCount - root.noticeCount - root.waitingCount > 1
                 tone: "soft"
-                text: root.skippedTotal > 0 ? qsTr("Select all") : qsTr("Select none")
+                text: root.unticked > 0 ? qsTr("Select all") : qsTr("Select none")
                 onClicked: {
-                    const all = root.skippedTotal > 0;
+                    const all = root.unticked > 0;
                     Backend.skipUpdates(all ? [] : filter.shownNames());
-                    Backend.skipAurUpdates(all ? [] : root.aurUpdates.map(item => item.name));
+                    Backend.skipAurUpdates(all ? Backend.skippedAurUpdates.filter(name => root.waitingAur.includes(name)) : root.aurUpdates.map(item => item.name));
                     Backend.skipFlatpakUpdates(all ? [] : root.flatpakUpdates.map(item => item.ref));
                     Backend.choosePythonUpdates(root.pythonUpdates.map(item => item.key), all);
-                    Backend.gitUpdates.choose(root.gitUpdates.map(item => item.key), all);
+                    Backend.gitUpdates.choose(root.gitUpdates.map(item => item.key).filter(key => !all || !root.waitingGit.includes(key)), all);
                 }
             },
             PillButton {
@@ -249,6 +261,7 @@ Item {
                         : modelData.installedVersion + "  →  " + modelData.version
                     trailingColor: selected ? Look.accent : Look.textMuted
                     selectable: true
+                    waitsUntil: root.waitsUntil("pacman:" + modelData.name)
                     selected: !Backend.skippedAurUpdates.includes(modelData.name)
                     onToggleSelection: Backend.toggleAurUpdate(modelData.name)
                     onClicked: root.openAur(modelData)
@@ -358,6 +371,7 @@ Item {
                     selectable: !notice
                     whatsNew: modelData.page.length > 0
                     onWhatsNewClicked: whatsNewDialog.openFor(modelData.name, modelData.page, modelData.from, modelData.release, true)
+                    waitsUntil: root.waitsUntil(modelData.pace)
                     selected: Backend.gitUpdates.chosen.includes(modelData.key)
                     onToggleSelection: Backend.gitUpdates.choose([modelData.key], !selected)
                     onClicked: {

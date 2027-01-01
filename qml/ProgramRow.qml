@@ -21,6 +21,7 @@ Card {
 
     signal whatsNew
     signal link
+    signal tune
     signal remove
 
     height: about.length > 0 ? 90 : tracked ? 72 : 60
@@ -114,6 +115,15 @@ Card {
             text: qsTr("Add link…")
             Accessible.name: qsTr("Link %1 to a project").arg(row.modelData.name)
             onClicked: row.link()
+        }
+
+        PillButton {
+            visible: row.tracked && !row.unknown
+            size: "small"
+            tone: "soft"
+            text: qsTr("Options")
+            Accessible.name: qsTr("Update options of %1").arg(row.modelData.name)
+            onClicked: row.tune()
         }
 
         PillButton {

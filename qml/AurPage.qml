@@ -11,6 +11,9 @@ Item {
     readonly property AurClient aur: Backend.aur
     readonly property bool searching: query.trim().length >= 2
 
+    // those that wait some days between updates are left out of what updates everything
+    readonly property list<aurPackage> dueUpdates: aur.updates.filter(item => !("pacman:" + item.name in Backend.pace.waiting))
+
     signal openAur(item: aurPackage)
     // Review several packages one after the other, then build them together.
     signal reviewAll(items: list<aurPackage>)
@@ -58,12 +61,12 @@ Item {
         UpdatesBanner {
             visible: !root.searching && count > 0
             width: pageHeader.width - Look.gutter
-            count: root.aur.updateCount
+            count: root.dueUpdates.length
             action: count > 1 && root.canReview ? qsTr("Review and update all") : ""
             text: count > 1
                 ? qsTr("Each update is built from a new PKGBUILD. Open a package to review it, or review all of them one after the other and build them together.")
                 : qsTr("Each update is built from a new PKGBUILD. Open a package to review it before updating.")
-            onTriggered: root.reviewAll(root.aur.updates)
+            onTriggered: root.reviewAll(root.dueUpdates)
         }
     }
 
@@ -84,6 +87,7 @@ Item {
             title: modelData.name
             summary: modelData.description
             source: "aur"
+            waitsUntil: modelData.upgradable && !modelData.heldBack ? Backend.pace.waiting["pacman:" + modelData.name] ?? "" : ""
             trailing: modelData.upgradable && modelData.heldBack ? qsTr("%1, held back").arg(modelData.installedVersion)
                 // the AUR names no newer version, only its source has new commits
                 : modelData.newSource ? qsTr("%1 → newest commit").arg(modelData.installedVersion)

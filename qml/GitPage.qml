@@ -317,6 +317,7 @@ Item {
                 ProgramRow {
                     width: installed.width
                     busy: root.fetchingAny
+                    onTune: paceDialog.openFor("program:" + modelData.path, modelData.name)
                     onRemove: programRemoveDialog.openFor(modelData)
                     onWhatsNew: whatsNewDialog.openFor(modelData.name, modelData.page, modelData.release, modelData.update, true)
                 }
@@ -325,6 +326,7 @@ Item {
 
         Column {
             id: cloned
+            readonly property var due: root.clones.clones.filter(item => item.behind > 0 && item.ahead === 0 && !("clone:" + item.path in Backend.pace.waiting))
             visible: root.clones.clones.length > 0
             width: parent.width
             spacing: 8
@@ -334,11 +336,11 @@ Item {
             }
 
             PillButton {
-                visible: root.clones.updateCount > 1
+                visible: cloned.due.length > 1
                 size: "small"
                 text: qsTr("Update all")
                 Accessible.name: qsTr("Update all cloned folders")
-                onClicked: root.clones.updateAll()
+                onClicked: cloned.due.forEach(item => root.clones.update(item.path))
             }
 
             Repeater {
@@ -346,6 +348,7 @@ Item {
 
                 CloneRow {
                     width: cloned.width
+                    onTune: paceDialog.openFor("clone:" + modelData.path, modelData.name)
                     onRemove: cloneRemoveDialog.openFor(modelData)
                 }
             }
@@ -490,6 +493,10 @@ Item {
                 ? qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases, or clone its source code into a folder with “Clone…”.")
                 : qsTr("Give the link of a project with “Add project…” to install its AppImage or to be told about its releases."))
             + (Backend.appImagesEnabled ? " " + qsTr("AppImages are listed on the AppImage page.") : "")
+    }
+
+    UpdatePaceDialog {
+        id: paceDialog
     }
 
     WhatsNewDialog {

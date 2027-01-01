@@ -15,6 +15,7 @@ Card {
 
     readonly property string about: Backend.notes.descriptions[modelData.page] ?? ""
 
+    signal tune
     signal remove
 
     height: about.length > 0 ? 90 : 72
@@ -85,6 +86,15 @@ Card {
             text: row.modelData.busy ? qsTr("Updating…") : qsTr("Update")
             Accessible.name: qsTr("Update %1").arg(row.modelData.name)
             onClicked: row.client.update(row.modelData.path)
+        }
+
+        PillButton {
+            visible: !row.modelData.missing && row.modelData.follows
+            size: "small"
+            tone: "soft"
+            text: qsTr("Options")
+            Accessible.name: qsTr("Update options of %1").arg(row.modelData.name)
+            onClicked: row.tune()
         }
 
         PillButton {

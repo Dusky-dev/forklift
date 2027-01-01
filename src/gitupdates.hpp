@@ -27,6 +27,7 @@ struct GitUpdate {
     Q_PROPERTY(int commits MEMBER commits FINAL)
     Q_PROPERTY(QString page MEMBER page FINAL)
     Q_PROPERTY(QString from MEMBER from FINAL)
+    Q_PROPERTY(QString pace MEMBER pace FINAL)
 
  public:
     QString key;        ///< names it among all of them
@@ -39,6 +40,7 @@ struct GitUpdate {
     int commits = 0;    ///< how many a clone is behind
     QString page;       ///< "github.com/owner/repo" when there are release notes to read; empty for a clone
     QString from;       ///< the installed release as the project names it
+    QString pace;       ///< what UpdatePace knows it by: packages have one name there, wherever they are from
 
     bool operator==(const GitUpdate&) const = default;
 };
