@@ -152,6 +152,8 @@ ApplicationWindow {
     readonly property bool operating: Backend.transaction.state !== Transaction.Idle && Backend.transaction.state !== Transaction.Finished
     // Nothing else is started meanwhile, though the window can be used.
     readonly property bool working: operating || steps.length > 0 || aurReview.active || Backend.gitUpdates.running
+    // not between two steps, where it is off for a moment
+    onWorkingChanged: Qt.callLater(endQueue)
     readonly property bool canApply: Backend.error.length === 0 && !working
     property list<string> steps
     // The step before has worked out; the next one waits until the package list was read again.
@@ -218,7 +220,13 @@ ApplicationWindow {
             todo.push("aurUpdates");
         aurToUpdate = items;
         steps = todo;
+        Backend.beginQueue();
         nextStep();
+    }
+
+    function endQueue(): void {
+        if (!working)
+            Backend.endQueue();
     }
 
     function nextStep(): void {
@@ -564,10 +572,11 @@ ApplicationWindow {
                     onClicked: root.show("settings")
                 }
 
-                Muted {
+                CopyLine {
                     x: 6
                     text: qsTr("Version %1").arg(Qt.application.version)
                     font.pixelSize: Look.fontSmall
+                    muted: true
                 }
             }
         }
@@ -651,6 +660,8 @@ ApplicationWindow {
         BrowsePage {
             query: search.text
             onOpenPackage: name => root.openPackage(name)
+            onOpenAur: item => root.openPage(aurDetailsPage, {"item": item})
+            onShowAllAur: root.show("aur")
         }
     }
     Component {
@@ -954,11 +965,11 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
 
-            Muted {
+            CopyText {
                 width: quitBody.width
                 text: qsTr("Interrupting it could leave the system in a broken state. The window can be closed once it has finished.")
                 font.pixelSize: Look.fontBody
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             PillButton {

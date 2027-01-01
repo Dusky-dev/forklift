@@ -6,6 +6,7 @@
 #include "cachefolder.hpp"
 #include "gitoutput.hpp"
 #include "gitprojects.hpp"
+#include "history.hpp"
 #include "packagelist.hpp"
 #include "pkgscan.hpp"
 
@@ -131,6 +132,8 @@ class SourceClient : public QObject {
     void checkingChanged();
     void problemChanged();
     void errorChanged();
+    /// What was done, or could not be, for the history.
+    void done(const HistoryRun& run);
     /// These packages of the repositories have to be installed first.
     void needsPackages(const QStringList& names);
     /// `name` can be built with startBuild().

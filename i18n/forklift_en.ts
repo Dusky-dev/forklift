@@ -67,9 +67,9 @@
     </message>
 </context>
 <context>
-    <name>AurPage</name>
+    <name>AurRow</name>
     <message numerus="yes">
-        <location filename="../qml/AurPage.qml" line="92"/>
+        <location filename="../qml/AurRow.qml" line="23"/>
         <source>%1 · %n vote(s)</source>
         <translation>
             <numerusform>%1 · %n vote</numerusform>
@@ -85,6 +85,24 @@
         <translation>
             <numerusform>%n package</numerusform>
             <numerusform>%n packages</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/BrowsePage.qml" line="207"/>
+        <source>%n more in the AUR</source>
+        <translation>
+            <numerusform>%n more in the AUR</numerusform>
+            <numerusform>%n more in the AUR</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>CloneClient</name>
+    <message numerus="yes">
+        <source>%n new commit(s)</source>
+        <translation>
+            <numerusform>%n new commit</numerusform>
+            <numerusform>%n new commits</numerusform>
         </translation>
     </message>
 </context>

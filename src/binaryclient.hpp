@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "filescanner.hpp"
 #include "assetdownload.hpp"
 #include "binaries.hpp"
 #include "cachefolder.hpp"
+#include "filescanner.hpp"
 #include "gitprojects.hpp"
+#include "history.hpp"
 #include "releasechecker.hpp"
 
 #include <QFutureWatcher>
@@ -194,6 +195,8 @@ class BinaryClient : public QObject {
     void packaged(const QString& path, const QByteArray& sha256, const gitprojects::Package& package, bool verified);
     void checkingChanged();
     void errorChanged();
+    /// What was done, or could not be, for the history.
+    void done(const HistoryRun& run);
 
  private:
     /// Makes the lists from the record, the user's folders and what is known of the system's.
@@ -201,6 +204,8 @@ class BinaryClient : public QObject {
     /// Looks through the system's folders in the background, and lists again when done.
     void scanSystem();
     void setError(const QString& error);
+    /// Ends the download that is running because of `error`, which the history gets too.
+    void fail(const QString& error);
     void setSubject(const QString& subject);
     bool change(const std::function<void(gitprojects::Record&)>& change);
     /// Changes the entry of the program at `path`, if there is one.

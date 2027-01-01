@@ -31,10 +31,10 @@ Column {
         }
     }
 
-    Muted {
+    CopyText {
         id: hint
         visible: text.length > 0
         width: root.width
-        wrapMode: Text.WordWrap
+        muted: true
     }
 }

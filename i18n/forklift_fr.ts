@@ -1023,54 +1023,6 @@
         <translation>Chaque mise à jour est compilée à partir d’un nouveau PKGBUILD. Ouvrez un paquet pour l’examiner avant de mettre à jour.</translation>
     </message>
     <message>
-        <location filename="../qml/AurPage.qml" line="85"/>
-        <source>%1, held back</source>
-        <translation>%1, retenu</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="87"/>
-        <source>%1 → newest commit</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="89"/>
-        <source>Installed</source>
-        <translation>Installé</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="90"/>
-        <source>In the repositories</source>
-        <translation>Dans les dépôts</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="91"/>
-        <source>Out of date</source>
-        <translation>Périmé</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../qml/AurPage.qml" line="92"/>
-        <source>%1 · %n vote(s)</source>
-        <translation>
-            <numerusform>%1 · %n vote</numerusform>
-            <numerusform>%1 · %n votes</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="96"/>
-        <source>Version %1 is held back in pacman.conf</source>
-        <translation>La version %1 est retenue dans pacman.conf</translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="97"/>
-        <source>Update from %1 to the newest commit of its source</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/AurPage.qml" line="98"/>
-        <source>Update from %1 to %2</source>
-        <translation>Mettre à jour de %1 vers %2</translation>
-    </message>
-    <message>
         <location filename="../qml/AurPage.qml" line="112"/>
         <source>Looking up your AUR packages…</source>
         <translation>Recherche de vos paquets AUR…</translation>
@@ -1084,6 +1036,57 @@
         <location filename="../qml/AurPage.qml" line="116"/>
         <source>No AUR packages match “%1”.</source>
         <translation>Aucun paquet AUR ne correspond à «&#xa0;%1&#xa0;».</translation>
+    </message>
+</context>
+<context>
+    <name>AurRow</name>
+    <message>
+        <location filename="../qml/AurRow.qml" line="16"/>
+        <source>%1, held back</source>
+        <translation>%1, retenu</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="18"/>
+        <source>%1 → newest commit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="20"/>
+        <source>Installed</source>
+        <translation>Installé</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="21"/>
+        <source>In the repositories</source>
+        <translation>Dans les dépôts</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="22"/>
+        <source>Out of date</source>
+        <translation>Périmé</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/AurRow.qml" line="23"/>
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n vote</numerusform>
+            <numerusform>%1 · %n votes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="27"/>
+        <source>Version %1 is held back in pacman.conf</source>
+        <translation>La version %1 est retenue dans pacman.conf</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="28"/>
+        <source>Update from %1 to the newest commit of its source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/AurRow.qml" line="29"/>
+        <source>Update from %1 to %2</source>
+        <translation>Mettre à jour de %1 vers %2</translation>
     </message>
 </context>
 <context>
@@ -1426,9 +1429,9 @@
         <translation>Rien n’a été trouvé dans les dépôts.</translation>
     </message>
     <message>
-        <location filename="../qml/BrowsePage.qml" line="388"/>
-        <source>Try the AUR tab for community packages.</source>
-        <translation>Essayez l’onglet AUR pour les paquets communautaires.</translation>
+        <location filename="../qml/BrowsePage.qml" line="418"/>
+        <source>Community packages, built on your machine. Not reviewed by CachyOS.</source>
+        <translation>Paquets communautaires, compilés sur votre machine. Non vérifiés par CachyOS.</translation>
     </message>
 </context>
 <context>

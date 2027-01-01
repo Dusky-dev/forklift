@@ -24,16 +24,17 @@ Sheet {
         id: body
         spacing: 14
 
-        Heading {
+        CopyLine {
             width: body.width
             text: qsTr("What’s new in %1").arg(root.name)
-            elide: Text.ElideRight
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
-        Muted {
+        CopyLine {
             width: body.width
             text: root.notes.shown.page
-            elide: Text.ElideRight
+            muted: true
         }
 
         Row {
@@ -52,12 +53,11 @@ Sheet {
             }
         }
 
-        PlainText {
+        CopyText {
             visible: text.length > 0
             width: body.width
             text: root.notes.shown.error
             color: Look.danger
-            wrapMode: Text.WordWrap
         }
 
         Flickable {
@@ -89,12 +89,11 @@ Sheet {
                         width: releases.width
                         spacing: 6
 
-                        PlainText {
+                        CopyLine {
                             width: release.width
                             text: [release.modelData.tag, release.modelData.date].filter(part => part.length > 0).join(" · ")
                             font.pixelSize: Look.fontLead
                             font.weight: Font.DemiBold
-                            elide: Text.ElideRight
                         }
 
                         Muted {
@@ -103,21 +102,13 @@ Sheet {
                             text: qsTr("The project wrote no notes for this release.")
                         }
 
-                        Text {
+                        CopyText {
                             visible: release.modelData.text.length > 0
                             width: release.width
                             // the notes are from the internet: html() leaves nothing in that loads
-                            textFormat: Text.RichText
+                            textFormat: TextEdit.RichText
                             text: root.notes.html(release.modelData.text, Look.accent)
-                            color: Look.text
-                            font.pixelSize: Look.fontBody
-                            wrapMode: Text.Wrap
                             onLinkActivated: link => Qt.openUrlExternally(link)
-
-                            HoverHandler {
-                                enabled: parent.hoveredLink.length > 0
-                                cursorShape: Qt.PointingHandCursor
-                            }
                         }
                     }
                 }
@@ -130,11 +121,11 @@ Sheet {
             }
         }
 
-        Muted {
+        CopyText {
             visible: !root.notes.shown.loading && root.notes.shown.error.length === 0 && root.notes.shown.releases.length === 0
             width: body.width
             text: qsTr("There are no notes to show. The release page may say more.")
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Row {

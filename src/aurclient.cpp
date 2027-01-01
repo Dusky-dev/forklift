@@ -349,11 +349,11 @@ void AurClient::search(const QString& query) {
     }
 }
 
-void AurClient::searchFor(const QStringList& terms, int generation, std::function<void(const QList<AurPackage>&, const QString&)> done) {
+void AurClient::searchFor(const QStringList& terms, int generation, std::function<void(const QList<AurPackage>&, const QString&)> done, bool namesOnly) {
     QUrl url(AUR_HOST + "/rpc/v5/search/"_L1 + QString::fromLatin1(QUrl::toPercentEncoding(terms.first())));
-    url.setQuery(u"by=name-desc"_s);
+    url.setQuery(namesOnly ? u"by=name"_s : u"by=name-desc"_s);
     auto* reply = m_network.get(request(url));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, terms, generation, done = std::move(done)] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, terms, generation, namesOnly, done = std::move(done)] {
         reply->deleteLater();
         if (generation != m_generation) {
             return;  // superseded by a newer search
@@ -362,8 +362,10 @@ void AurClient::searchFor(const QStringList& terms, int generation, std::functio
         if (reply->error() != QNetworkReply::NoError && json.isEmpty()) {
             done({}, tr("Could not reach the AUR: %1").arg(reply->errorString()));
         } else if (json.value("type"_L1).toString() == "error"_L1) {
-            // most likely too many packages have the word
-            if (terms.size() > 1) {
+            // most likely too many packages have the word; fewer have it in their name
+            if (!namesOnly) {
+                searchFor(terms, generation, done, true);
+            } else if (terms.size() > 1) {
                 searchFor(terms.sliced(1), generation, done);
             } else {
                 done({}, json.value("error"_L1).toString());

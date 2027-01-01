@@ -22,20 +22,20 @@ Sheet {
         id: removeBody
         spacing: 14
 
-        Heading {
+        CopyLine {
             width: removeBody.width
             text: qsTr("Remove %1?").arg(root.program.name)
-            elide: Text.ElideRight
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
-        Muted {
+        CopyProse {
             width: removeBody.width
-            text: root.system ? (root.facts.target.length > 0 ? qsTr("The link %1 is deleted. What it leads to, %2, stays.").arg(root.program.path).arg(root.facts.target)
+            plain: root.system ? (root.facts.target.length > 0 ? qsTr("The link %1 is deleted. What it leads to, %2, stays.").arg(root.program.path).arg(root.facts.target)
                     : qsTr("The file %1 is deleted. No package owns it, so it cannot be brought back by installing one again.").arg(root.program.path))
                 : qsTr("The file %1 is deleted. Settings the program saved in your home directory are kept.").arg(root.program.location)
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            muted: true
         }
 
         Notice {
@@ -52,11 +52,11 @@ Sheet {
             text: root.system && root.facts.rootRights ? qsTr("It runs as root, whoever starts it. Such a program usually came with an installer of its own. If it is the uninstaller of something, run that first.") : ""
         }
 
-        Muted {
+        CopyText {
             visible: root.system && root.facts.usedBy.length === 0
             width: removeBody.width
             text: qsTr("No service, pacman hook, menu entry or link was found that uses it. Scripts of your own were not searched.")
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Row {

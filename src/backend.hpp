@@ -246,8 +246,9 @@ class Backend : public QObject {
     Q_INVOKABLE void applyPendingPython();
     Q_INVOKABLE void queueMany(const QStringList& names, bool installed);
     Q_INVOKABLE void clearPending();
-    /// The steps that follow are of one queue, which the history shows as one entry.
-    Q_INVOKABLE void beginQueue() { m_queueRecorded = false; }
+    /// What is started until endQueue() is of one queue, which the history shows as one entry.
+    Q_INVOKABLE void beginQueue();
+    Q_INVOKABLE void endQueue() { m_queue = 0; }
 
     /// A removed app is installed again. The revisions only make a binding ask again.
     Q_INVOKABLE bool isBack(const HistoryItem& item, int packages, int flatpaks, int python) const;
@@ -357,7 +358,12 @@ class Backend : public QObject {
     void recordPackages();
     void recordFlatpaks();
     void recordPython();
-    void record(HistoryRun run, bool ofQueue);
+    /// Writes down right away that the transaction has ended, and why if it failed.
+    void recordEnd(bool success);
+    /// What a client did outside of a transaction, as a part of the queue if that is at work.
+    void recordDone(HistoryRun run);
+    void rememberFlatpaks();
+    void rememberPython();
     [[nodiscard]] HistoryItem historyItem(const Package& package, const QStringList& requested) const;
     /// Asks the AUR about `names`; says so when it has none of a name or cannot be asked.
     void lookUpInAur(const QStringList& names, std::function<void(const AurPackage&)> found);
@@ -408,20 +414,38 @@ class Backend : public QObject {
     struct PackagesBefore {
         PackageList list;
         QStringList requested;
-        bool ofQueue  = false;
+        /// What the transaction was to do, and after a failure what to look for.
+        QList<HistoryItem> wanted;
+        QList<HistoryItem> doubtful;
+        qint64 run     = 0;  ///< the entry of the history
+        qint64 nextRun = 0;  ///< that of a transaction that began before this was compared
         bool fromAur  = false;  ///< what is new and in no repository was built from the AUR
         bool removing = false;  ///< what is removed without being asked for came along
     };
     std::optional<PackagesBefore> m_packagesBefore;
-    /// What a queue was about to change, and by which key to find it again.
+    /// What a transaction was about to change, and by which key to find it again.
     struct QueuedBefore {
+        enum Change { Add,
+            Remove,
+            Update,
+            Keep };  ///< the version stays, as when a package is repaired
         HistoryItem item;
         QString key;
-        bool removal = false;
+        Change change = Add;
     };
-    QList<QueuedBefore> m_flatpaksBefore;
-    QList<QueuedBefore> m_pythonBefore;
-    bool m_queueRecorded = false;  ///< the newest entry of the history is of the queue that runs
+    struct ItemsBefore {
+        QList<QueuedBefore> items;
+        /// Of the Python environments that change: everything in them, by folder.
+        QHash<QString, QList<PythonPart>> environments;
+        qint64 run   = 0;
+        bool success = true;
+    };
+    std::optional<ItemsBefore> m_flatpaksBefore;
+    std::optional<ItemsBefore> m_pythonBefore;
+    QStringList m_updatingPython;  ///< the keys that the running PythonUpdate was given
+    QStringList m_updatingFlatpaks;  ///< the refs that the running FlatpakUpdate was given
+    qint64 m_queue     = 0;  ///< the entry of the history for the queue that is at work; 0 when none is
+    qint64 m_operation = 0;  ///< that of the last transaction
     AurClient m_aur;
     FlatpakClient m_flatpak;
     AppImageClient m_appImages;

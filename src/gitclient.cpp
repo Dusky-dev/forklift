@@ -150,12 +150,12 @@ GitClient::GitClient(const PackageList* packages, QObject* parent)
     connect(&m_download, &AssetDownload::finished, this, &GitClient::onDownloaded);
     connect(&m_reading, &QFutureWatcher<PackageReview>::finished, this, [this] {
         const auto review = m_reading.result();
-        setSubject({});
         if (review.name.isEmpty()) {
             endReview();
-            setError(review.problem);
+            fail(review.problem);
             return;
         }
+        setSubject({});
         m_pending.name    = review.name;
         m_pending.version = review.version;
         m_review          = review;
@@ -219,6 +219,13 @@ void GitClient::setError(const QString& error) {
         m_error = error;
         emit errorChanged();
     }
+}
+
+void GitClient::fail(const QString& error) {
+    const auto run = HistoryRun::failure(tr("Install or update %1").arg(m_subject), error);
+    setSubject({});
+    setError(error);
+    emit done(run);
 }
 
 void GitClient::clearError() {
@@ -396,8 +403,12 @@ void GitClient::fetch(const appimage::Source& source, const appimage::Asset& ass
 
 void GitClient::onDownloaded(const QString& path, const QByteArray& sha256, const QString& error) {
     if (path.isEmpty()) {
-        setSubject({});
-        setError(error);
+        if (error.isEmpty()) {
+            setSubject({});  // the user stopped it
+            setError({});
+        } else {
+            fail(error);
+        }
         return;
     }
     read(path, sha256);

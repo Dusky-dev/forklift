@@ -6,20 +6,29 @@ import QtQuick.Controls.Basic
 TextEdit {
     id: root
 
+    property bool muted: false
+
+    /// Clicked rather than dragged over. The click does not reach what the text is in.
+    signal tapped
+
     readOnly: true
     selectByMouse: true
     textFormat: TextEdit.PlainText
     wrapMode: TextEdit.Wrap
-    color: Look.text
+    color: muted ? Look.textMuted : Look.text
     selectionColor: Look.accent
     selectedTextColor: Look.accentInk
-    font.pixelSize: Look.fontBody
+    font.pixelSize: muted ? Look.fontLabel : Look.fontBody
     Accessible.name: text
     ContextMenu.menu: TextMenu {
         editor: root
     }
 
+    TapHandler {
+        onTapped: root.tapped()
+    }
+
     HoverHandler {
-        cursorShape: Qt.IBeamCursor
+        cursorShape: root.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
     }
 }

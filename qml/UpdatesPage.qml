@@ -149,13 +149,14 @@ Item {
                 running: gitRun.visible
             }
 
-            Muted {
+            CopyLine {
                 anchors.verticalCenter: parent.verticalCenter
                 width: gitRun.width - stopGit.width - 42
                 text: qsTr("Updating %1 (%2 of %3)…").arg(Backend.gitUpdates.subject).arg(Backend.gitUpdates.position).arg(Backend.gitUpdates.total)
                     + (Backend.gitUpdates.progress < 0 ? "" : qsTr(" %1 %").arg(Backend.gitUpdates.progress))
                 font.pixelSize: Look.fontBody
                 elide: Text.ElideMiddle
+                muted: true
             }
 
             PillButton {
@@ -224,13 +225,13 @@ Item {
                 text: qsTr("From the AUR")
             }
 
-            Muted {
+            CopyText {
                 visible: root.aurUpdates.length > 0
                 width: parent.width
-                wrapMode: Text.WordWrap
                 text: filter.count > 0
                     ? qsTr("Built on your machine after the other updates. You review each PKGBUILD first.")
                     : qsTr("Built on your machine. You review each PKGBUILD first.")
+                muted: true
             }
 
             Repeater {
@@ -293,11 +294,11 @@ Item {
                 text: qsTr("Python packages")
             }
 
-            Muted {
+            CopyText {
                 visible: root.pythonUpdates.length > 0
                 width: parent.width
-                wrapMode: Text.WordWrap
                 text: qsTr("Apps from pipx and uv have an environment of their own. Packages from pip share what they need, so tick those only when you want them.")
+                muted: true
             }
 
             Repeater {
@@ -329,13 +330,13 @@ Item {
                     : root.ownCount === root.gitUpdates.length ? "Forklift" : qsTr("AppImages and Forklift")
             }
 
-            Muted {
+            CopyText {
                 visible: root.gitUpdates.length > 0
                 width: parent.width
-                wrapMode: Text.WordWrap
                 text: Backend.gitEnabled ? qsTr("These come straight from their projects, so tick those you want. You review each Arch package before it is installed.")
                     : root.ownCount === root.gitUpdates.length ? qsTr("A newer release of Forklift itself.")
                     : qsTr("These come straight from their projects, so tick those you want.")
+                muted: true
             }
 
             Repeater {

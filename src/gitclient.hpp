@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "filescanner.hpp"
 #include "assetdownload.hpp"
+#include "filescanner.hpp"
 #include "gitoutput.hpp"
 #include "gitprojects.hpp"
+#include "history.hpp"
 #include "packagelist.hpp"
 #include "pkgscan.hpp"
 #include "releasechecker.hpp"
@@ -220,6 +221,8 @@ class GitClient : public QObject {
     void projectsChanged();
     void checkingChanged();
     void errorChanged();
+    /// What was done, or could not be, for the history.
+    void done(const HistoryRun& run);
     void fetchChanged();
     void progressChanged();
     void reviewChanged();
@@ -232,6 +235,8 @@ class GitClient : public QObject {
 
  private:
     void setError(const QString& error);
+    /// The package that is being fetched cannot be installed.
+    void fail(const QString& error);
     /// The record on disk, with the installed package of Forklift in it if it is not listed.
     std::optional<gitprojects::Record> withOwn() const;
     /// Applies `change` to the record on disk.

@@ -180,6 +180,7 @@ qt_add_executable(${PROJECT_NAME}
     src/pythonenvironments.hpp src/pythonenvironments.cpp
     src/pythonrequirements.hpp src/pythonrequirements.cpp
     src/pythonchanges.hpp src/pythonchanges.cpp
+    src/pythoninstall.hpp src/pythoninstall.cpp
     src/pythonupdates.hpp src/pythonupdates.cpp
     src/pythonindex.hpp src/pythonindex.cpp
     src/pythonclient.hpp src/pythonclient.cpp
@@ -237,6 +238,7 @@ set(PI_QML_FILES
     qml/UpdatesPage.qml
     qml/UpdateNoticeBox.qml
     qml/AurPage.qml
+    qml/AurRow.qml
     qml/AurDetailsPage.qml
     qml/FlatpakPage.qml
     qml/FlatpakDetailsPage.qml
@@ -286,6 +288,8 @@ set(PI_QML_FILES
     qml/CodeView.qml
     qml/PlainText.qml
     qml/CopyText.qml
+    qml/CopyLine.qml
+    qml/CopyProse.qml
     qml/LogView.qml
     qml/Heading.qml
     qml/SectionTitle.qml
@@ -615,6 +619,8 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-clones tests/test_clones.cpp
         src/cloneclient.hpp src/cloneclient.cpp
+        src/history.hpp src/history.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/projectrecord.hpp src/projectrecord.cpp)
     target_include_directories(test-clones PRIVATE src)
     target_link_libraries(test-clones PRIVATE pi-appimage pi::pi project_options project_warnings Qt6::Test Qt6::Qml)
@@ -622,6 +628,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-gitupdates tests/test_gitupdates.cpp
         src/gitupdates.hpp src/gitupdates.cpp
+        src/history.hpp src/history.cpp
         src/appimageclient.hpp src/appimageclient.cpp
         src/binaryclient.hpp src/binaryclient.cpp
         src/cloneclient.hpp src/cloneclient.cpp
@@ -659,6 +666,7 @@ if(BUILD_TESTING)
         src/pythonenvironments.hpp src/pythonenvironments.cpp
         src/pythonrequirements.hpp src/pythonrequirements.cpp
         src/pythonchanges.hpp src/pythonchanges.cpp
+        src/pythoninstall.hpp src/pythoninstall.cpp
         src/pythonindex.hpp src/pythonindex.cpp)
     target_include_directories(test-python PRIVATE src)
     target_compile_definitions(test-python PRIVATE PI_VERSION="${PROJECT_VERSION}")
@@ -690,6 +698,16 @@ if(BUILD_TESTING)
     target_link_libraries(test-windowframe PRIVATE project_options project_warnings pi::pi Qt6::Test Qt6::Qml Qt6::Quick)
     add_test(NAME windowframe COMMAND test-windowframe)
     set_tests_properties(windowframe PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
+    qt_add_executable(test-copytext tests/test_copytext.cpp)
+    add_theme_catalog(test-copytext)
+    qt_add_resources(test-copytext copy_qml PREFIX "${pi_qml_path}"
+        FILES "${pi_qmldir}" qml/Look.qml qml/AppearanceSettings.qml qml/PlainText.qml qml/TextMenu.qml
+              qml/CopyText.qml qml/CopyLine.qml qml/CopyProse.qml)
+    target_include_directories(test-copytext PRIVATE src)
+    target_link_libraries(test-copytext PRIVATE project_options project_warnings pi::pi Qt6::Test Qt6::Qml Qt6::Quick)
+    add_test(NAME copytext COMMAND test-copytext)
+    set_tests_properties(copytext PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
     qt_add_executable(test-iconhints tests/test_iconhints.cpp
         src/packagekind.hpp src/packagekind.cpp

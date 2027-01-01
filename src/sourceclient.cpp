@@ -129,9 +129,11 @@ void SourceClient::clearError() {
 }
 
 void SourceClient::fail(const QString& error) {
+    const auto run = HistoryRun::failure(tr("Build %1").arg(m_request.package.isEmpty() ? m_request.source.repo : m_request.package), error);
     end();
     m_error = error;
     emit errorChanged();
+    emit done(run);
 }
 
 void SourceClient::end() {

@@ -27,19 +27,18 @@ Card {
             wrapMode: Text.Wrap
         }
 
-        Muted {
+        CopyProse {
             width: texts.width
-            text: root.description
-            lineHeight: 1.25
-            wrapMode: Text.WordWrap
+            plain: root.description
+            muted: true
         }
 
-        Muted {
+        CopyText {
             visible: root.warning.length > 0
             width: texts.width
             text: root.warning
             color: Look.warning
-            wrapMode: Text.WordWrap
+            muted: true
         }
     }
 
