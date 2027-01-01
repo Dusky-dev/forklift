@@ -76,6 +76,8 @@ class Transaction : public QObject {
     Q_PROPERTY(QString failureReason READ failureReason NOTIFY stateChanged FINAL)
     /// What the malware scan recognised in the packages paru built, which is why it installed none.
     Q_PROPERTY(QStringList scanHits READ scanHits NOTIFY stateChanged FINAL)
+    /// What a successful operation had to leave out, and why.
+    Q_PROPERTY(QString remark READ remark NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool cancellable READ cancellable NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool isFlatpak READ isFlatpak NOTIFY stateChanged FINAL)
 
@@ -137,6 +139,9 @@ class Transaction : public QObject {
     /// A plain explanation for well-known failures; empty when only the log can tell.
     QString failureReason() const { return m_failureReason; }
     QStringList scanHits() const { return m_scanHits; }
+    QString remark() const { return m_success ? skippedText() : QString(); }
+    /// What a Python operation left out so that the rest could be installed.
+    QList<python::Skipped> skipped() const { return m_skipped; }
     /// Installs what the malware scan stopped. paru takes the packages it has built already.
     Q_INVOKABLE void installAnyway();
     /// A flatpak operation; it runs as the user and Flatpak asks for permission itself.
@@ -207,6 +212,13 @@ class Transaction : public QObject {
     bool plansInstall() const { return m_kind == Install || m_kind == InstallNeeded || m_kind == Apply; }
     void replan();
     void launch(const QString& program, const QStringList& args, const QString& workingDirectory, const QStringList& variables = {});
+    /// Runs what `m_attempts` has to run now.
+    void launchAttempt();
+    void startAttempts();
+    void tellSkipped();
+    /// Takes in what a run printed.
+    void onOutput(const QString& text);
+    QString skippedText() const;
     void interrupt();
     void appendLog(const QString& text);
     void onRunFinished(int exitCode, QProcess::ExitStatus status);
@@ -237,6 +249,7 @@ class Transaction : public QObject {
         bool optional = false;  ///< the operation succeeds without it
         QString program = {};   ///< empty for `m_program`
         QStringList environment = {};
+        std::shared_ptr<python::Attempts> attempts = {};
     };
     QList<FollowUp> m_followUps;
     QString m_workingDirectory;
@@ -252,6 +265,11 @@ class Transaction : public QObject {
     QStringList m_scanHits;
     bool m_scans = false;  ///< paru runs makepkg through the scanner
     QString m_failureReason;
+    std::shared_ptr<python::Attempts> m_attempts;  ///< of the run that is on, or of the first before the start
+    QString m_attemptOutput;
+    bool m_changed = false;  ///< a run of a Python operation has worked out
+    qsizetype m_told = 0;  ///< how many of what these skipped are in the log
+    QList<python::Skipped> m_skipped;
     bool m_success                = false;
     bool m_quitOnLastWindowClosed = true;
 };

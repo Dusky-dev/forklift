@@ -25,13 +25,14 @@ ActionBar {
         : finished ? qsTr("Done: %1").arg(tx.title) : qsTr("Your review is needed")
     names: running ? (tx.lastLine.length > 0 && !tx.lastLine.startsWith("$ ") ? tx.lastLine : qsTr("Starting…"))
         : failed ? (tx.failureReason.length > 0 ? tx.failureReason.replace(/\s*\n\s*/g, " ") : tx.lastLine)
+        : finished && tx.remark.length > 0 ? qsTr("Skipped %1").arg(tx.remark.replace(/\s*\n\s*/g, " "))
         : finished ? (Backend.secondCopies.length > 0 ? qsTr("There is another copy in your home folder. The details say where.") : "")
         : waitingReview
 
     // A result that needs no answer goes by itself, and lets the next step begin.
     Timer {
         interval: root.goesOn ? 400 : 8000
-        running: root.visible && root.finished && root.tx.success && (root.goesOn || Backend.secondCopies.length === 0)
+        running: root.visible && root.finished && root.tx.success && (root.goesOn || (Backend.secondCopies.length === 0 && root.tx.remark.length === 0))
         onTriggered: root.tx.dismiss()
     }
 
