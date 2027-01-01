@@ -71,13 +71,13 @@ Item {
             text: qsTr("Searching your home folder. Folders looked at: %1").arg(root.client.looked)
         }
 
-        Muted {
+        CopyText {
             visible: !root.client.searching
             width: pageHeader.width - Look.gutter
             text: Backend.python.codeFolders.length > 0
                 ? qsTr("Forklift finds those in the folders with your code by itself, and changes nothing until you press Manage. The search looks everywhere in your home folder, for old ones too.")
                 : qsTr("Choose the folders with your code to have those in there found by themselves, or search your whole home folder. Nothing is changed until you press Manage.")
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         PillButton {

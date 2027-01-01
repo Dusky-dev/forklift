@@ -32,12 +32,11 @@ Card {
             width: texts.width
             spacing: 8
 
-            PlainText {
+            CopyLine {
                 width: Math.min(implicitWidth, texts.width - badge.width - 8)
                 text: row.modelData.name
                 font.pixelSize: Look.fontLead
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
             }
 
             SourceBadge {
@@ -47,14 +46,14 @@ Card {
             }
         }
 
-        Muted {
+        CopyLine {
             visible: text.length > 0
             width: texts.width
             text: row.about
-            elide: Text.ElideRight
+            muted: true
         }
 
-        Muted {
+        CopyLine {
             id: status
             width: texts.width
             text: row.modelData.missing ? qsTr("There is no clone in %1 any more").arg(row.modelData.location)
@@ -67,7 +66,7 @@ Card {
                     row.modelData.changed > 0 ? qsTr("changed files: %1").arg(row.modelData.changed) : "",
                     row.modelData.page].filter(part => part.length > 0).join(" · ")
             color: row.wrong ? Look.warning : row.hasUpdate ? Look.accent : Look.textMuted
-            elide: Text.ElideRight
+            muted: true
         }
     }
 

@@ -71,11 +71,12 @@ Dialog {
             }
         }
 
-        Heading {
+        CopyLine {
             id: heading
             width: body.width
             text: root.tx.title
-            elide: Text.ElideRight
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
         Row {
@@ -343,7 +344,7 @@ Dialog {
                         ink: planRow.modelData.removing ? Look.danger : Look.accent
                         color: planRow.modelData.removing ? Look.dangerSoft : Look.accentSoft
                     }
-                    PlainText {
+                    CopyLine {
                         anchors.left: action.right
                         anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
@@ -351,15 +352,15 @@ Dialog {
                         anchors.rightMargin: 12
                         text: planRow.modelData.name
                         font.weight: planRow.modelData.requested ? Font.DemiBold : Font.Normal
-                        elide: Text.ElideRight
                     }
 
-                    Muted {
+                    CopyLine {
                         id: planVersion
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: planRow.right
                         anchors.rightMargin: 14
                         text: planRow.modelData.version
+                        muted: true
                     }
                 }
             }

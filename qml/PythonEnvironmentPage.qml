@@ -101,10 +101,11 @@ ScrollPage {
         onClicked: root.back()
     }
 
-    Muted {
+    CopyText {
         visible: !root.known
         text: qsTr("There is no environment in this folder any more.")
         font.pixelSize: Look.fontTitle
+        muted: true
     }
 
     Column {
@@ -112,19 +113,18 @@ ScrollPage {
         width: parent.width
         spacing: 6
 
-        PlainText {
+        CopyLine {
             width: parent.width
             text: root.item.name
             font.pixelSize: Look.fontHero
             font.weight: Font.Bold
-            elide: Text.ElideRight
         }
 
-        Muted {
+        CopyText {
             width: parent.width
             text: Backend.python.shortPaths([root.item.key])[0]
             font.pixelSize: Look.fontLead
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            muted: true
         }
     }
 

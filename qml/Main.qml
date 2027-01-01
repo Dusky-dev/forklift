@@ -564,10 +564,11 @@ ApplicationWindow {
                     onClicked: root.show("settings")
                 }
 
-                Muted {
+                CopyLine {
                     x: 6
                     text: qsTr("Version %1").arg(Qt.application.version)
                     font.pixelSize: Look.fontSmall
+                    muted: true
                 }
             }
         }
@@ -954,11 +955,11 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
 
-            Muted {
+            CopyText {
                 width: quitBody.width
                 text: qsTr("Interrupting it could leave the system in a broken state. The window can be closed once it has finished.")
                 font.pixelSize: Look.fontBody
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             PillButton {

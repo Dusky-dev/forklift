@@ -23,17 +23,19 @@ Sheet {
         id: optionsBody
         spacing: 14
 
-        Heading {
+        CopyLine {
             width: optionsBody.width
             text: qsTr("Updates of %1").arg(root.app.name)
-            elide: Text.ElideRight
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
-        Muted {
+        CopyLine {
             width: optionsBody.width
             text: qsTr("Newer releases come from %1.").arg(root.app.source)
             font.pixelSize: Look.fontBody
             elide: Text.ElideMiddle
+            muted: true
         }
 
         OptionRow {
@@ -60,10 +62,10 @@ Sheet {
                 onAccepted: optionsSave.clicked()
             }
 
-            Muted {
+            CopyText {
                 width: parent.width
                 text: qsTr("Only needed when a project renames its files or publishes several kinds. “*” stands for any text. Leave it empty to stay with the kind of file that is installed.")
-                wrapMode: Text.WordWrap
+                muted: true
             }
         }
 
@@ -78,7 +80,7 @@ Sheet {
             width: optionsBody.width
             spacing: 10
 
-            PlainText {
+            CopyLine {
                 anchors.verticalCenter: parent.verticalCenter
                 width: skipping.width - skipButton.width - 10
                 text: skipping.offered ? qsTr("Release %1 is available.").arg(skipping.release)

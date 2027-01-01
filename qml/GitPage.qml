@@ -107,7 +107,7 @@ Item {
                 running: fetching.visible
             }
 
-            Muted {
+            CopyLine {
                 anchors.verticalCenter: parent.verticalCenter
                 width: fetching.width - 32 - (stop.visible ? stop.width + 10 : 0)
                 text: root.source.subject.length > 0 ? qsTr("Downloading the source code of %1…").arg(root.source.subject)
@@ -119,6 +119,7 @@ Item {
                     : qsTr("Downloading %1… %2 %").arg(root.client.subject).arg(root.client.progress)
                 font.pixelSize: Look.fontBody
                 elide: Text.ElideMiddle
+                muted: true
             }
 
             PillButton {
@@ -139,30 +140,27 @@ Item {
             width: pageHeader.width
         }
 
-        PlainText {
+        CopyText {
             // the same failure is told once
             visible: text.length > 0 && text !== root.appImages.error
             width: pageHeader.width
             text: root.client.error
             color: Look.danger
-            wrapMode: Text.WordWrap
         }
 
-        PlainText {
+        CopyText {
             visible: text.length > 0
             width: pageHeader.width
             text: root.source.error
             color: Look.danger
-            wrapMode: Text.WordWrap
         }
 
-        PlainText {
+        CopyText {
             // the same failure is told once
             visible: text.length > 0 && text !== root.appImages.error && text !== root.client.error
             width: pageHeader.width
             text: root.binaries.error
             color: Look.danger
-            wrapMode: Text.WordWrap
         }
 
         Notice {
@@ -236,12 +234,11 @@ Item {
                             width: packageTexts.width
                             spacing: 8
 
-                            PlainText {
+                            CopyLine {
                                 width: Math.min(implicitWidth, packageTexts.width - packageBadge.width - 8)
                                 text: packageRow.modelData.name
                                 font.pixelSize: Look.fontLead
                                 font.weight: Font.DemiBold
-                                elide: Text.ElideRight
                             }
 
                             SourceBadge {
@@ -251,19 +248,19 @@ Item {
                             }
                         }
 
-                        Muted {
+                        CopyLine {
                             visible: text.length > 0
                             width: packageTexts.width
                             text: packageRow.about
-                            elide: Text.ElideRight
+                            muted: true
                         }
 
-                        Muted {
+                        CopyLine {
                             width: packageTexts.width
                             text: packageRow.hasUpdate ? qsTr("Release %1 is available from %2").arg(packageRow.modelData.update).arg(packageRow.modelData.page)
                                 : [packageRow.modelData.version, packageRow.modelData.page].filter(part => part.length > 0).join(" · ")
                             color: packageRow.hasUpdate ? Look.accent : Look.textMuted
-                            elide: Text.ElideRight
+                            muted: true
                         }
                     }
 
@@ -383,28 +380,27 @@ Item {
                         anchors.verticalCenter: row.verticalCenter
                         spacing: 2
 
-                        PlainText {
+                        CopyLine {
                             width: texts.width
                             text: row.modelData.name
                             font.pixelSize: Look.fontLead
                             font.weight: Font.DemiBold
-                            elide: Text.ElideRight
                         }
 
-                        Muted {
+                        CopyLine {
                             visible: text.length > 0
                             width: texts.width
                             text: row.about
-                            elide: Text.ElideRight
+                            muted: true
                         }
 
-                        Muted {
+                        CopyLine {
                             width: texts.width
                             text: row.modelData.news ? qsTr("Release %1 is new on %2").arg(row.modelData.release).arg(row.modelData.page)
                                 : [row.modelData.release, row.modelData.page, row.modelData.preReleases ? qsTr("with pre-releases") : ""]
                                     .filter(part => part.length > 0).join(" · ")
                             color: row.modelData.news ? Look.accent : Look.textMuted
-                            elide: Text.ElideRight
+                            muted: true
                         }
                     }
 
@@ -462,10 +458,10 @@ Item {
                 text: qsTr("Untracked programs")
             }
 
-            Muted {
+            CopyText {
                 width: others.width
                 text: qsTr("These are in your bin folders or the system’s, and Forklift knows no project or package they are from. Link one to its project to get updates for it. In /usr/bin and /usr/local/bin, an update is a package that takes the place of the file.")
-                wrapMode: Text.WordWrap
+                muted: true
             }
 
             Repeater {
