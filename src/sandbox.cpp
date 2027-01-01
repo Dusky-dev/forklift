@@ -35,7 +35,24 @@ exec makepkg --noconfirm --nosign)"_L1;
 
 constexpr auto OUTLINE = R"(cd "/recipe/$1" && exec makepkg --printsrcinfo)"_L1;
 
-/// Everything that is the same for both.
+/// Like BUILD, for one step of several. A second --nosign does no harm.
+constexpr auto STEP = R"(set -e
+{
+if [ ! -e /build/ready ]; then
+    rm -rf /build/recipe
+    cp -a /recipe /build/recipe
+    chmod -R u+w /build/recipe
+    install -d -m 700 "$HOME" "$HOME/.gnupg"
+    printf 'keyserver hkps://keyserver.ubuntu.com\nauto-key-retrieve\n' > "$HOME/.gnupg/gpg.conf"
+    touch /build/ready
+fi
+if [ -e /user.conf ]; then cat /user.conf > "$HOME/.makepkg.conf"; fi
+if [ -e /keys.gpg ]; then gpg --batch --quiet --import /keys.gpg || true; fi
+} >&2
+cd /build/recipe
+exec makepkg "$@" --nosign)"_L1;
+
+/// Everything that is the same for all.
 QStringList base(const sandbox::Job& job) {
     QStringList arguments{u"--unshare-all"_s, u"--die-with-parent"_s, u"--new-session"_s, u"--clearenv"_s,
         u"--ro-bind"_s, u"/usr"_s, u"/usr"_s, u"--ro-bind"_s, u"/etc"_s, u"/etc"_s,
@@ -52,6 +69,21 @@ QStringList base(const sandbox::Job& job) {
     return arguments;
 }
 
+/// The network, with what is needed to use it: the addresses of the name servers, which are often
+/// kept outside of /etc, and the proxy.
+QStringList network() {
+    QStringList arguments{u"--share-net"_s};
+    if (const auto servers = QFileInfo(u"/etc/resolv.conf"_s).canonicalFilePath(); servers.startsWith("/run/"_L1)) {
+        arguments << u"--ro-bind"_s << servers << servers;
+    }
+    for (const auto* name : {"http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}) {
+        if (const auto value = qEnvironmentVariable(name); !value.isEmpty()) {
+            arguments << u"--setenv"_s << QString::fromLatin1(name) << value;
+        }
+    }
+    return arguments;
+}
+
 QStringList script(QLatin1StringView text, const QString& directory) {
     // --: a folder may be called like an option
     return {u"--"_s, u"/usr/bin/bash"_s, u"-c"_s, text, u"bash"_s, directory};
@@ -62,17 +94,33 @@ QStringList script(QLatin1StringView text, const QString& directory) {
 namespace sandbox {
 
 QStringList buildArguments(const Job& job) {
-    auto arguments = base(job);
-    arguments << u"--share-net"_s << u"--bind"_s << job.work << u"/build"_s;
-    // the addresses of the name servers are often kept outside of /etc
-    if (const auto servers = QFileInfo(u"/etc/resolv.conf"_s).canonicalFilePath(); servers.startsWith("/run/"_L1)) {
-        arguments << u"--ro-bind"_s << servers << servers;
-    }
-    return arguments << u"--chdir"_s << u"/build"_s << script(BUILD, job.directory);
+    return base(job) << network() << u"--bind"_s << job.work << u"/build"_s << u"--chdir"_s << u"/build"_s << script(BUILD, job.directory);
 }
 
 QStringList outlineArguments(const Job& job) {
     return base(job) << u"--tmpfs"_s << u"/build"_s << u"--chdir"_s << u"/build"_s << script(OUTLINE, job.directory);
+}
+
+QStringList stepArguments(const Job& job, const Step& step) {
+    auto arguments = base(job);
+    if (step.network) {
+        arguments << network();
+    }
+    arguments << u"--bind"_s << job.work << u"/build"_s << u"--bind"_s << step.sources << u"/sources"_s;
+    // makepkg wants to be able to write there in every step
+    arguments << (step.builds ? QStringList{u"--bind"_s, step.out, u"/out"_s} : QStringList{u"--tmpfs"_s, u"/out"_s});
+    for (const auto& [file, name] : std::to_array<std::pair<QString, QString>>(
+             {{step.keys, u"/keys.gpg"_s}, {step.userSettings, u"/user.conf"_s}, {step.settings, u"/makepkg.conf"_s}})) {
+        if (!file.isEmpty()) {
+            arguments << u"--ro-bind"_s << file << name;
+        }
+    }
+    arguments << u"--setenv"_s << u"PKGDEST"_s << u"/out"_s << u"--setenv"_s << u"SRCDEST"_s << u"/sources"_s
+              << u"--chdir"_s << u"/build"_s << u"--"_s << u"/usr/bin/bash"_s << u"-c"_s << STEP << u"bash"_s;
+    if (!step.settings.isEmpty()) {
+        arguments << u"--config"_s << u"/makepkg.conf"_s;
+    }
+    return arguments << step.arguments;
 }
 
 QProcessEnvironment environment() {

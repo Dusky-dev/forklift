@@ -125,7 +125,10 @@ target_link_libraries(pi-scan PUBLIC Qt6::Core PRIVATE pi::pi project_options pr
 # the GUI registers Finding, ScriptFile and DiffRun for QML
 qt_extract_metatypes(pi-scan)
 
-add_executable(forklift-scan src/scan/main.cpp)
+add_executable(forklift-scan src/scan/main.cpp
+    src/aurbuild.hpp src/aurbuild.cpp
+    src/sandbox.hpp src/sandbox.cpp
+    src/cachefolder.hpp src/cachefolder.cpp)
 target_compile_definitions(forklift-scan PRIVATE PI_VERSION="${PROJECT_VERSION}")
 target_link_libraries(forklift-scan PRIVATE pi-scan project_options project_warnings backward)
 
@@ -470,6 +473,13 @@ if(BUILD_TESTING)
     target_link_libraries(test-gitoutput PRIVATE pi-scan project_options Qt6::Test)
     add_test(NAME gitoutput COMMAND test-gitoutput)
 
+    qt_add_executable(test-aurbuild tests/test_aurbuild.cpp src/aurbuild.hpp
+        src/sandbox.hpp src/sandbox.cpp)
+    target_compile_definitions(test-aurbuild PRIVATE SCAN="$<TARGET_FILE:forklift-scan>")
+    target_link_libraries(test-aurbuild PRIVATE pi-scan project_options project_warnings Qt6::Test)
+    add_dependencies(test-aurbuild forklift-scan)
+    add_test(NAME aurbuild COMMAND test-aurbuild)
+
     qt_add_executable(test-recipe tests/test_recipe.cpp
         src/sandbox.hpp src/sandbox.cpp
         src/cachefolder.hpp src/cachefolder.cpp
@@ -588,6 +598,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test-transaction PRIVATE PI_HELPER_PATH="/missing" PI_SCAN_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
     target_include_directories(test-transaction PRIVATE src libpi/tests)
     target_link_libraries(test-transaction PRIVATE pi::pi pi-scan project_options project_warnings doctest::doctest Qt6::Test Qt6::Qml Qt6::Gui Qt6::Concurrent)
+    add_dependencies(test-transaction forklift-scan)
     add_test(NAME transaction COMMAND test-transaction)
     set_tests_properties(transaction PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

@@ -298,6 +298,33 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK(tx.failureReason().startsWith(u"Some of the Flatpak changes"_s));
     tx.dismiss();
 
+    // paru stops when something in what it built is for the user to decide on.
+    script("paru", "echo \"$FORKLIFT_BUILD_FOLDER $FORKLIFT_BUILD_RUN\"\necho \"$@\"\n[ -e \"$FORKLIFT_BUILD_FOLDER/seen\" ] && exit 0\n"
+                   "echo 'forklift-scan: UNREVIEWED app-1-1-any.pkg.tar.zst'\necho '  | post_install() {'\necho '  | }'\n"
+                   "echo 'forklift-scan: FOUND app-1-1-any.pkg.tar.zst: Malware'\n: > \"$FORKLIFT_BUILD_FOLDER/seen\"\nexit 1");
+    tx.prepareAur({u"app"_s}, {u"/recipe"_s}, u"/"_s, QString::fromStdString(root.native()));
+    REQUIRE(tx.state() == Transaction::Confirm);
+    // not every system can build
+    if (tx.planError().isEmpty()) {
+        tx.confirm();
+        REQUIRE(done.wait());
+        CHECK_FALSE(tx.success());
+        CHECK(tx.unseenScripts() == QStringList{u"app-1-1-any.pkg.tar.zst"_s});
+        CHECK(tx.unseenText() == u"post_install() {\n}"_s);
+        CHECK(tx.scanHits() == QStringList{u"app-1-1-any.pkg.tar.zst: Malware"_s});
+        CHECK(tx.failureReason().contains(u"not part of your review"_s));
+        const auto run = tx.log()->index(1, 0).data().toString();
+        CHECK(run.size() > QString::fromStdString(root.native()).size() + 1);
+        CHECK(tx.log()->index(2, 0).data().toString().contains(u"--nochroot --nolocalrepo --makepkg "_s));
+        tx.installAnyway();
+        REQUIRE(done.wait());
+        CHECK(tx.success());
+        CHECK(tx.unseenScripts().isEmpty());
+        CHECK(tx.log()->index(1, 0).data().toString() == run);  // the same run, in which nothing is built twice
+    }
+    tx.dismiss();
+    tx.cancel();
+
     // Python packages are removed by different programs in one operation.
     QString shown;  // the log as the dialog puts it together
     QObject::connect(&tx, &Transaction::logCleared, &tx, [&shown] { shown.clear(); });

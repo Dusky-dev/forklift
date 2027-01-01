@@ -12,6 +12,7 @@ license=(GPL-3.0-or-later)
 depends=(
   'appstream-qt'
   'archlinux-appstream-data'
+  'bubblewrap'
   'glibc'
   'hicolor-icon-theme'
   'kimageformats'
@@ -41,7 +42,6 @@ makedepends=(
 optdepends=(
   'paru: build packages from the AUR'
   'git: review and build packages from the AUR'
-  'bubblewrap: build projects from source'
   'base-devel: build projects from source'
   'clamav: scan packages and programs for malware before they are installed'
   'squashfs-tools: scan the contents of AppImages'

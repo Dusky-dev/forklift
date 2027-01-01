@@ -76,6 +76,10 @@ class Transaction : public QObject {
     Q_PROPERTY(QString failureReason READ failureReason NOTIFY stateChanged FINAL)
     /// What the malware scan recognised in the packages paru built, which is why it installed none.
     Q_PROPERTY(QStringList scanHits READ scanHits NOTIFY stateChanged FINAL)
+    /// The packages paru built that have an install script nobody reviewed, which is a reason too.
+    Q_PROPERTY(QStringList unseenScripts READ unseenScripts NOTIFY stateChanged FINAL)
+    /// Those scripts, with what the check says about them.
+    Q_PROPERTY(QString unseenText READ unseenText NOTIFY stateChanged FINAL)
     /// What a successful operation had to leave out, and why.
     Q_PROPERTY(QString remark READ remark NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool cancellable READ cancellable NOTIFY stateChanged FINAL)
@@ -141,10 +145,12 @@ class Transaction : public QObject {
     /// A plain explanation for well-known failures; empty when only the log can tell.
     QString failureReason() const { return m_failureReason; }
     QStringList scanHits() const { return m_scanHits; }
+    QStringList unseenScripts() const { return m_unseenScripts; }
+    QString unseenText() const { return m_unseenText.join(u'\n'); }
     QString remark() const { return m_success ? skippedText() : QString(); }
     /// What a Python operation left out so that the rest could be installed.
     QList<python::Skipped> skipped() const { return m_skipped; }
-    /// Installs what the malware scan stopped. paru takes the packages it has built already.
+    /// Installs what was stopped after it was built, without building it again.
     Q_INVOKABLE void installAnyway();
     /// A flatpak operation; it runs as the user and Flatpak asks for permission itself.
     bool isFlatpak() const;
@@ -162,9 +168,10 @@ class Transaction : public QObject {
     void prepareChanges(const QStringList& install, const QStringList& remove, const QList<Addon>& companions = {});
     Q_INVOKABLE void toggleOptional(const QString& name);
     /// Builds reviewed AUR checkouts. `directories` hold the PKGBUILDs of `names`;
-    /// `workingDirectory` must be empty, paru also looks for PKGBUILDs below it. With `scan`
+    /// `workingDirectory` must be empty, paru also looks for PKGBUILDs below it. All that the
+    /// PKGBUILDs do happens in a sandbox, which writes to `buildFolder`; see aurbuild. With `scan`
     /// the packages are scanned for malware before paru installs them.
-    void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory, bool scan = false);
+    void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory, const QString& buildFolder, bool scan = false);
     /// Installs the package `name` from the file `path`, which has to have the checksum
     /// `sha256`, with the dependencies the repositories have. `strays` are files without a
     /// package that it takes the place of.
@@ -209,6 +216,8 @@ class Transaction : public QObject {
  private:
     /// The root helper. An uninstalled build uses the one next to it.
     static QString helperPath();
+    /// What paru runs in place of makepkg.
+    static QString makepkgPath();
     void setState(State state);
     void begin(Kind kind, const QStringList& targets, const QStringList& removals = {});
     bool plansInstall() const { return m_kind == Install || m_kind == InstallNeeded || m_kind == Apply; }
@@ -240,7 +249,7 @@ class Transaction : public QObject {
     quint64 m_generation = 0;
     QString m_program;
     QStringList m_args;
-    QStringList m_environment;  ///< of a Python operation, added to that of the app
+    QStringList m_environment;  ///< of a Python operation or an AUR build, added to that of the app
     QString m_consequences;     ///< of a Python operation or a dependency mark
     QStringList m_strays;       ///< of InstallFile and RemoveFile
     QStringList m_file;         ///< of InstallFile: the checksum and the path
@@ -265,8 +274,9 @@ class Transaction : public QObject {
     QString m_lastLine;
     bool m_helperStarted = false;  ///< pkexec let the helper through: a 126 or 127 is then not a refusal
     QStringList m_scanHits;
+    QStringList m_unseenScripts;
+    QStringList m_unseenText;
     bool m_interrupted = false;  ///< the user stopped it
-    bool m_scans = false;  ///< paru runs makepkg through the scanner
     QString m_failureReason;
     std::shared_ptr<python::Attempts> m_attempts;  ///< of the run that is on, or of the first before the start
     QString m_attemptOutput;
