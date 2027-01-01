@@ -647,6 +647,8 @@ auto run(Command& command) noexcept -> int {
     if (child == 0) {
         exec_in_own_session(program.c_str(), argv.data(), envp.data());
     }
+    // Ctrl+C in a terminal does not reach pacman, so this must not end before it either
+    std::signal(SIGINT, SIG_IGN);
     const int status = exit_status_of(child);
     if (status != 0) {
         return status;

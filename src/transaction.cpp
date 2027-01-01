@@ -10,6 +10,7 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QStandardPaths>
 #include <QWindow>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -82,6 +83,11 @@ Transaction::~Transaction() {
         // ~QProcess would SIGKILL it and wait: let it go and finish on its own
         m_process->setParent(nullptr);
     }
+}
+
+void Transaction::setInTerminal() {
+    m_inTerminal = true;
+    m_sudo       = !QStandardPaths::findExecutable(u"sudo"_s).isEmpty();
 }
 
 bool Transaction::isFlatpak() const {
@@ -282,7 +288,7 @@ void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Add
         || kind == MarkDependency) {
         return;
     }
-    m_program = u"pkexec"_s;
+    m_program = elevator();
     m_args    = {helperPath(), helperVerb(kind)};
     if (std::ranges::contains(MARK_KINDS, kind)) {
         m_args << targets;
@@ -311,7 +317,7 @@ void Transaction::prepareDependency(const QString& name, const QStringList& requ
     }
     lines << tr("It will be marked as installed for them. Once none of them is installed, it is listed as an orphan and can be removed.");
     m_consequences     = lines.join("\n\n"_L1);
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_args             = {helperPath(), helperVerb(MarkDependency), name};
     m_workingDirectory = u"/"_s;
     m_companions.clear();
@@ -322,7 +328,7 @@ void Transaction::prepareChanges(const QStringList& install, const QStringList& 
     if (m_state != Idle || install.isEmpty() || remove.isEmpty()) {
         return;
     }
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_args             = {helperPath()};
     m_workingDirectory = u"/"_s;
     m_companions       = companions;
@@ -339,7 +345,7 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
     // Its install steps go through our helper, under one polkit action that remembers
     // the authentication, so the password is asked for once and not once per step.
     m_program = u"paru"_s;
-    m_args    = QStringList{u"-B"_s, u"-i"_s, u"--noconfirm"_s, u"--nosudoloop"_s, u"--sudo"_s, u"pkexec"_s,
+    m_args    = QStringList{u"-B"_s, u"-i"_s, u"--noconfirm"_s, u"--nosudoloop"_s, u"--sudo"_s, elevator(),
                    u"--sudoflags"_s, helperPath(), u"--mode=pkgbuilds"_s,
                    u"--aururl"_s, u"http://127.0.0.1:1"_s, u"--aurrpcurl"_s, u"http://127.0.0.1:1/rpc"_s}
         + directories;
@@ -374,7 +380,7 @@ void Transaction::prepareFile(const QString& name, const QString& path, const QB
     if (m_state != Idle) {
         return;
     }
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_file             = {QString::fromLatin1(sha256.toHex()), path};
     m_args             = QStringList{helperPath(), helperVerb(InstallFile)} + m_file;
     m_workingDirectory = u"/"_s;
@@ -386,7 +392,7 @@ void Transaction::prepareFileRemoval(const QString& path) {
     if (m_state != Idle) {
         return;
     }
-    m_program          = u"pkexec"_s;
+    m_program          = elevator();
     m_args             = {helperPath(), helperVerb(RemoveFile), path};
     m_workingDirectory = u"/"_s;
     m_strays           = {path};
@@ -676,9 +682,10 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
         process->setProcessEnvironment(all);
     }
     // a group of its own, so one SIGINT reaches everything it started (makepkg, ...)
+    // except in a terminal, which sends it to everything itself, and lets only its foreground group read
     if (m_kind == BuildSource) {
-        sandbox::apply(*process, [] { ::setpgid(0, 0); });
-    } else {
+        sandbox::apply(*process, m_inTerminal ? +[] { } : +[] { ::setpgid(0, 0); });
+    } else if (!m_inTerminal) {
         process->setChildProcessModifier([] { ::setpgid(0, 0); });
     }
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
@@ -704,7 +711,7 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
 }
 
 void Transaction::interrupt() {
-    if (m_process && m_process->processId() > 0) {
+    if (!m_inTerminal && m_process && m_process->processId() > 0) {
         ::kill(-static_cast<pid_t>(m_process->processId()), SIGINT);
     }
 }
@@ -750,7 +757,7 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
     }
     if (!m_scanHits.isEmpty()) {
         m_failureReason = tr("The malware scan recognised something in what was built, so it was not installed:\n%1").arg(m_scanHits.join(u'\n'));
-    } else if (!success && usesHelper() && (exitCode == 126 || exitCode == 127) && !m_helperStarted) {
+    } else if (!success && usesHelper() && (m_sudo ? exitCode == 1 : exitCode == 126 || exitCode == 127) && !m_helperStarted) {
         m_failureReason = tr("Authentication was cancelled or denied. Nothing was changed.");
     } else if (!success) {
         appendLog(tr("\nThe operation failed (exit code %1).\n").arg(exitCode));

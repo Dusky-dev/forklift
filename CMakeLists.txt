@@ -199,7 +199,10 @@ qt_add_executable(${PROJECT_NAME}
     src/transaction.hpp src/transaction.cpp
     src/updatenotice.hpp src/updatenotice.cpp
     src/wheelscroll.hpp src/wheelscroll.cpp
-    src/pendingchanges.hpp src/backend.hpp src/backend.cpp)
+    src/pendingchanges.hpp src/backend.hpp src/backend.cpp
+    src/terminal/arguments.hpp src/terminal/arguments.cpp
+    src/terminal/console.hpp src/terminal/console.cpp
+    src/terminal/session.hpp src/terminal/session.cpp)
 
 add_theme_catalog(${PROJECT_NAME})
 
@@ -546,6 +549,11 @@ if(BUILD_TESTING)
     target_include_directories(test-history PRIVATE src)
     target_link_libraries(test-history PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME history COMMAND test-history)
+
+    qt_add_executable(test-arguments tests/test_arguments.cpp src/terminal/arguments.hpp src/terminal/arguments.cpp)
+    target_include_directories(test-arguments PRIVATE src)
+    target_link_libraries(test-arguments PRIVATE project_options project_warnings Qt6::Test)
+    add_test(NAME arguments COMMAND test-arguments)
 
     qt_add_executable(test-tagstore tests/test_tagstore.cpp src/tagstore.hpp src/tagstore.cpp)
     target_include_directories(test-tagstore PRIVATE src)

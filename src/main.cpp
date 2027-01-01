@@ -4,6 +4,7 @@
 #include "graphics.hpp"
 #include "iconprovider.hpp"
 #include "originaldata.hpp"
+#include "terminal/session.hpp"
 
 #include <QApplication>
 #include <QFileInfo>
@@ -43,6 +44,19 @@ int main(int argc, char** argv) {
     // prints a stack trace on a crash, then re-raises the signal
     const backward::SignalHandling crashHandler;
 
+    // "forklift install gimp" stays in the terminal and needs no display
+    QStringList words;
+    for (int i = 1; i < argc; ++i) {
+        words << QString::fromLocal8Bit(argv[i]);
+    }
+    const bool interactive = terminal::Console::interactive();
+    const bool inTerminal  = terminal::parse(words, interactive).has_value();
+    const auto platform = qgetenv("QT_QPA_PLATFORM");
+    if (inTerminal) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        argc = 1;  // Qt would take some of the options for its own
+    }
+
     // QApplication (not QGuiApplication): icon theme lookups go through the platform theme.
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationName(u"Forklift"_s);
@@ -56,6 +70,13 @@ int main(int argc, char** argv) {
         QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation).toStdString());
 
     initTranslations(app);
+
+    // read again, as what is wrong with it can be said in the user's language now
+    if (const auto command = terminal::parse(words, interactive)) {
+        // only meant for this program, not for those it starts
+        platform.isNull() ? qunsetenv("QT_QPA_PLATFORM") : qputenv("QT_QPA_PLATFORM", platform);
+        return terminal::run(*command);
+    }
 
     // We enforce the custom UI style.
     QQuickStyle::setStyle(u"Basic"_s);

@@ -123,12 +123,19 @@ class Backend : public QObject {
     Q_PROPERTY(int markedCount READ markedCount NOTIFY markedChanged FINAL)
 
  public:
-    explicit Backend(IconProvider* icons, QObject* parent = nullptr);
+    /// When the sources besides the package databases are read and asked for updates.
+    enum class Checks : std::uint8_t {
+        ByItself,  ///< after every load
+        OnRequest,  ///< by checkSources() only
+    };
+
+    explicit Backend(IconProvider* icons, Checks checks = Checks::ByItself, QObject* parent = nullptr);
     ~Backend() override;
 
     static Backend* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
     PackageModel* packages() { return &m_packages; }
+    const PackageList& packageList() const { return m_list; }
     TagStore* tags() { return &m_tags; }
     History* history() { return &m_history; }
     AurClient* aur() { return &m_aur; }
@@ -283,6 +290,8 @@ class Backend : public QObject {
 
     /// Re-reads the pacman databases and the AppStream catalog in the background.
     Q_INVOKABLE void reload();
+    /// Reads every source that is turned on and looks for updates.
+    void checkSources();
     /// Everything known about one package. `name` is empty if it is not in the databases.
     Q_INVOKABLE Package package(const QString& name) const;
 
@@ -461,6 +470,7 @@ class Backend : public QObject {
     QString m_error;
     int m_revision         = 0;
     int m_iconRevision     = 0;
+    Checks m_checks        = Checks::ByItself;
     bool m_loading         = false;
     bool m_reloadQueued    = false;
     bool m_loadedOnce      = false;
