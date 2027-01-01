@@ -51,8 +51,12 @@ class ArgumentsTest : public QObject {
         QVERIFY(!terminal::parse({u"-platform"_s, u"offscreen"_s}, true));
         QVERIFY(!terminal::parse({u"/home/me/Some.AppImage"_s}, true));
         QVERIFY(!terminal::parse({QCoreApplication::applicationFilePath()}, true));
-        QVERIFY(!terminal::parse({u"firefox"_s}, false));
         QVERIFY(!terminal::parse({QString()}, true));
+    }
+
+    void onlyListsWhenNobodyCanPick() {
+        QCOMPARE(terminal::parse({u"firefox"_s}, false)->action, Action::Search);
+        QCOMPARE(terminal::parse({u"firefox"_s}, true)->action, Action::Find);
     }
 
     void refuses_data() {

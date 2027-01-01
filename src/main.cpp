@@ -18,6 +18,8 @@
 
 #include <backward.hpp>
 
+#include <cstdio>
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -55,6 +57,14 @@ int main(int argc, char** argv) {
     if (inTerminal) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
         argc = 1;  // Qt would take some of the options for its own
+        // Qt's warnings are for developers, and would land between the answers
+        if (!qEnvironmentVariableIsSet("QT_LOGGING_RULES")) {
+            qInstallMessageHandler([](QtMsgType type, const QMessageLogContext& context, const QString& message) {
+                if (type == QtCriticalMsg || type == QtFatalMsg) {
+                    std::fprintf(stderr, "%s\n", qPrintable(qFormatLogMessage(type, context, message)));
+                }
+            });
+        }
     }
 
     // QApplication (not QGuiApplication): icon theme lookups go through the platform theme.

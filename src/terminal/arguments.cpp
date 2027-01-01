@@ -107,10 +107,10 @@ std::optional<terminal::Command> terminal::parse(const QStringList& arguments, b
     }
     if (!known) {
         const bool words = !names.isEmpty() && std::ranges::none_of(names, [](const QString& name) { return name.isEmpty() || name.contains(u'/') || QFileInfo::exists(name); });
-        if (!words || !interactive) {
+        if (!words) {
             return std::nullopt;
         }
-        command.action = Action::Find;
+        command.action = interactive ? Action::Find : Action::Search;  // nobody is there to pick
     }
     command.names = names;
     command.yes   = yes;

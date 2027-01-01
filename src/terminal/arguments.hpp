@@ -31,7 +31,7 @@ struct Command {
 
 /// Reads the arguments after the name of the program, in words ("install firefox") or in the
 /// letters of pacman and yay ("-S firefox"). None when they are for the window: no arguments, a
-/// file, or an option of Qt. Words alone are a search when `interactive`.
+/// file, or an option of Qt. Words alone are a search, to pick from when `interactive`.
 [[nodiscard]] std::optional<Command> parse(const QStringList& arguments, bool interactive);
 
 /// Where a name is to be looked for: "aur/yay" is "yay" in "aur".

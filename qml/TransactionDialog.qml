@@ -20,6 +20,8 @@ Dialog {
     readonly property bool upgrade: tx.kind === Transaction.Upgrade
     readonly property bool awaitsNotice: upgrade && Backend.updateNotice.checking
     readonly property bool failedSilently: phase === Transaction.Finished && !tx.success && tx.failureReason.length === 0
+    /// Something in what was built is for the user to decide on.
+    readonly property bool stopped: tx.scanHits.length > 0 || tx.unseenScripts.length > 0
     /// The window was put away. It comes back by itself for what only the user can decide.
     property bool hidden: false
     property bool showLog: false
@@ -40,7 +42,7 @@ Dialog {
             } else if (root.phase !== Transaction.Finished) {
                 root.hidden = false
                 root.showLog = false
-            } else if (root.tx.scanHits.length > 0) {
+            } else if (root.stopped) {
                 root.hidden = false  // install it anyway?
             }
         }
@@ -388,6 +390,34 @@ Dialog {
                 font.weight: Font.DemiBold
             }
 
+            Rectangle {
+                id: script
+                visible: root.phase === Transaction.Finished && root.tx.unseenText.length > 0
+                width: progressArea.width
+                height: Math.min(scriptText.implicitHeight + 24, root.windowHeight * (root.logShown ? 0.2 : 0.45))
+                radius: Look.radiusSmall
+                color: Look.window
+                border.width: 1
+                border.color: Look.border
+
+                Flickable {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    contentHeight: scriptText.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    ScrollBar.vertical: ScrollBar {}
+
+                    CopyText {
+                        id: scriptText
+                        width: script.width - 24 - Look.gutter
+                        text: root.tx.unseenText
+                        font.family: "monospace"
+                    }
+                }
+            }
+
             SecondCopyNotice {
                 id: copies
                 visible: root.phase === Transaction.Finished && root.tx.success && Backend.secondCopies.length > 0
@@ -414,6 +444,7 @@ Dialog {
                 readonly property real others: heading.height + buttons.height + 2 * body.spacing + progressArea.spacing
                     + (progress.visible ? progress.height + lastLine.height + progressArea.spacing : 0)
                     + (result.visible ? result.height : 0)
+                    + (script.visible ? script.height + progressArea.spacing : 0)
                     + (copies.visible ? copies.height + progressArea.spacing : 0)
             }
         }
@@ -460,7 +491,7 @@ Dialog {
             }
 
             PillButton {
-                visible: root.phase === Transaction.Finished && root.tx.scanHits.length > 0
+                visible: root.phase === Transaction.Finished && root.stopped
                 tone: "danger"
                 text: qsTr("Install anyway")
                 onClicked: root.tx.installAnyway()

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "transaction.hpp"
+#include "aurbuild.hpp"
 #include "filescan.hpp"
 #include "sandbox.hpp"
 #include "helper/shared.hpp"
@@ -10,7 +11,9 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QRegularExpression>
 #include <QStandardPaths>
+#include <QUuid>
 #include <QWindow>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -74,6 +77,11 @@ QString Transaction::helperPath() {
     // an uninstalled build runs its own helper, behind polkit's generic prompt
     const auto installed = u"" PI_HELPER_PATH ""_s;
     return QFileInfo::exists(installed) ? installed : QCoreApplication::applicationDirPath() + u"/forklift-helper"_s;
+}
+
+QString Transaction::makepkgPath() {
+    const auto installed = QStringLiteral(PI_SCAN_PATH);
+    return QFileInfo::exists(installed) ? installed : QCoreApplication::applicationDirPath() + u"/forklift-scan"_s;
 }
 
 Transaction::Transaction(QObject* parent) : QObject(parent) {}
@@ -161,8 +169,8 @@ QString Transaction::summary() const {
         return tr("%1 will be marked as explicitly installed. It then stays when the packages that need it are removed, and is never listed as an orphan.").arg(m_targets.join(", "_L1));
     case AurInstall:
         return m_targets.size() > 1
-            ? tr("paru will download the sources, build %1 as your user and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
-            : tr("paru will download the sources, build the package as your user and then ask for permission to install it. This can take a while.");
+            ? tr("paru will download the sources, build %1 in a sandbox without access to your home folder or your programs, and then ask for permission to install them. This can take a while.").arg(m_targets.join(", "_L1))
+            : tr("paru will download the sources, build the package in a sandbox without access to your home folder or your programs, and then ask for permission to install it. This can take a while.");
     case PythonRemove:
     case PythonUpdate:
     case PythonApply:
@@ -335,7 +343,7 @@ void Transaction::prepareChanges(const QStringList& install, const QStringList& 
     begin(Apply, install, remove);
 }
 
-void Transaction::prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory, bool scan) {
+void Transaction::prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory, const QString& buildFolder, bool scan) {
     if (m_state != Idle || names.isEmpty() || directories.isEmpty()) {
         return;
     }
@@ -345,20 +353,30 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
     // Its install steps go through our helper, under one polkit action that remembers
     // the authentication, so the password is asked for once and not once per step.
     m_program = u"paru"_s;
-    m_args    = QStringList{u"-B"_s, u"-i"_s, u"--noconfirm"_s, u"--nosudoloop"_s, u"--sudo"_s, elevator(),
+    // What the user set up for a chroot or a repository of their own would go past the sandbox.
+    m_args    = QStringList{u"-B"_s, u"-i"_s, u"--noconfirm"_s, u"--nosudoloop"_s, u"--nochroot"_s, u"--nolocalrepo"_s,
+                   u"--makepkg"_s, makepkgPath(), u"--sudo"_s, elevator(),
                    u"--sudoflags"_s, helperPath(), u"--mode=pkgbuilds"_s,
                    u"--aururl"_s, u"http://127.0.0.1:1"_s, u"--aurrpcurl"_s, u"http://127.0.0.1:1/rpc"_s}
         + directories;
     m_workingDirectory = workingDirectory;
-    // it stands between the build and the installation, see filescan::runMakepkg()
-    m_scans = scan && QFileInfo(QStringLiteral(PI_SCAN_PATH)).isExecutable();
-    if (m_scans) {
-        // --rebuild: with PKGDEST set, paru would install what an earlier build left there, unscanned
-        m_args = QStringList{u"--makepkg"_s, QStringLiteral(PI_SCAN_PATH), u"--rebuild"_s} + m_args;
-    }
+    // another run than the one before, so nothing that was built then counts
+    m_environment = {QLatin1StringView(aurbuild::FOLDER_VARIABLE) + u'=' + buildFolder,
+        QLatin1StringView(aurbuild::RUN_VARIABLE) + u'=' + QUuid::createUuid().toString(QUuid::WithoutBraces),
+        QLatin1StringView(aurbuild::SCAN_VARIABLE) + (scan ? "=1"_L1 : "=0"_L1)};
     begin(AurInstall, names);
     if (m_planError.isEmpty()) {
-        if (const auto obstacle = filescan::startObstacle(QString::fromLatin1(filescan::MAKEPKG)); !obstacle.isEmpty()) {
+        auto obstacle = filescan::startObstacle(QString::fromLatin1(filescan::MAKEPKG));
+        if (obstacle.isEmpty()) {
+            obstacle = filescan::startObstacle(makepkgPath());
+        }
+        if (obstacle.isEmpty() && !QFileInfo(u"/usr/bin/bwrap"_s).isExecutable()) {
+            obstacle = tr("The sandbox for it needs the package “bubblewrap”, which is not installed.");
+        }
+        if (obstacle.isEmpty() && !sandbox::supported()) {
+            obstacle = tr("Building needs Linux 6.12 or newer with Landlock, which shuts the build off from your programs. This system does not have it.");
+        }
+        if (!obstacle.isEmpty()) {
             m_planError = tr("Packages from the AUR cannot be built. %1").arg(obstacle);
             emit planChanged();
         }
@@ -366,11 +384,10 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
 }
 
 void Transaction::installAnyway() {
-    if (m_state != Finished || m_scanHits.isEmpty() || !m_scans) {
+    if (m_state != Finished || (m_scanHits.isEmpty() && m_unseenScripts.isEmpty())) {
         return;
     }
-    m_args  = m_args.sliced(3);  // what prepareAur() put in front
-    m_scans = false;
+    // it is still the same run, in which a package is built and looked at once
     const auto targets = m_targets;
     begin(AurInstall, targets);
     confirm();
@@ -409,12 +426,19 @@ void Transaction::prepareBuild(const QString& name, const QStringList& arguments
     begin(BuildSource, {name});
 }
 
+QStringList Transaction::flatpakArguments(QStringList arguments) const {
+    if (m_inTerminal) {
+        arguments.replaceInStrings(QRegularExpression(u"^--noninteractive$"_s), u"--assumeyes"_s);
+    }
+    return arguments;
+}
+
 void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup) {
     if (m_state != Idle || !std::ranges::contains(FLATPAK_KINDS, kind) || arguments.isEmpty()) {
         return;
     }
     m_program          = u"flatpak"_s;
-    m_args             = arguments;
+    m_args             = flatpakArguments(arguments);
     m_workingDirectory = u"/"_s;
     begin(kind, names);
     if (!cleanup.isEmpty()) {
@@ -429,11 +453,11 @@ void Transaction::prepareFlatpakChanges(const QStringList& install, const QStrin
         return;
     }
     m_program          = u"flatpak"_s;
-    m_args             = runs.first();
+    m_args             = flatpakArguments(runs.first());
     m_workingDirectory = u"/"_s;
     begin(FlatpakApply, install, remove);
     for (const auto& run : runs.sliced(1)) {
-        m_followUps.append({run, tr("Some of the Flatpak changes were made, but not all of them.")});
+        m_followUps.append({flatpakArguments(run), tr("Some of the Flatpak changes were made, but not all of them.")});
     }
     for (const auto& cleanup : cleanups) {
         m_followUps.append({cleanup, {}, true});
@@ -494,6 +518,8 @@ void Transaction::begin(Kind kind, const QStringList& targets, const QStringList
     m_failureReason.clear();
     m_scanHits.clear();
     m_interrupted = false;
+    m_unseenScripts.clear();
+    m_unseenText.clear();
     emit lastLineChanged();
 
     if ((usesHelper() || kind == AurInstall) && !QFileInfo(helperPath()).isExecutable()) {
@@ -670,11 +696,6 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
     // script that asks reads the end of input, not a pipe that stays open
     process->setStandardInputFile(QProcess::nullDevice());
     process->setWorkingDirectory(workingDirectory);
-    if (m_kind == AurInstall && m_scans) {
-        auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert(QLatin1StringView(filescan::MAKEPKG_VARIABLE), u"1"_s);
-        process->setProcessEnvironment(environment);
-    }
     if (!variables.isEmpty()) {
         auto all = QProcessEnvironment::systemEnvironment();
         for (const auto& entry : variables) {
@@ -728,7 +749,7 @@ void Transaction::confirm() {
     setState(Running);
     // the script at the end of the arguments has several lines
     appendLog(m_kind == BuildSource ? u"$ makepkg\n"_s : u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
-    launch(m_program, m_args, m_workingDirectory, isPython() ? m_environment : QStringList());
+    launch(m_program, m_args, m_workingDirectory, isPython() || m_kind == AurInstall ? m_environment : QStringList());
 }
 
 void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
@@ -752,16 +773,32 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
     }
     // pkexec: 126 = dismissed by the user, 127 = not authorized. What the helper starts can
     // end with the same codes, but then the helper has announced itself first.
-    if (!success && m_kind == AurInstall && m_scans) {
+    if (!success && m_kind == AurInstall) {
+        const QLatin1StringView found(aurbuild::FOUND_MARK);
+        const QLatin1StringView unseen(aurbuild::UNSEEN_MARK);
+        const QLatin1StringView quote(aurbuild::QUOTE_MARK);
         for (const auto& line : m_log.stringList()) {
-            if (const QLatin1StringView mark(filescan::FOUND_MARK); line.startsWith(mark)) {
-                m_scanHits << line.sliced(mark.size());
+            if (line.startsWith(found)) {
+                m_scanHits << line.sliced(found.size());
+            } else if (line.startsWith(unseen)) {
+                m_unseenScripts << line.sliced(unseen.size());
+            } else if (line.startsWith(quote)) {
+                m_unseenText << line.sliced(quote.size());
             }
         }
         m_scanHits.removeDuplicates();
+        m_unseenScripts.removeDuplicates();
     }
-    if (!m_scanHits.isEmpty()) {
-        m_failureReason = tr("The malware scan recognised something in what was built, so it was not installed:\n%1").arg(m_scanHits.join(u'\n'));
+    if (!m_scanHits.isEmpty() || !m_unseenScripts.isEmpty()) {
+        QStringList reasons;
+        if (!m_scanHits.isEmpty()) {
+            reasons << tr("The malware scan recognised something in what was built, so it was not installed:\n%1").arg(m_scanHits.join(u'\n'));
+        }
+        if (!m_unseenScripts.isEmpty()) {
+            reasons << tr("This was built with an install script that was not part of your review, so it was not installed: %1. Read the script first: it would run as administrator.")
+                           .arg(m_unseenScripts.join(", "_L1));
+        }
+        m_failureReason = reasons.join("\n\n"_L1);
     } else if (!success && usesHelper() && (m_sudo ? exitCode == 1 : exitCode == 126 || exitCode == 127) && !m_helperStarted) {
         m_failureReason = tr("Authentication was cancelled or denied. Nothing was changed.");
     } else if (!success) {

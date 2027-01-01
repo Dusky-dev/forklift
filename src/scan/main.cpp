@@ -2,6 +2,7 @@
 //
 // forklift-scan: prints what a reviewer should look at in an AUR package.
 // Reads files only, nothing from the package is executed.
+#include "aurbuild.hpp"
 #include "filescan.hpp"
 #include "pkgscan.hpp"
 
@@ -31,8 +32,8 @@ int main(int argc, char** argv) {
     QCoreApplication::setApplicationVersion(u"" PI_VERSION ""_s);
 
     // paru calls it like makepkg then, so none of its own options apply
-    if (qEnvironmentVariableIsSet(filescan::MAKEPKG_VARIABLE)) {
-        return filescan::runMakepkg(QCoreApplication::arguments().sliced(1));
+    if (qEnvironmentVariableIsSet(aurbuild::FOLDER_VARIABLE)) {
+        return aurbuild::runMakepkg(QCoreApplication::arguments().sliced(1));
     }
 
     QCommandLineParser parser;

@@ -6,6 +6,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <optional>
 
 /// Looks for known malware in finished files with ClamAV, before they are installed.
 ///
@@ -46,19 +47,14 @@ struct Output {
 /// the file is no 64-bit program.
 [[nodiscard]] qint64 imageOffset(const QByteArray& header);
 
-/// Starts the line about each thing found in packages that paru has built, for Transaction.
-constexpr auto FOUND_MARK = "forklift-scan: FOUND ";
-/// Set for forklift-scan when it stands in for makepkg.
-constexpr auto MAKEPKG_VARIABLE = "PI_SCAN_MAKEPKG";
-
 constexpr auto MAKEPKG = "/usr/bin/makepkg";
 
 /// Why the script `path` cannot be started; empty when it can. The system only says "No such
 /// file", also when the script is there and the shell that it names is not.
 [[nodiscard]] QString startObstacle(const QString& path);
 
-/// Runs makepkg with `arguments` and scans the packages it made. Its exit code, or 1 when
-/// something was found, so that paru does not install them.
-int runMakepkg(const QStringList& arguments);
+/// The script in a finished package that pacman runs as administrator. Empty when there is none,
+/// nothing when that cannot be found out.
+[[nodiscard]] std::optional<QByteArray> installScript(const QString& package);
 
 }  // namespace filescan

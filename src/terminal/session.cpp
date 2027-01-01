@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "session.hpp"
+#include "filescan.hpp"
 #include "firststart.hpp"
 #include "iconprovider.hpp"
 #include "pythonrules.hpp"
@@ -115,7 +116,7 @@ Session::Session(Backend& backend, const Console& console) : m_backend(backend),
     tell(m_backend.git(), &GitClient::fetchChanged, fetching);
     tell(m_backend.source(), &SourceClient::subjectChanged, fetching);
     tell(m_backend.clones(), &CloneClient::activityChanged, fetching);
-    const auto scanning = [](const FileScanner* scan) { return scan->running() ? Text::tr("Scanning for known malware…") : QString(); };
+    const auto scanning = [](const FileScanner* scan) { return scan->running() && filescan::enabled() && filescan::available() ? Text::tr("Scanning for known malware…") : QString(); };
     tell(m_backend.appImages()->scan(), &FileScanner::changed, scanning);
     tell(m_backend.binaries()->scan(), &FileScanner::changed, scanning);
     tell(m_backend.git()->scan(), &FileScanner::changed, scanning);
@@ -150,7 +151,7 @@ int Session::perform(const Command& command) {
 }
 
 void Session::waitFor(const std::function<bool()>& done) {
-    const auto& transaction = *m_backend.transaction();
+    auto& transaction = *m_backend.transaction();
     QEventLoop loop;
     QTimer timer;
     int good = 0;
@@ -161,7 +162,9 @@ void Session::waitFor(const std::function<bool()>& done) {
             if (transaction.state() != Transaction::Running) {
                 good = -1;
                 loop.quit();
-            } else if (transaction.elevated() && !transaction.cancellable()) {
+            } else if (transaction.cancellable()) {
+                transaction.cancel();
+            } else if (transaction.elevated()) {
                 m_console.warn(Text::tr("This is not interrupted, as the system could be left half done. It ends by itself."));
             }
             return;
@@ -599,7 +602,10 @@ bool Session::runTransaction(bool agreed) {
     if (!success && !transaction.failureReason().isEmpty()) {
         m_console.fail(transaction.failureReason());
     }
-    if (!transaction.scanHits().isEmpty() && m_console.ask(Text::tr("Install it anyway?"), false)) {
+    if (!transaction.unseenText().isEmpty()) {
+        m_console.print(harmless(transaction.unseenText()));
+    }
+    if ((!transaction.scanHits().isEmpty() || !transaction.unseenScripts().isEmpty()) && m_console.ask(Text::tr("Install it anyway?"), false)) {
         m_result.reset();
         transaction.installAnyway();
         waitFor([this] { return m_result.has_value(); });

@@ -18,6 +18,7 @@ settings of its own, so both can be installed.
 - A Git page for projects on GitHub, Codeberg and GitLab.com: add their AppImages and
   see when there is a newer release.
 - A title bar of its own, in the colours of the theme or of the desktop.
+- Commands for the terminal, such as `forklift install` and `forklift update`, for every source of the app.
 
 ## Features
 
@@ -58,6 +59,23 @@ settings of its own, so both can be installed.
   review, from Flatpak, or with uv for a Python app; for what came from a Git project, its page
   opens. What other programs installed or removed is not in it. It is kept in
   `~/.local/share/Forklift/forklift/history.json`.
+- **In the terminal**, without a window, for every source that is turned on in the settings:
+
+  | Command | Like yay | Does |
+  | --- | --- | --- |
+  | `forklift <words>` | `yay <words>` | searches and lets you pick what to install |
+  | `forklift search <words>` | `-Ss` | searches |
+  | `forklift install <name>...` | `-S` | installs |
+  | `forklift remove <name>...` | `-R` | removes, with what nothing else needs |
+  | `forklift update [name]...` | `-Syu` | updates everything, or only what you name |
+  | `forklift updates` | `-Qu` | lists the updates |
+
+  A name can say where to look: `extra/gimp`, `aur/yay`, `flatpak/org.gimp.GIMP`, `python/ruff`. The
+  link of a project on GitHub, Codeberg or GitLab.com works too. It is the same code as in the
+  window: nothing changes before you saw what would, AUR packages show what the check found and
+  their files first, builds are scanned and run in the sandbox, and it all ends up in the history.
+  `-y` or `--noconfirm` answers every question with its default, but does not build an
+  AUR package with a dangerous finding. `forklift help` lists it all.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
   Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere
   the same clicks queue packages for installation.
@@ -71,7 +89,13 @@ settings of its own, so both can be installed.
   delegated to `paru`. A package is cloned for the review, and that checkout is
   what gets built, so a later change in the AUR cannot slip in. AUR packages it
   depends on are reviewed in the same way; paru is started so that it cannot
-  fetch anything else from the AUR. Once enabled, the AUR page lists the installed AUR
+  fetch anything else from the AUR. Every step of a build runs in the sandbox that
+  source builds of projects use (see below), from reading the PKGBUILD to packing the
+  result, so it cannot read your home folder. It works on a copy of the checkout, keeps
+  nothing in your `PKGDEST` or `SRCDEST`, and gets your `makepkg.conf` and the public keys
+  the PKGBUILD names. pacman installs the finished package as administrator, outside the
+  sandbox. If that package has an install script that was not among the files you
+  reviewed, nothing is installed until you have seen it. Once enabled, the AUR page lists the installed AUR
   packages that have a newer version. Each update is reviewed like an install;
   "Review and update all" walks through the reviews and builds the accepted
   packages in one go. The reviews of updates and of the queue open in a window that can
@@ -197,6 +221,8 @@ settings of its own, so both can be installed.
   `install-file` copies the package to a folder only root can write to, compares the
   copy with the checksum of the file that was reviewed and installs that copy. pacman
   is held to the package names in the preview, and the password is asked for every time.
+  In the terminal the helper is started with `sudo`, if it is installed. sudo decides how
+  long a password is remembered, so the prompts of their own described here are for the window.
   After installing new optional dependencies, the app requests separate authorization
   to mark them with `pacman -D --asdeps` so they can be cleaned up as orphans.
   `replace-file` and `remove-file` reach files right in `/usr/bin` and `/usr/local/bin` only,
@@ -258,8 +284,8 @@ chosen in Plasma) if they are installed. Rebuild after an update of Plasma if th
 Qt 6.10 or newer and a C++26 compiler (GCC 15+, Clang 20+) are required.
 
 Runtime: `qt6-declarative`, `appstream-qt`, `archlinux-appstream-data`, `polkit`, `elfutils` (if built with libdw),
-`kimageformats` (the Arch icon cache is JPEG XL). Optional: `paru` and `git` (AUR review and builds),
-`flatpak` (Flatpak apps), `base-devel`, `bubblewrap` and `git` (building projects from source, installed when needed), `fuse2` (most AppImages need it to start), `pacman-contrib` (`checkupdates`, to see updates without refreshing the system
+`kimageformats` (the Arch icon cache is JPEG XL), `bubblewrap` (the sandbox of AUR and source builds). Optional: `paru` and `git` (AUR review and builds),
+`flatpak` (Flatpak apps), `base-devel` and `git` (building projects from source, installed when needed), `fuse2` (most AppImages need it to start), `pacman-contrib` (`checkupdates`, to see updates without refreshing the system
 databases), `cachyos-rate-mirrors` (ranking the mirrors from the settings).
 
 ## Building
@@ -378,6 +404,7 @@ the package database, so they are only done in the app.
 | `src/assetdownload.*` | downloads a file of a release and checks its size and checksum |
 | `src/sourceclient.*`, `src/recipe.*` | building a project from its PKGBUILD: download, review, what it needs |
 | `src/sandbox.*` | what a build may see, and how it is shut off from the rest |
+| `src/aurbuild.*` | stands between paru and makepkg: each step in the sandbox, then a look at the result |
 | `src/binaryclient.*`, `src/binaries.*` | plain programs from projects, and the bin folders of the user |
 | `src/cloneclient.*`, `src/clones.*` | clones of projects in folders of the user: clone, check, update |
 | `src/pythonclient.*`, `src/pythonpackages.*` | the Python page: reads the records of installed packages and works out what needs what |
@@ -392,6 +419,7 @@ the package database, so they are only done in the app.
 | `src/projectrecord.*` | the file that projects, packages and programs are recorded in |
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
 | `src/pkgscan.*` | static PKGBUILD and script check |
+| `src/terminal/` | the commands for the terminal: reading them, asking, and running them with the parts above |
 | `src/scan/` | the `forklift-scan` command line tool |
 | `tests/` | unit tests for the check, the AppImage menu entries and `pkglist.yaml` |
 | `src/transaction.*` | plan → confirm → run state machine |
