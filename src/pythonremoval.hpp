@@ -10,6 +10,8 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+#include <memory>
+
 /// What removing some Python packages does to the others.
 struct PythonRemoval {
     Q_GADGET
@@ -53,12 +55,47 @@ enum class Obstacle : std::uint8_t {
 /// `other` gets the package that has the command, if it is one of `packages`.
 Obstacle obstacle(const PythonPackage& package, const QList<PythonPackage>& packages, PythonPackage* other = nullptr);
 
+/// Something that was left out so that the rest could be installed.
+struct Skipped {
+    QString environment;  ///< its folder
+    QString id;           ///< normalized name
+    QString name;
+    QString version;  ///< the one that was wanted; empty for any
+    QString reason;
+
+    bool operator==(const Skipped&) const = default;
+};
+
+/// A command that is changed and run again when it fails.
+class Attempts {
+ public:
+    Attempts()                           = default;
+    Attempts(const Attempts&)            = delete;
+    Attempts& operator=(const Attempts&) = delete;
+    virtual ~Attempts()                  = default;
+
+    /// Before the first run. Whether there is anything to run.
+    virtual bool begin() = 0;
+    /// What to run the program with now.
+    [[nodiscard]] virtual QStringList arguments() const = 0;
+    /// Whether that only looks for what is in the way, and changes nothing.
+    [[nodiscard]] virtual bool looking() const = 0;
+    /// Takes in how the last run ended. Whether there is another one to do.
+    virtual bool next(bool success, const QString& output) = 0;
+    /// Whether anything was installed in the end.
+    [[nodiscard]] virtual bool succeeded() const = 0;
+    /// Whether it ended because all of it was skipped.
+    [[nodiscard]] virtual bool nothingLeft() const = 0;
+    [[nodiscard]] virtual QList<Skipped> skipped() const = 0;
+};
+
 /// One command to run.
 struct Run {
     QString program;  ///< "uv" and "pipx" have to be looked up; Python has its full path
     QStringList arguments;
     QStringList environment;  ///< NAME=value
     bool trial = false;       ///< changes nothing, only finds out whether something works
+    std::shared_ptr<Attempts> attempts = {};  ///< for one that can go on without some of what it was asked for
 
     bool operator==(const Run&) const = default;
 };

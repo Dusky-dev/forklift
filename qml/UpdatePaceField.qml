@@ -47,9 +47,9 @@ Column {
         }
     }
 
-    Muted {
+    CopyText {
         width: root.width
+        muted: true
         text: qsTr("The days count from the last update. Until then an update is still listed on the Updates page, but greyed out and not ticked.")
-        wrapMode: Text.WordWrap
     }
 }

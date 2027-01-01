@@ -281,11 +281,11 @@ ScrollPage {
                     ink: Look.text
                 }
 
-                Muted {
+                CopyLine {
                     anchors.verticalCenter: extraName.verticalCenter
                     width: Math.min(implicitWidth, extras.width - extraName.width - (extraState.visible ? extraState.width + 10 : 0) - 10)
                     text: extra.modelData.description
-                    elide: Text.ElideRight
+                    muted: true
                 }
             }
         }
@@ -353,11 +353,11 @@ ScrollPage {
             }
         }
 
-        Muted {
+        CopyText {
             visible: former.names.length === 0
             width: parent.width
-            wrapMode: Text.WordWrap
             text: qsTr("Forklift has no record of this. It only knows what it saw installed.")
+            muted: true
         }
     }
 
@@ -403,11 +403,11 @@ ScrollPage {
             text: qsTr("Provides")
         }
 
-        Muted {
+        CopyText {
             width: parent.width
             text: relations.provides.join("   ·   ")
             color: Look.text
-            wrapMode: Text.WordWrap
+            muted: true
         }
     }
 

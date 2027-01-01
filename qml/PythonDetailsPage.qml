@@ -57,11 +57,11 @@ ScrollPage {
             id: heading
         }
 
-        Muted {
+        CopyText {
             id: hint
             visible: text.length > 0
             width: Math.min(links.width, Look.textMaxWidth)
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Flow {
@@ -99,10 +99,11 @@ ScrollPage {
         }
     }
 
-    Muted {
+    CopyText {
         visible: !root.known
         text: qsTr("This package is not installed any more.")
         font.pixelSize: Look.fontTitle
+        muted: true
     }
 
     Column {
@@ -110,20 +111,19 @@ ScrollPage {
         width: parent.width
         spacing: 6
 
-        PlainText {
+        CopyLine {
             width: parent.width
             text: root.pkg.name
             font.pixelSize: Look.fontHero
             font.weight: Font.Bold
-            elide: Text.ElideRight
         }
 
-        Muted {
+        CopyText {
             visible: text.length > 0
             width: parent.width
             text: root.pkg.summary
             font.pixelSize: Look.fontLead
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         SourceBadge {
@@ -155,11 +155,11 @@ ScrollPage {
         }
     }
 
-    Muted {
+    CopyText {
         visible: root.known && replaceButton.offer === "move"
         width: Math.min(parent.width, Look.textMaxWidth)
         text: qsTr("In uv it gets an environment of its own, so it no longer shares packages with others. Do that for apps, and not for what your own scripts import.")
-        wrapMode: Text.WordWrap
+        muted: true
     }
 
     Notice {
@@ -289,11 +289,11 @@ ScrollPage {
             text: qsTr("In its environment")
         }
 
-        Muted {
+        CopyText {
             width: Math.min(parent.width, Look.textMaxWidth)
             text: environment.added.length > 0 ? qsTr("Added by you:")
                 : qsTr("You can add more packages, such as plugins. They go only to %1, and stay when it is updated.").arg(root.app)
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Repeater {
@@ -346,12 +346,12 @@ ScrollPage {
             text: root.known ? Backend.python.fixedReason(root.pkg.key) : ""
         }
 
-        Muted {
+        CopyText {
             visible: environment.others.length > 0
             topPadding: 6
             width: Math.min(parent.width, Look.textMaxWidth)
             text: qsTr("Came along with these (%1), and can't be taken out on their own:").arg(environment.others.length)
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Repeater {
@@ -448,19 +448,17 @@ ScrollPage {
             id: filesHeading
         }
 
-        Muted {
+        CopyText {
             id: filesNote
             visible: text.length > 0
             width: Math.min(files.width, Look.textMaxWidth)
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
-        PlainText {
+        CopyProse {
             width: files.width
-            text: Backend.python.shortPaths(files.paths.slice(0, files.shown)).join("\n")
+            plain: Backend.python.shortPaths(files.paths.slice(0, files.shown)).join("\n")
                 + (files.paths.length > files.shown ? "\n" + qsTr("and %n more", "", files.paths.length - files.shown) : "")
-            lineHeight: 1.25
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         }
     }
 
@@ -489,10 +487,10 @@ ScrollPage {
             text: qsTr("Needed by way of those")
         }
 
-        Muted {
+        CopyText {
             width: Math.min(parent.width, Look.textMaxWidth)
             text: root.pkg.alsoAffected.join(", ")
-            wrapMode: Text.WordWrap
+            muted: true
         }
     }
 

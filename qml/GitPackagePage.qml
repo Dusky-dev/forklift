@@ -40,9 +40,8 @@ ScrollPage {
         Backend.leavePackageReview();
     }
 
-    component Paragraph: PlainText {
+    component Paragraph: CopyText {
         color: Look.textMuted
-        wrapMode: Text.WordWrap
     }
 
     PageHeader {

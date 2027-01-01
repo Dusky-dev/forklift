@@ -48,9 +48,8 @@ ScrollPage {
         revision: Backend.revision
     }
 
-    component Paragraph: PlainText {
+    component Paragraph: CopyText {
         color: Look.textMuted
-        wrapMode: Text.WordWrap
     }
 
     component FileSection: Column {
@@ -240,12 +239,12 @@ ScrollPage {
         pkgName: root.item.name
     }
 
-    Muted {
+    CopyText {
         visible: root.browsing && !root.info.inRepos
         width: parent.width
         text: qsTr("Install puts the package in the queue. You confirm that you trust its files when you apply the queue.")
         font.pixelSize: Look.fontBody
-        wrapMode: Text.WordWrap
+        muted: true
     }
 
     Notice {

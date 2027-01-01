@@ -40,17 +40,19 @@ Column {
             onClicked: root.back()
         }
 
-        Muted {
+        CopyLine {
             id: statusText
             visible: text.length > 0
             anchors.verticalCenter: backButton.verticalCenter
+            muted: true
         }
     }
 
-    Muted {
+    CopyLine {
         visible: text.length > 0
         text: root.unavailable
         font.pixelSize: Look.fontTitle
+        muted: true
     }
 
     Item {
@@ -75,36 +77,29 @@ Column {
             anchors.verticalCenter: head.verticalCenter
             spacing: 6
 
-            PlainText {
+            CopyLine {
                 // only as wide as the name, so the space next to it is not part of the link
                 width: Math.min(implicitWidth, texts.width)
                 text: root.title
                 font.pixelSize: root.compact ? Look.fontHeading : Look.fontHero
                 font.weight: Font.Bold
                 font.underline: pageLink.valid && titleHover.hovered
-                elide: Text.ElideRight
+                cursorShape: pageLink.valid ? Qt.PointingHandCursor : Qt.IBeamCursor
+                // the link below decides what may be opened
+                onTapped: if (pageLink.valid) pageLink.click()
 
                 // the keyboard reaches the same page through the link below
                 HoverHandler {
                     id: titleHover
                     enabled: pageLink.valid
-                    cursorShape: Qt.PointingHandCursor
-                }
-
-                // the link below decides what may be opened
-                TapHandler {
-                    enabled: pageLink.valid
-                    onTapped: pageLink.click()
                 }
             }
 
-            Muted {
+            CopyText {
                 width: texts.width
                 text: root.summary
                 font.pixelSize: Look.fontLead
-                wrapMode: Text.WordWrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
+                muted: true
             }
 
             Row {
@@ -115,9 +110,10 @@ Column {
                     source: root.source
                 }
 
-                Muted {
+                CopyLine {
                     anchors.verticalCenter: badge.verticalCenter
                     text: root.byline
+                    muted: true
                 }
 
                 WebLink {
@@ -145,15 +141,12 @@ Column {
         lookAt: root.lookAt
     }
 
-    Text {
-        visible: head.visible && text.length > 0
+    CopyText {
+        visible: head.visible && root.description.length > 0
         width: Math.min(root.width, Look.textMaxWidth)
-        text: root.description
-        textFormat: Text.RichText
-        color: Look.text
-        linkColor: Look.accent
+        text: "<style>p, li { line-height: 130% } a { color: " + Look.accent + " }</style>" + (root.description.startsWith("<") ? root.description : "<p>" + root.description + "</p>")
+        textFormat: TextEdit.RichText
         font.pixelSize: Look.fontLead
-        lineHeight: 1.3
-        wrapMode: Text.WordWrap
+        Accessible.name: getText(0, length)
     }
 }

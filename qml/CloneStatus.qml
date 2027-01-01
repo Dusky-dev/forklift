@@ -24,13 +24,14 @@ Column {
             running: line.visible
         }
 
-        Muted {
+        CopyLine {
             anchors.verticalCenter: parent.verticalCenter
             width: line.width - 32 - (stop.visible ? stop.width + 10 : 0)
             text: (root.client.updating ? qsTr("Updating %1…") : qsTr("Cloning %1…")).arg(root.client.subject)
                 + (root.client.progress < 0 ? "" : qsTr(" %1 %").arg(root.client.progress))
             font.pixelSize: Look.fontBody
             elide: Text.ElideMiddle
+            muted: true
         }
 
         PillButton {
@@ -43,11 +44,10 @@ Column {
         }
     }
 
-    PlainText {
+    CopyText {
         visible: text.length > 0
         width: root.width
         text: root.client.error
         color: Look.danger
-        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
     }
 }

@@ -71,11 +71,12 @@ Dialog {
             }
         }
 
-        Heading {
+        CopyLine {
             id: heading
             width: body.width
             text: root.tx.title
-            elide: Text.ElideRight
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
         Row {
@@ -343,7 +344,7 @@ Dialog {
                         ink: planRow.modelData.removing ? Look.danger : Look.accent
                         color: planRow.modelData.removing ? Look.dangerSoft : Look.accentSoft
                     }
-                    PlainText {
+                    CopyLine {
                         anchors.left: action.right
                         anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
@@ -351,15 +352,15 @@ Dialog {
                         anchors.rightMargin: 12
                         text: planRow.modelData.name
                         font.weight: planRow.modelData.requested ? Font.DemiBold : Font.Normal
-                        elide: Text.ElideRight
                     }
 
-                    Muted {
+                    CopyLine {
                         id: planVersion
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: planRow.right
                         anchors.rightMargin: 14
                         text: planRow.modelData.version
+                        muted: true
                     }
                 }
             }
@@ -381,11 +382,18 @@ Dialog {
                 id: result
                 visible: root.phase === Transaction.Finished
                 width: progressArea.width
-                text: root.tx.success ? qsTr("Done.")
+                text: root.tx.success ? (root.tx.remark.length > 0 ? qsTr("Done, but not with everything.") : qsTr("Done."))
                     : root.tx.failureReason.length > 0 ? root.tx.failureReason : qsTr("The operation did not complete.")
                 color: root.tx.success ? Look.accent : Look.danger
                 font.pixelSize: Look.fontTitle
                 font.weight: Font.DemiBold
+            }
+
+            CopyText {
+                id: remark
+                visible: root.phase === Transaction.Finished && root.tx.remark.length > 0
+                width: progressArea.width
+                text: qsTr("Skipped:") + "\n" + root.tx.remark
             }
 
             SecondCopyNotice {
@@ -414,6 +422,7 @@ Dialog {
                 readonly property real others: heading.height + buttons.height + 2 * body.spacing + progressArea.spacing
                     + (progress.visible ? progress.height + lastLine.height + progressArea.spacing : 0)
                     + (result.visible ? result.height : 0)
+                    + (remark.visible ? remark.height + progressArea.spacing : 0)
                     + (copies.visible ? copies.height + progressArea.spacing : 0)
             }
         }
