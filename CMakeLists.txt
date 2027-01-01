@@ -234,6 +234,7 @@ set(PI_QML_FILES
     qml/UpdatesPage.qml
     qml/UpdateNoticeBox.qml
     qml/AurPage.qml
+    qml/AurRow.qml
     qml/AurDetailsPage.qml
     qml/FlatpakPage.qml
     qml/FlatpakDetailsPage.qml
