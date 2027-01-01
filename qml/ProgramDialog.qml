@@ -113,6 +113,7 @@ Sheet {
         ScanNotice {
             width: body.width
             scan: root.client.scan
+            sha256: root.client.review.sha256
         }
 
         Row {

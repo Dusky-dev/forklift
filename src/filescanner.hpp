@@ -21,6 +21,8 @@ class FileScanner : public QObject {
     Q_PROPERTY(QStringList hits READ hits NOTIFY changed FINAL)
     /// Why it was not scanned, or not all of it.
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
+    /// What was given to it, also when it was not scanned.
+    Q_PROPERTY(QString file READ file NOTIFY changed FINAL)
 
  public:
     explicit FileScanner(QObject* parent = nullptr) : QObject(parent) { }
@@ -30,6 +32,7 @@ class FileScanner : public QObject {
     bool scanned() const { return m_report.scanned; }
     QStringList hits() const { return m_report.hits; }
     QString note() const { return m_report.note; }
+    QString file() const { return m_file; }
 
     /// Scans `path` and then calls `done`, unless reset() comes first. Calls it at once when
     /// scanning is turned off.
@@ -42,5 +45,6 @@ class FileScanner : public QObject {
 
  private:
     filescan::Report m_report;
+    QString m_file;
     std::shared_ptr<std::atomic_bool> m_stop;  ///< of the scan that is running
 };

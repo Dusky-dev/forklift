@@ -85,6 +85,9 @@ settings of its own, so both can be installed.
   the app warns about it, as Arch and CachyOS only support updating everything. When
   another update needs the one that is left out, nothing is updated and the app says which.
   Updates of git projects are listed too but not ticked at first.
+- **Update every few days** holds back an app from the AUR or a git project that gets
+  updates all the time, set on its page or under its "Options". Until the days since its last
+  update are over, an update is greyed out and not ticked, but can still be ticked by hand.
 - **AUR** is opt-in. Search and PKGBUILD review happen in the app; building is
   delegated to `paru`. A package is cloned for the review, and that checkout is
   what gets built, so a later change in the AUR cannot slip in. AUR packages it
@@ -380,6 +383,20 @@ It exits with 0 (nothing or notes), 1 (something to check), 2 (dangerous
 pattern) or 3 (unreadable). The package record and name checks need the AUR and
 the package database, so they are only done in the app.
 
+## Other malware checks
+
+None of these blocks or removes anything. They tell you what was found, and you decide.
+
+| Check | What it does | What leaves the computer |
+| --- | --- | --- |
+| Python packages | looks up installed packages and offered updates in the public list of malicious packages at [OSV](https://osv.dev); off until you turn it on, on the Python page or under Settings, Sources, Safety | the names and versions of packages from PyPI, those in the projects you manage too, go to osv.dev, which Google runs; packages from folders, links and git are left out |
+| New releases | marks updates from the AUR and PyPI that came out in the last 3 days, when a malicious version is often not found yet | PyPI is asked for the date of each update it offers |
+| Installed apps | once a week ClamAV looks through installed packages that no repository has, AppImages and programs from projects again, with its newest signatures; needs the malware scan to be on | nothing |
+| VirusTotal | a link by checksum, for a file the scan recognised, downloads from projects, AppImages and the downloads of a PKGBUILD | only when you follow the link, the checksum goes to virustotal.com in your browser; the file is never sent |
+
+What a Python package pulls in is looked up once it is installed, not before. Cloned
+projects and the files of Python packages are not scanned by ClamAV.
+
 ## Layout
 
 | Path | Contents |
@@ -395,6 +412,7 @@ the package database, so they are only done in the app.
 | `src/textsearch.*` | how a search matches: spaces, word order and typos |
 | `src/packagemodel.*` | list model and its search and filters |
 | `src/tagstore.*` | the user's tags and their file |
+| `src/updatepace.*` | apps that are updated only every few days |
 | `src/aurclient.*` | AUR RPC search, details and PKGBUILD download |
 | `src/flatpakclient.*` | Flatpak catalogue, installed apps and updates |
 | `src/appimageclient.*`, `src/appimagedesktop.*` | AppImage files: add, list, remove; menu entry rewriting |
@@ -413,11 +431,13 @@ the package database, so they are only done in the app.
 | `src/pythonremoval.*` | what removing Python packages breaks and leaves behind, and the commands for it |
 | `src/pythonchanges.*`, `src/pythonupdates.*` | finding newer Python packages, and the commands to update, install and move them |
 | `src/pythonindex.*` | looks up a project on PyPI |
+| `src/pythonchecks.*` | looks up Python packages in the public list of malware, and when a release came out |
 | `src/pythonrules.*` | Python's rules for names, versions and dependencies (PEP 503, 440, 508) |
 | `src/wrapper.*` | makes an Arch package around plain programs |
 | `src/strays.*` | what uses a program that no package owns |
 | `src/projectrecord.*` | the file that projects, packages and programs are recorded in |
 | `src/gitrun.*`, `src/cachefolder.*` | running git apart from the user's settings; folders that last as long as a window |
+| `src/installedscan.*` | the weekly malware scan of what is installed |
 | `src/pkgscan.*` | static PKGBUILD and script check |
 | `src/terminal/` | the commands for the terminal: reading them, asking, and running them with the parts above |
 | `src/scan/` | the `forklift-scan` command line tool |

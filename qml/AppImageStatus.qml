@@ -38,6 +38,11 @@ Column {
         }
     }
 
+    VirusTotalLink {
+        width: status.width
+        file: status.client.undecided ? status.client.scan.file : ""
+    }
+
     Row {
         width: parent.width
         visible: status.working || (!status.client.undecided && (status.client.error.length > 0 || status.client.added.length > 0))

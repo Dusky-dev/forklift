@@ -10,6 +10,7 @@
 #include "flatpakclient.hpp"
 #include "gitclient.hpp"
 #include "gitupdates.hpp"
+#include "installedscan.hpp"
 #include "sourceclient.hpp"
 #include "packagemodel.hpp"
 #include "pendingchanges.hpp"
@@ -21,6 +22,7 @@
 #include "history.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
+#include "updatepace.hpp"
 #include "updatenotice.hpp"
 
 #include <QFileSystemWatcher>
@@ -57,6 +59,7 @@ class Backend : public QObject {
     QML_SINGLETON
     Q_PROPERTY(PackageModel* packages READ packages CONSTANT FINAL)
     Q_PROPERTY(TagStore* tags READ tags CONSTANT FINAL)
+    Q_PROPERTY(UpdatePace* pace READ pace CONSTANT FINAL)
     Q_PROPERTY(AurClient* aur READ aur CONSTANT FINAL)
     Q_PROPERTY(Transaction* transaction READ transaction CONSTANT FINAL)
     /// Programs of the user that are a second copy of what the transaction installs or
@@ -72,7 +75,7 @@ class Backend : public QObject {
     Q_PROPERTY(int updateCount READ updateCount NOTIFY revisionChanged FINAL)
     /// Updates that upgradeAll() leaves out. Empty after a start: updates are wanted unless said otherwise.
     Q_PROPERTY(QStringList skippedUpdates READ skippedUpdates NOTIFY skippedUpdatesChanged FINAL)
-    /// AUR updates that are left unticked on the Updates page. Empty after a start, like skippedUpdates.
+    /// AUR updates that are left unticked on the Updates page. After a start only those that wait, see UpdatePace.
     Q_PROPERTY(QStringList skippedAurUpdates READ skippedAurUpdates NOTIFY skippedAurUpdatesChanged FINAL)
     /// Flatpak updates that are left unticked on the Updates page, by ref. Empty after a start.
     Q_PROPERTY(QStringList skippedFlatpakUpdates READ skippedFlatpakUpdates NOTIFY skippedFlatpakUpdatesChanged FINAL)
@@ -86,6 +89,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool scannerAvailable READ scannerAvailable NOTIFY revisionChanged FINAL)
     /// Finished files are scanned for malware before they are installed.
     Q_PROPERTY(bool scanFiles READ scanFiles WRITE setScanFiles NOTIFY scanFilesChanged FINAL)
+    /// Looks through the installed apps that are not from the repositories again.
+    Q_PROPERTY(InstalledScan* installedScan READ installedScan CONSTANT FINAL)
     Q_PROPERTY(bool canRateMirrors READ canRateMirrors NOTIFY revisionChanged FINAL)
     Q_PROPERTY(FlatpakClient* flatpak READ flatpak CONSTANT FINAL)
     Q_PROPERTY(UpdateNotice* updateNotice READ updateNotice CONSTANT FINAL)
@@ -138,6 +143,7 @@ class Backend : public QObject {
     const PackageList& packageList() const { return m_list; }
     TagStore* tags() { return &m_tags; }
     History* history() { return &m_history; }
+    UpdatePace* pace() { return &m_pace; }
     AurClient* aur() { return &m_aur; }
     Transaction* transaction() { return &m_transaction; }
     QStringList secondCopies() const { return m_secondCopies; }
@@ -169,6 +175,16 @@ class Backend : public QObject {
     bool scannerAvailable() const { return filescan::available(); }
     bool scanFiles() const { return filescan::enabled(); }
     void setScanFiles(bool enabled);
+    InstalledScan* installedScan() { return &m_installedScan; }
+    /// Starts that scan now.
+    Q_INVOKABLE void scanInstalled();
+    /// How old something that came out lately is, such as "5 hours old"; empty when it is not
+    /// that new. `since` is in seconds since the epoch.
+    Q_INVOKABLE static QString youngAge(qint64 since) { return pkgscan::youngAge(since, QDateTime::currentDateTimeUtc()); }
+    /// Opens the page of VirusTotal about a file with this SHA-256. The file stays here.
+    Q_INVOKABLE static void openVirusTotal(const QString& sha256);
+    /// The same for a file, whose checksum is worked out first.
+    Q_INVOKABLE void openVirusTotalFor(const QString& path);
     FlatpakClient* flatpak() { return &m_flatpak; }
     bool flatpakEnabled() const { return m_flatpakEnabled; }
     void setFlatpakEnabled(bool enabled);
@@ -413,6 +429,11 @@ class Backend : public QObject {
     /// Stores a setting and announces it. Returns false when nothing changed.
     bool store(bool& member, bool value, const QString& key, void (Backend::*changed)());
 
+    /// When what UpdatePace names `key` was last updated, in seconds since 1970; 0 when that is not known.
+    [[nodiscard]] qint64 lastUpdate(const QString& key) const;
+    /// Unticks the updates that wait from now on, and ticks those of the AUR that are due.
+    void holdWaiting();
+
     PackageList m_list;  ///< the only copy of the package data
     QSet<QString> m_provided;  ///< the installed packages and what they provide
     PackageModel m_packages{m_list};
@@ -464,6 +485,8 @@ class Backend : public QObject {
     CloneClient m_clones;
     GitUpdates m_gitUpdates{{.appImages = m_appImages, .binaries = m_binaries, .clones = m_clones, .git = m_git, .source = m_source}};
     PythonClient m_python;
+    InstalledScan m_installedScan;
+    QTimer m_rescan;
     std::unique_ptr<QTemporaryDir> m_pythonScratch;
     QStringList m_flippedPythonUpdates;  ///< ticked or unticked by hand
     Transaction m_transaction;
@@ -481,6 +504,7 @@ class Backend : public QObject {
     ProjectNotes m_notes;
     QSet<QString> m_fromProjects;  ///< packages that came from a project
     QSettings m_settings;
+    UpdatePace m_pace{m_settings, [this](const QString& key) { return lastUpdate(key); }};
     bool m_walkthroughPending{};
     QProcess m_checkUpdates;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app
@@ -489,6 +513,8 @@ class Backend : public QObject {
     QList<CuratedSection> m_curated;
     QStringList m_skippedUpdates;
     QStringList m_skippedAurUpdates;
+    QStringList m_heldAurUpdates;  ///< those that wait, unticked when they began to
+    QStringList m_heldGitUpdates;
     QStringList m_skippedFlatpakUpdates;
     QHash<QString, QString> m_newVersions;  ///< name and new version, as checkupdates last listed them
     QString m_error;

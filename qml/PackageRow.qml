@@ -11,6 +11,10 @@ AbstractButton {
     property string source
     property string trailing
     property color trailingColor: Look.textMuted
+    /// How old the version is, while it is new enough to matter. See Backend.youngAge().
+    property string age
+    /// A word of warning, such as that it is reported as malware.
+    property string alarm
     /// Shows a tick box at the end of the row.
     property bool selectable: false
     property bool selected: false
@@ -26,12 +30,17 @@ AbstractButton {
     /// Offers to show what is new in the update.
     property bool whatsNew: false
 
+    /// The day its update is due, while it waits for that; see Backend.pace.
+    property string waitsUntil
+    readonly property bool dimmed: waitsUntil.length > 0 && !selected
+
     signal whatsNewClicked
     signal toggleSelection
     signal toggleQueued
 
     implicitHeight: 64
-    Accessible.name: title
+    Accessible.name: [title, alarm, age].filter(part => part.length > 0).join(", ")
+    Accessible.description: waitsUntil.length > 0 ? qsTr("Waits until %1").arg(waitsUntil) : ""
 
     Keys.onPressed: event => {
         if ((root.selectable || root.queueable) && event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
@@ -61,6 +70,7 @@ AbstractButton {
             anchors.verticalCenter: content.verticalCenter
             pkgName: root.pkgName
             size: 40
+            opacity: root.dimmed ? 0.45 : 1
         }
 
         Column {
@@ -74,11 +84,12 @@ AbstractButton {
 
             Row {
                 id: titleRow
+                opacity: root.dimmed ? 0.55 : 1
                 width: texts.width
                 spacing: 8
 
                 PlainText {
-                    width: Math.min(implicitWidth, texts.width - badge.width - 8)
+                    width: Math.min(implicitWidth, texts.width - badge.width - 8 - (alarmPill.visible ? alarmPill.width + 8 : 0) - (agePill.visible ? agePill.width + 8 : 0))
                     text: root.title
                     font.pixelSize: Look.fontLead
                     font.weight: Font.DemiBold
@@ -90,11 +101,29 @@ AbstractButton {
                     anchors.verticalCenter: titleRow.verticalCenter
                     source: root.source
                 }
+
+                Pill {
+                    id: alarmPill
+                    visible: text.length > 0
+                    anchors.verticalCenter: titleRow.verticalCenter
+                    text: root.alarm
+                    color: Look.dangerSoft
+                    ink: Look.danger
+                }
+
+                Pill {
+                    id: agePill
+                    visible: text.length > 0
+                    anchors.verticalCenter: titleRow.verticalCenter
+                    text: root.age
+                    color: Look.warningSoft
+                    ink: Look.warning
+                }
             }
 
             Muted {
                 width: texts.width
-                text: root.summary
+                text: root.waitsUntil.length > 0 ? qsTr("Waits until %1").arg(root.waitsUntil) : root.summary
                 elide: Text.ElideRight
             }
         }
@@ -121,6 +150,7 @@ AbstractButton {
             horizontalAlignment: Text.AlignRight
             text: !root.queued ? root.trailing : root.queuedText.length > 0 ? root.queuedText : root.forRemoval ? qsTr("Will be removed") : qsTr("Will be installed")
             color: root.queued ? queueButton.ink : root.trailingColor
+            opacity: root.dimmed ? 0.55 : 1
             elide: Text.ElideMiddle
         }
 

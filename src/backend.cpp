@@ -11,6 +11,8 @@
 #include "memory.hpp"
 #include "process.hpp"
 
+#include <QCryptographicHash>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -66,6 +68,13 @@ Backend::Backend(IconProvider* icons, Checks checks, QObject* parent)
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
     connect(&m_aur, &AurClient::updatesChanged, this, [this] { skipAurUpdates(m_skippedAurUpdates); });
+    connect(&m_aur, &AurClient::updatesChanged, this, &Backend::holdWaiting);
+    connect(&m_gitUpdates, &GitUpdates::itemsChanged, this, &Backend::holdWaiting);
+    connect(&m_pace, &UpdatePace::waitingChanged, this, &Backend::holdWaiting);
+    connect(this, &Backend::revisionChanged, &m_pace, &UpdatePace::refresh);
+    connect(&m_appImages, &AppImageClient::appsChanged, &m_pace, &UpdatePace::refresh);
+    connect(&m_binaries, &BinaryClient::changed, &m_pace, &UpdatePace::refresh);
+    connect(&m_clones, &CloneClient::changed, &m_pace, &UpdatePace::refresh);
     connect(&m_flatpak, &FlatpakClient::updatesChanged, this, [this] { skipFlatpakUpdates(m_skippedFlatpakUpdates); });
     m_flatpakEnabled = m_settings.value(u"flatpak/enabled"_s, false).toBool();
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
@@ -75,6 +84,20 @@ Backend::Backend(IconProvider* icons, Checks checks, QObject* parent)
     m_python.environments()->setFound(m_settings.value(u"python/foundEnvironments"_s).toStringList());
     m_python.environments()->setSaved(m_settings.value(u"python/environmentDetails"_s).toByteArray());
     m_python.setCodeFolders(m_settings.value(u"python/codeFolders"_s).toStringList());
+    if (const auto reports = m_settings.value(u"python/reports"_s); reports.isValid()) {
+        m_python.checks()->restore(reports.toBool(), m_settings.value(u"python/ignoredReports"_s).toStringList());
+    }
+    connect(m_python.checks(), &PythonChecks::enabledChanged, this, [this] { m_settings.setValue(u"python/reports"_s, m_python.checks()->enabled()); });
+    connect(m_python.checks(), &PythonChecks::ignoredChanged, this, [this] { m_settings.setValue(u"python/ignoredReports"_s, m_python.checks()->ignored()); });
+    // not while everything else starts
+    m_rescan.setInterval(std::chrono::minutes(3));
+    connect(&m_rescan, &QTimer::timeout, this, [this] {
+        m_rescan.setInterval(std::chrono::hours(1));
+        if (m_installedScan.automatic() && m_installedScan.isDue() && filescan::enabled() && filescan::available() && m_transaction.state() == Transaction::Idle) {
+            scanInstalled();
+        }
+    });
+    m_rescan.start();
     m_moreScreenshots = m_settings.value(u"screenshots/more"_s, true).toBool();
     connect(&m_screenshots, &screenshots::Finder::arrived, this, [this] {
         ++m_screenshotRevision;
@@ -241,6 +264,46 @@ void Backend::setScanFiles(bool enabled) {
         filescan::setEnabled(enabled);
         emit scanFilesChanged();
     }
+}
+
+void Backend::scanInstalled() {
+    InstalledScan::Wanted wanted;
+    for (const auto& package : m_list.packages()) {
+        if (package.installed() && package.foreign()) {
+            wanted.packages << package.name;
+        }
+    }
+    for (const auto& app : m_appImages.apps()) {
+        if (!app.missing) {
+            wanted.apps.append({.kind = u"appimage"_s, .name = app.name, .file = app.path});
+        }
+    }
+    for (const auto& program : m_binaries.tracked()) {
+        wanted.apps.append({.kind = u"program"_s, .name = program.name, .file = program.path});
+    }
+    if (!wanted.isEmpty()) {
+        m_installedScan.start(wanted);
+    }
+}
+
+void Backend::openVirusTotal(const QString& sha256) {
+    if (!sha256.isEmpty()) {
+        QDesktopServices::openUrl(QUrl("https://www.virustotal.com/gui/file/"_L1 + sha256));
+    }
+}
+
+void Backend::openVirusTotalFor(const QString& path) {
+    QtConcurrent::run([path] {
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) && hash.addData(&file) ? QString::fromLatin1(hash.result().toHex()) : QString();
+    }).then(this, [this, path](const QString& sha256) {
+        if (sha256.isEmpty()) {
+            emit notice(tr("%1 could not be read.").arg(path));
+        } else {
+            openVirusTotal(sha256);
+        }
+    });
 }
 
 bool Backend::store(bool& member, bool value, const QString& key, void (Backend::*changed)()) {
@@ -653,14 +716,14 @@ void Backend::queuePythonApp(const PythonProject& project) {
         return;
     }
     m_pending.python.removeIf([&key](const PendingPython& entry) { return entry.key == key; });
-    m_pending.python.append({key, project.request, project.summary, u"uv"_s, u"install"_s, {}, {}});
+    m_pending.python.append({key, project.request, project.summary, u"uv"_s, u"install"_s, {}, {}, project.version});
     emit pendingChanged();
 }
 
 void Backend::addToPythonApp(const QString& key, const PythonProject& project) {
     const auto id = python::normalized(project.name);
     if (!project.request.isEmpty() && m_python.canAdd(key, id)) {
-        changePythonApp(key, {{}, project.request, project.summary, {}, u"add"_s, {}, {}}, id);
+        changePythonApp(key, {{}, project.request, project.summary, {}, u"add"_s, {}, {}, project.version}, id);
     }
 }
 
@@ -729,6 +792,7 @@ void Backend::applyPendingPython() {
     QStringList taken;
     QStringList kept;
     QStringList alone;
+    QList<python::Release> releases;  // the ones that are known before pip or uv decide
     for (const auto& entry : std::as_const(m_pending.python)) {
         if (!entry.environment.isEmpty()) {
             const auto app = m_python.host(entry.environment);
@@ -741,6 +805,9 @@ void Backend::applyPendingPython() {
             const auto newest = update ? m_python.environments()->latest(app.key, id) : QString();
             if (update && newest.isEmpty()) {
                 continue;
+            }
+            if (add || update) {
+                releases.append({.name = id, .version = add ? entry.version : newest});
             }
             const bool ofProject = app.origin == "project"_L1;
             if (ofProject) {
@@ -775,6 +842,7 @@ void Backend::applyPendingPython() {
         }
         if (entry.action == "install"_L1) {
             changes.install << entry.name;
+            releases.append({.name = entry.key.sliced(1), .version = entry.version});
             plan.append({entry.name, {}, true, false, false});
             installs  = true;
             downloads = true;
@@ -796,7 +864,7 @@ void Backend::applyPendingPython() {
     for (const auto& package : changes.uninstalled()) {
         keys << package.key;
     }
-    QStringList texts;
+    auto texts = m_python.warnings(releases);
     if (downloads) {
         const bool apps = !changes.install.isEmpty() || !changes.move.isEmpty() || !changes.repair.isEmpty() || !changes.environments.isEmpty();
         texts << (apps ? tr("What is installed is downloaded for your user. Nobody has checked it, and installing a package can run its code. An app from uv has an environment of its own.")
@@ -1100,6 +1168,7 @@ void Backend::onLoaded(std::expected<catalog::LoadResult, QString> result) {
         emit curatedChanged();
     }
     m_aur.refreshInstalled();
+    m_installedScan.prune();
     if (m_pending.prune(m_list)) {
         emit pendingChanged();
     }
@@ -1999,6 +2068,58 @@ void Backend::skipAurUpdates(const QStringList& names) {
         m_skippedAurUpdates = std::move(skipped);
         emit skippedAurUpdatesChanged();
     }
+}
+
+qint64 Backend::lastUpdate(const QString& key) const {
+    const auto kind = key.section(u':', 0, 0);
+    const auto id   = key.section(u':', 1);
+    if (kind == "pacman"_L1) {
+        const auto* package = m_list.find(id);
+        return package != nullptr && package->installed() ? static_cast<qint64>(package->installDate) : 0;
+    }
+    // an update writes the file of a program anew, and git notes each time what is checked out changes
+    QString file = id;
+    if (kind == "appimage"_L1) {
+        const auto apps  = m_appImages.apps();
+        const auto found = std::ranges::find(apps, id, &AppImageItem::id);
+        file             = found != apps.end() ? found->path : QString();
+    } else if (kind == "clone"_L1) {
+        file += "/.git/logs/HEAD"_L1;
+    }
+    const QFileInfo info(file);
+    return !file.isEmpty() && info.exists() ? info.lastModified().toSecsSinceEpoch() : 0;
+}
+
+void Backend::holdWaiting() {
+    QStringList held;
+    for (const auto& update : m_aur.updates()) {
+        if (m_pace.isWaiting(TagStore::packageKey(update.name))) {
+            held << update.name;
+        }
+    }
+    // one that waited already stays as it is: the user may have ticked it by hand
+    auto skipped = m_skippedAurUpdates;
+    for (const auto& name : std::as_const(held)) {
+        if (!m_heldAurUpdates.contains(name) && !skipped.contains(name)) {
+            skipped << name;
+        }
+    }
+    skipped.removeIf([&](const QString& name) { return m_heldAurUpdates.contains(name) && !held.contains(name); });
+    m_heldAurUpdates = std::move(held);
+    skipAurUpdates(skipped);
+
+    QStringList heldGit;
+    QStringList fresh;
+    for (const auto& update : m_gitUpdates.items()) {
+        if (m_pace.isWaiting(update.pace)) {
+            heldGit << update.key;
+            if (!m_heldGitUpdates.contains(update.key)) {
+                fresh << update.key;
+            }
+        }
+    }
+    m_heldGitUpdates = std::move(heldGit);
+    m_gitUpdates.choose(fresh, false);
 }
 
 void Backend::toggleFlatpakUpdate(const QString& ref) {

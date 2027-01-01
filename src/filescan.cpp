@@ -36,6 +36,7 @@ QString tr(const char* text, const char* disambiguation = nullptr, int n = -1) {
 constexpr qint64 MAX_FILE     = 2'000'000'000;
 constexpr qint64 MAX_UNPACKED = 8LL * 1024 * 1024 * 1024;
 constexpr int SCAN_TIMEOUT    = 30 * 60 * 1000;
+constexpr int FILES_TIMEOUT   = 4 * 60 * 60 * 1000;
 constexpr int UNPACK_TIMEOUT  = 10 * 60 * 1000;
 constexpr int UPDATE_TIMEOUT  = 10 * 60 * 1000;
 constexpr int DAY             = 24 * 60 * 60;
@@ -261,36 +262,54 @@ QString rulesFolder() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/Forklift/scan-rules"_s;
 }
 
-Report scan(const QString& path, const std::function<bool()>& cancelled) {
-    Report report;
-    if (!available()) {
-        report.note = tr("ClamAV is not installed, so this was not scanned for malware.");
-        return report;
-    }
-    // on disk: what is unpacked may not fit into /tmp
+namespace {
+
+/// Where the folders of scans go. On disk: what is unpacked may not fit into /tmp.
+QString workTemplate() {
     const auto cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/Forklift/forklift"_s;
     QDir().mkpath(cache);
-    QTemporaryDir work(cache + u"/scan-XXXXXX"_s);
-    if (!work.isValid()) {
-        report.note = tr("There is no room to unpack this, so it was not scanned for malware.");
-        return report;
-    }
-    const auto rules    = work.filePath(u"rules"_s);
-    const auto contents = work.filePath(u"contents"_s);
+    return cache + u"/scan-XXXXXX"_s;
+}
+
+/// The options for clamscan, with the rules of this app written into `work`.
+QStringList scanOptions(const QTemporaryDir& work, QString& note, const std::function<bool()>& cancelled) {
+    const auto rules = work.filePath(u"rules"_s);
     QDir().mkpath(rules);
-    QDir().mkpath(contents);
     write(rules + u"/app.yar"_s, RULES);
     write(rules + u"/app.hsb"_s, HASHES);
 
     QStringList arguments{u"--infected"_s, u"--no-summary"_s, u"--stdout"_s, u"--recursive"_s, u"--allmatch"_s, u"--alert-exceeds-max"_s, u"--follow-dir-symlinks=0"_s,
         u"--follow-file-symlinks=0"_s, u"--max-filesize=%1"_s.arg(MAX_FILE), u"--max-scansize=%1"_s.arg(MAX_FILE), u"--max-files=1000000"_s,
         u"--max-scantime=0"_s, u"--max-dir-recursion=100"_s, u"--database="_s + rules};
-    if (const auto known = signatures(report.note, cancelled); !known.isEmpty()) {
+    if (const auto known = signatures(note, cancelled); !known.isEmpty()) {
         arguments << u"--database="_s + known;
     }
     if (const auto own = rulesFolder(); !QDir(own).isEmpty(QDir::Files)) {
         arguments << u"--database="_s + own;
     }
+    return arguments;
+}
+
+QString failedNote() {
+    return tr("The malware scan failed. It may have run out of time or memory, or a rule in %1 may be faulty.").arg(rulesFolder());
+}
+
+}  // namespace
+
+Report scan(const QString& path, const std::function<bool()>& cancelled) {
+    Report report;
+    if (!available()) {
+        report.note = tr("ClamAV is not installed, so this was not scanned for malware.");
+        return report;
+    }
+    const QTemporaryDir work(workTemplate());
+    if (!work.isValid()) {
+        report.note = tr("There is no room to unpack this, so it was not scanned for malware.");
+        return report;
+    }
+    const auto contents = work.filePath(u"contents"_s);
+    QDir().mkpath(contents);
+    const auto arguments = scanOptions(work, report.note, cancelled);
     const bool folder   = QFileInfo(path).isDir();
     const bool unpacked = folder || unpack(path, contents, report.note, cancelled);
     makeReadable(contents);
@@ -302,11 +321,54 @@ Report scan(const QString& path, const std::function<bool()>& cancelled) {
     // 2: some file could not be read, or the rules could not. What was found still counts.
     report.scanned = outcome.ended && (outcome.code == 0 || outcome.code == 1 || !output.hits.isEmpty());
     if (!report.scanned) {
-        report.note = tr("The malware scan failed. It may have run out of time or memory, or a rule in %1 may be faulty.").arg(rulesFolder());
+        report.note = failedNote();
     } else if (!unpacked) {
         report.note = tr("This could not be unpacked for the malware scan, so only its outside was scanned.");
     } else if (output.limited) {
         report.note = tr("Some of the files are too large for the malware scan and were left out.");
+    }
+    return report;
+}
+
+FilesReport scanFiles(const QStringList& paths, const std::function<bool()>& cancelled) {
+    FilesReport report;
+    if (!available()) {
+        report.note = tr("ClamAV is not installed, so nothing was scanned for malware.");
+        return report;
+    }
+    const QTemporaryDir work(workTemplate());
+    QFile list(work.filePath(u"files"_s));
+    if (!work.isValid() || !list.open(QIODevice::WriteOnly)) {
+        report.note = tr("There is no room for the malware scan, so nothing was scanned.");
+        return report;
+    }
+    bool any = false;
+    for (const auto& path : paths) {
+        // one that the user may not read would count as a failure, and a pipe never ends
+        if (const QFileInfo file(path); !path.contains(u'\n') && file.isFile() && !file.isSymLink() && file.isReadable()) {
+            list.write(QFile::encodeName(path) + '\n');
+            any = true;
+        }
+    }
+    list.close();
+    if (!any) {
+        report.scanned = true;
+        return report;
+    }
+    if (cancelled && cancelled()) {
+        return report;
+    }
+    auto arguments = scanOptions(work, report.note, cancelled);
+    report.note.clear();  // old signatures are mentioned when something is installed
+    arguments.removeAll(u"--no-summary"_s);
+    arguments << u"--file-list="_s + list.fileName();
+    const auto outcome = run(u"/usr/bin/clamscan"_s, arguments, FILES_TIMEOUT, cancelled);
+    report.hits        = readOutput(outcome.output).files;
+    // 2: the rules could not be read, or only a file that was replaced meanwhile. The summary
+    // comes after a scan that took place.
+    report.scanned = outcome.ended && (outcome.code == 0 || outcome.code == 1 || outcome.output.contains("SCAN SUMMARY"));
+    if (!report.scanned) {
+        report.note = failedNote();
     }
     return report;
 }
@@ -326,7 +388,13 @@ Output readOutput(const QByteArray& output) {
         auto name = line.sliced(colon + 2).chopped(6).toString().remove(suffix);
         if (name.startsWith("Heuristics.Limits.Exceeded"_L1)) {
             read.limited = true;
-        } else if (!read.hits.contains(name)) {
+            continue;
+        }
+        // ClamAV names a file twice that it looked at both as it is and as text
+        if (const Hit hit{.path = line.first(colon).toString(), .name = name}; !read.files.contains(hit)) {
+            read.files.append(hit);
+        }
+        if (!read.hits.contains(name)) {
             read.hits << name;
         }
     }

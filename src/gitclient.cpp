@@ -159,6 +159,9 @@ GitClient::GitClient(const PackageList* packages, QObject* parent)
         m_pending.name    = review.name;
         m_pending.version = review.version;
         m_review          = review;
+        if (!review.fromSource && !review.wrapped) {
+            m_review.sha256 = QString::fromLatin1(m_sha256.toHex());
+        }
         emit reviewChanged();
         emit reviewReady();
         m_scan.start(m_path);

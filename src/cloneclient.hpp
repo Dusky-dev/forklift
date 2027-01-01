@@ -120,7 +120,6 @@ class CloneClient : public QObject {
     Q_INVOKABLE void add(const QUrl& folder);
     /// Fetches the newest commits and moves the branch to them if nothing is in the way.
     Q_INVOKABLE void update(const QString& path);
-    Q_INVOKABLE void updateAll();
     /// Takes a clone off the list. With `trash`, a folder that Forklift made goes to the trash.
     Q_INVOKABLE void remove(const QString& path, bool trash);
     /// Looks for new commits. Without `now`, only when the last look was some hours ago.

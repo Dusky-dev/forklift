@@ -234,6 +234,11 @@ ScrollPage {
         }
     }
 
+    UpdatePaceButton {
+        visible: root.info.installed && !root.info.inRepos && !root.applying && !root.inDialog
+        pkgName: root.item.name
+    }
+
     CopyText {
         visible: root.browsing && !root.info.inRepos
         width: parent.width
@@ -332,6 +337,32 @@ ScrollPage {
             visible: Backend.aur.sourceHosts.length > 0
             width: checks.width
             text: qsTr("Downloads its sources from: %1").arg(Backend.aur.sourceHosts.join(", "))
+        }
+
+        Paragraph {
+            visible: Backend.aur.downloads.length > 0
+            width: checks.width
+            text: qsTr("See what VirusTotal knows about these downloads. It opens virustotal.com with their checksum, and no file is sent:")
+        }
+
+        Flow {
+            visible: Backend.aur.downloads.length > 0
+            width: checks.width
+            spacing: 8
+
+            Repeater {
+                model: Backend.aur.downloads
+
+                Chip {
+                    required property recipeDownload modelData
+
+                    small: true
+                    text: modelData.name.length > 48 ? modelData.name.substring(0, 32) + "…" + modelData.name.slice(-14) : modelData.name
+                    Accessible.role: Accessible.Link
+                    Accessible.name: qsTr("See what VirusTotal knows about %1").arg(modelData.name)
+                    onClicked: Backend.openVirusTotal(modelData.sha256)
+                }
+            }
         }
     }
 

@@ -782,6 +782,13 @@ void scanSources(const Sources& sources, const QString& text, Report& report, An
             if (isSignature(local)) {
                 continue;
             }
+            static const QRegularExpression sha256(u"^[0-9a-f]{64}$"_s);
+            const auto sums = sources.arrays.value(u"sha256sums"_s + arch);
+            if (const auto sum = i < sums.size() ? sums.at(i).value.toLower() : QString(); sha256.match(sum).hasMatch()) {
+                if (const Download download{.name = local, .sha256 = sum}; !analysis.downloads.contains(download)) {
+                    analysis.downloads << download;
+                }
+            }
             const bool verified  = std::ranges::any_of(STRONG, [&](const char* a) { return checksum(a, i); }) || (isSigned(local) && hasKeys);
             const bool weak      = std::ranges::any_of(WEAK, [&](const char* a) { return checksum(a, i); });
             const bool plaintext = url.scheme() == "http"_L1 || url.scheme() == "ftp"_L1;
@@ -1027,6 +1034,16 @@ QList<Finding> scanScript(const QString& text, const QString& file) {
     return findings;
 }
 
+QString youngAge(qint64 since, const QDateTime& now) {
+    constexpr qint64 HOUR = 3600;
+    const auto seconds    = now.toSecsSinceEpoch() - since;
+    // a clock that is a little behind is no reason to say nothing
+    if (since <= 0 || seconds < -HOUR || seconds >= NEW_HOURS * HOUR) {
+        return {};
+    }
+    return seconds < HOUR ? tr("less than an hour old") : tr("%n hour(s) old", nullptr, static_cast<int>(seconds / HOUR));
+}
+
 QList<Finding> scanMetadata(const Metadata& meta, const QDateTime& now) {
     QList<Finding> findings;
     const auto add = [&](const char* id, Severity severity, const QString& title, const QString& detail) {
@@ -1048,7 +1065,7 @@ QList<Finding> scanMetadata(const Metadata& meta, const QDateTime& now) {
         add("new-package", Severity::Warning, tr("This package is very new"),
             tr("It was first submitted %n day(s) ago, so few people have looked at it.", nullptr, static_cast<int>(ageDays)));
     }
-    if (editHours >= 0 && editHours < 72 && ageDays >= 30) {
+    if (editHours >= 0 && editHours < NEW_HOURS && ageDays >= 30) {
         add("recent-change", Severity::Info, tr("This package changed very recently"),
             tr("The last change is %n hour(s) old. Malicious updates are usually found and removed within days.", nullptr,
                 static_cast<int>(editHours)));

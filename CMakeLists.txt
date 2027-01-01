@@ -173,6 +173,7 @@ qt_add_executable(${PROJECT_NAME}
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
     src/gitupdates.hpp src/gitupdates.cpp
+    src/updatepace.hpp src/updatepace.cpp
     src/pythonrules.hpp src/pythonrules.cpp
     src/pythonimports.hpp src/pythonimports.cpp
     src/pythonpackages.hpp src/pythonpackages.cpp
@@ -182,10 +183,12 @@ qt_add_executable(${PROJECT_NAME}
     src/pythonchanges.hpp src/pythonchanges.cpp
     src/pythoninstall.hpp src/pythoninstall.cpp
     src/pythonupdates.hpp src/pythonupdates.cpp
+    src/pythonchecks.hpp src/pythonchecks.cpp
     src/pythonindex.hpp src/pythonindex.cpp
     src/pythonclient.hpp src/pythonclient.cpp
     src/sandbox.hpp src/sandbox.cpp
     src/filescanner.hpp src/filescanner.cpp
+    src/installedscan.hpp src/installedscan.cpp
     src/cachefolder.hpp src/cachefolder.cpp
     src/assetdownload.hpp src/assetdownload.cpp
     src/releasechecker.hpp src/releasechecker.cpp
@@ -275,6 +278,8 @@ set(PI_QML_FILES
     qml/ReviewCheckBox.qml
     qml/FindingList.qml
     qml/ScanNotice.qml
+    qml/MalwareNotices.qml
+    qml/VirusTotalLink.qml
     qml/SecondCopyNotice.qml
     qml/Toggle.qml
     qml/InfoItem.qml
@@ -323,6 +328,9 @@ set(PI_QML_FILES
     qml/FilterBox.qml
     qml/TagPill.qml
     qml/TagDialog.qml
+    qml/UpdatePaceButton.qml
+    qml/UpdatePaceDialog.qml
+    qml/UpdatePaceField.qml
     qml/TagEditor.qml
     qml/TextInputField.qml
     qml/TextMenu.qml
@@ -468,6 +476,11 @@ if(BUILD_TESTING)
     target_compile_definitions(test-filescan PRIVATE BUILD_DIR="${CMAKE_BINARY_DIR}" CMAKE_PROGRAM="${CMAKE_COMMAND}")
     add_test(NAME filescan COMMAND test-filescan)
 
+    qt_add_executable(test-installedscan tests/test_installedscan.cpp src/installedscan.hpp src/installedscan.cpp)
+    target_include_directories(test-installedscan PRIVATE src)
+    target_link_libraries(test-installedscan PRIVATE pi-scan pi::pi project_options project_warnings Qt6::Test Qt6::Qml Qt6::Concurrent)
+    add_test(NAME installedscan COMMAND test-installedscan)
+
     qt_add_executable(test-gitoutput tests/test_gitoutput.cpp)
     target_link_libraries(test-gitoutput PRIVATE pi-scan project_options Qt6::Test)
     add_test(NAME gitoutput COMMAND test-gitoutput)
@@ -574,6 +587,11 @@ if(BUILD_TESTING)
     target_link_libraries(test-tagstore PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME tagstore COMMAND test-tagstore)
 
+    qt_add_executable(test-updatepace tests/test_updatepace.cpp src/updatepace.hpp src/updatepace.cpp)
+    target_include_directories(test-updatepace PRIVATE src)
+    target_link_libraries(test-updatepace PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
+    add_test(NAME updatepace COMMAND test-updatepace)
+
     qt_add_executable(test-originaldata tests/test_originaldata.cpp src/originaldata.hpp src/originaldata.cpp)
     target_include_directories(test-originaldata PRIVATE src)
     target_link_libraries(test-originaldata PRIVATE project_options project_warnings Qt6::Test)
@@ -674,6 +692,7 @@ if(BUILD_TESTING)
         src/pythonenvironments.hpp src/pythonenvironments.cpp
         src/pythonrequirements.hpp src/pythonrequirements.cpp
         src/pythonchanges.hpp src/pythonchanges.cpp
+        src/pythonchecks.hpp src/pythonchecks.cpp
         src/pythoninstall.hpp src/pythoninstall.cpp
         src/pythonindex.hpp src/pythonindex.cpp)
     target_include_directories(test-python PRIVATE src)

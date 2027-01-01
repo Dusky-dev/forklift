@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pythonclient.hpp"
 #include "pi/alpm.hpp"
+#include "pkgscan.hpp"
 #include "pythonrules.hpp"
 #include "qt_utils.hpp"
 #include "textsearch.hpp"
@@ -76,6 +77,12 @@ PythonClient::PythonClient(QObject* parent) : QObject(parent) {
         emit checkingUpdatesChanged();
     });
     connect(this, &PythonClient::changed, this, &PythonClient::collectUpdates);
+    const auto look = [this] { m_checks.setInstalled(m_packages, m_environments.list()); };
+    connect(this, &PythonClient::changed, this, look);
+    connect(&m_environments, &PythonEnvironments::changed, this, look);
+    connect(this, &PythonClient::updatesChanged, this, &PythonClient::collectOffered);
+    connect(&m_environments, &PythonEnvironments::changed, this, &PythonClient::collectOffered);
+    connect(&m_index, &PythonIndex::changed, this, &PythonClient::collectOffered);
 }
 
 PythonClient::~PythonClient() {
@@ -115,6 +122,50 @@ void PythonClient::collectUpdates() {
         m_updates = std::move(updates);
         emit updatesChanged();
     }
+}
+
+void PythonClient::collectOffered() {
+    QSet<python::Release> offered;
+    for (const auto& update : std::as_const(m_updates)) {
+        if (!update.latest.isEmpty()) {
+            offered << python::Release{.name = python::normalized(update.name), .version = update.latest};
+        }
+    }
+    for (const auto& environment : m_environments.list()) {
+        for (const auto& part : environment.inside) {
+            if (const auto newest = part.indexed ? m_environments.latest(environment.key, part.id) : QString(); !newest.isEmpty()) {
+                offered << python::Release{.name = part.id, .version = newest};
+            }
+        }
+    }
+    if (const auto project = m_index.project(); !project.name.isEmpty()) {
+        const python::Release release{.name = python::normalized(project.name), .version = project.version};
+        m_checks.setPublished(release, project.published);
+        offered << release;
+    }
+    m_checks.setOffered(offered);
+}
+
+QStringList PythonClient::warnings(const QList<python::Release>& releases) const {
+    const auto now = QDateTime::currentDateTimeUtc();
+    QStringList reported;
+    QStringList young;
+    for (const auto& release : releases) {
+        const auto shown = release.name + u' ' + release.version;
+        if (const auto reports = m_checks.reports(release.name, release.version); !reports.isEmpty()) {
+            reported << tr("%1 (%2)").arg(shown, reports.constFirst());
+        } else if (const auto age = pkgscan::youngAge(m_checks.published(release.name, release.version), now); !age.isEmpty()) {
+            young << tr("%1 (%2)").arg(shown, age);
+        }
+    }
+    QStringList lines;
+    if (!reported.isEmpty()) {
+        lines << tr("⚠ These are in the public list of malicious packages: %1. Don't install them, unless you know that the report is wrong.").arg(reported.join(", "_L1));
+    }
+    if (!young.isEmpty()) {
+        lines << tr("These came out only now: %1. Malicious versions are usually found and removed within days.").arg(young.join(", "_L1));
+    }
+    return lines;
 }
 
 void PythonClient::refresh() {
@@ -343,11 +394,13 @@ QString PythonClient::consequences(const QStringList& keys, bool replaced) const
 QString PythonClient::updateConsequences(const QStringList& keys) const {
     QStringList refused;
     QStringList pinned;
+    QList<python::Release> releases;
     bool pip = false;
     for (const auto& update : m_updates) {
         if (!keys.contains(update.key)) {
             continue;
         }
+        releases.append({.name = update.name, .version = update.latest});
         pip = pip || (update.origin != "pipx"_L1 && update.origin != "uv"_L1);
         if (!update.refusedBy.name.isEmpty() && !keys.contains(update.refusedBy.key)) {
             refused << tr("%1 %2 is not accepted by %3, which asks for %4").arg(update.name, update.latest, update.refusedBy.name, update.refusedBy.wanted);
@@ -356,7 +409,7 @@ QString PythonClient::updateConsequences(const QStringList& keys) const {
             pinned << update.name;
         }
     }
-    QStringList lines;
+    auto lines = warnings(releases);
     if (!refused.isEmpty()) {
         lines << tr("pip will probably refuse this: %1.").arg(refused.join("; "_L1));
     }
