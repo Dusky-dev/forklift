@@ -14,13 +14,12 @@ Rectangle {
     radius: Look.radius
     color: tone === Notice.Danger ? Look.dangerSoft : tone === Notice.Warning ? Look.warningSoft : Look.accentSoft
 
-    PlainText {
+    CopyText {
         id: label
         x: 16
         y: 14
         width: root.width - 32 - (actionRow.width > 0 ? actionRow.width + 12 : 0)
         color: root.tone === Notice.Danger ? Look.danger : Look.text
-        wrapMode: Text.WordWrap
     }
 
     Row {

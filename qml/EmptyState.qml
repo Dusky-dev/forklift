@@ -33,24 +33,23 @@ Column {
         color: Look.textMuted
     }
 
-    Heading {
+    CopyText {
         id: titleLabel
         visible: text.length > 0
         color: root.plain ? Look.textMuted : Look.text
         font.pixelSize: root.plain ? Look.fontTitle : Look.fontHeading
         font.weight: root.plain ? Font.Normal : Font.Bold
         width: root.width
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
+        horizontalAlignment: TextEdit.AlignHCenter
     }
 
-    Muted {
+    CopyText {
         id: body
         visible: text.length > 0
         width: root.width
         font.pixelSize: root.plain ? Look.fontBody : Look.fontLead
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
+        horizontalAlignment: TextEdit.AlignHCenter
+        muted: true
     }
 
     PillButton {

@@ -20,20 +20,20 @@ Sheet {
         id: removeBody
         spacing: 14
 
-        Heading {
+        CopyLine {
             width: removeBody.width
             text: qsTr("Remove %1?").arg(root.app.name)
-            elide: Text.ElideRight
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
-        Muted {
+        CopyProse {
             width: removeBody.width
-            text: !root.app.owned
+            plain: !root.app.owned
                 ? qsTr("Only the menu entry is deleted. It points to %1, which is not a file this app added, so that file is left alone.").arg(root.app.path)
                 : qsTr("The file %1 and its menu entry are deleted. Settings the app saved in your home directory are kept.").arg(root.app.path)
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            muted: true
         }
 
         Row {

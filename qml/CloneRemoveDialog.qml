@@ -20,29 +20,28 @@ Sheet {
         id: removeBody
         spacing: 14
 
-        Heading {
+        CopyLine {
             width: removeBody.width
             text: qsTr("Remove %1?").arg(root.clone.name)
-            elide: Text.ElideRight
+            font.pixelSize: Look.fontHeading
+            font.weight: Font.Bold
         }
 
-        Muted {
+        CopyProse {
             width: removeBody.width
-            text: root.clone.missing ? qsTr("It is taken off the list.")
+            plain: root.clone.missing ? qsTr("It is taken off the list.")
                 : qsTr("It is taken off the list and gets no more updates. The folder %1 stays where it is.").arg(root.clone.location)
             visible: !trash.checked
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            muted: true
         }
 
-        Muted {
+        CopyProse {
             width: removeBody.width
-            text: qsTr("The folder %1 goes to the trash, with everything you changed or added in it.").arg(root.clone.location)
+            plain: qsTr("The folder %1 goes to the trash, with everything you changed or added in it.").arg(root.clone.location)
             visible: trash.checked
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            muted: true
         }
 
         OptionRow {

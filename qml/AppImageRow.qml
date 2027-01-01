@@ -41,12 +41,11 @@ Card {
             width: texts.width
             spacing: 8
 
-            PlainText {
+            CopyLine {
                 width: Math.min(implicitWidth, texts.width - badge.width - 8)
                 text: row.modelData.name
                 font.pixelSize: Look.fontLead
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
             }
 
             SourceBadge {
@@ -56,21 +55,21 @@ Card {
             }
         }
 
-        Muted {
+        CopyLine {
             visible: text.length > 0
             width: texts.width
             text: row.about
-            elide: Text.ElideRight
+            muted: true
         }
 
-        Muted {
+        CopyLine {
             width: texts.width
             text: row.modelData.missing ? qsTr("The file is gone: %1").arg(row.modelData.path)
                 : row.hasUpdate ? qsTr("Release %1 is available from %2").arg(row.modelData.update).arg(row.origin)
                 : [row.modelData.skipped.length > 0 ? qsTr("Release %1 skipped").arg(row.modelData.skipped) : "",
                     row.modelData.version, row.modelData.size, row.origin].filter(part => part.length > 0).join(" · ")
             color: row.modelData.missing ? Look.warning : row.hasUpdate ? Look.accent : Look.textMuted
-            elide: Text.ElideRight
+            muted: true
         }
     }
 

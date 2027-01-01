@@ -346,4 +346,60 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.confirm();
     CHECK(tx.state() == Transaction::Confirm);
     CHECK(tx.planError() == u"uv is not installed"_s);
+    tx.cancel();
+
+    // What can't be installed is left out, and the search for it stays out of the log.
+    class Leaving final : public python::Attempts {
+     public:
+        explicit Leaving(QStringList names) : m_names(std::move(names)) {}
+        bool begin() override { return true; }
+        QStringList arguments() const override { return QStringList{m_looking ? u"look"_s : u"install"_s} + m_names; }
+        bool looking() const override { return m_looking; }
+        bool next(bool success, const QString& output) override {
+            if (m_looking) {
+                m_skipped.append({u"/app"_s, u"broken"_s, u"broken"_s, u"2"_s, u"no luck."_s});
+                m_names.removeOne(u"broken"_s);
+                m_looking = false;
+                return !m_names.isEmpty();
+            }
+            m_done    = success;
+            m_looking = !success && output.contains("broken"_L1);
+            return m_looking;
+        }
+        bool succeeded() const override { return m_done; }
+        bool nothingLeft() const override { return m_names.isEmpty(); }
+        QList<python::Skipped> skipped() const override { return m_skipped; }
+
+     private:
+        QStringList m_names;
+        QList<python::Skipped> m_skipped;
+        bool m_looking = false;
+        bool m_done    = false;
+    };
+    script("uv", "echo \"uv $*\"\ncase \"$*\" in *broken*) exit 1;; esac");
+    const auto leaving = [](const QStringList& names) { return python::Run{u"uv"_s, {}, {}, false, std::make_shared<Leaving>(names)}; };
+    tx.preparePython(Transaction::PythonApply, removed, {leaving({u"six"_s, u"broken"_s}), {u"pip"_s, {u"last"_s}, {}}}, {});
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.success());
+    CHECK(tx.remark() == u"broken 2: no luck."_s);
+    CHECK(tx.skipped().size() == 1);
+    CHECK(logged().contains(u"Skipped broken 2: no luck."_s));
+    CHECK(logged().contains(u"$ uv install six\nuv install six"_s));
+    CHECK_FALSE(logged().contains(u"uv look"_s));
+    CHECK(tx.lastLine() == u"pip  last"_s);
+    tx.dismiss();
+    // nothing is left of the first project, which is no reason to leave the next one alone
+    tx.preparePython(Transaction::PythonApply, removed, {leaving({u"broken"_s}), leaving({u"six"_s})}, {});
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK(tx.success());
+    CHECK(tx.remark() == u"broken 2: no luck."_s);
+    tx.dismiss();
+    tx.preparePython(Transaction::PythonApply, removed, {leaving({u"broken"_s})}, {});
+    tx.confirm();
+    REQUIRE(done.wait());
+    CHECK_FALSE(tx.success());
+    CHECK(tx.remark().isEmpty());
+    CHECK(tx.failureReason() == u"None of it could be installed.\nbroken 2: no luck."_s);
 }

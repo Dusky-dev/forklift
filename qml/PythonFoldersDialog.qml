@@ -28,12 +28,11 @@ Sheet {
             text: qsTr("Check your own code")
         }
 
-        Muted {
+        CopyProse {
             width: body.width
-            text: qsTr("Choose where you keep your scripts, notebooks and projects. Forklift reads which packages they import and shows the files next to each package. It runs none of them, and nothing leaves your computer. Imports that a script puts together while it runs can't be seen.")
+            plain: qsTr("Choose where you keep your scripts, notebooks and projects. Forklift reads which packages they import and shows the files next to each package. It runs none of them, and nothing leaves your computer. Imports that a script puts together while it runs can't be seen.")
             font.pixelSize: Look.fontBody
-            lineHeight: 1.25
-            wrapMode: Text.WordWrap
+            muted: true
         }
 
         Repeater {
@@ -46,7 +45,7 @@ Sheet {
                 width: body.width
                 height: removeButton.height
 
-                PlainText {
+                CopyLine {
                     anchors.left: folder.left
                     anchors.right: removeButton.left
                     anchors.rightMargin: 10

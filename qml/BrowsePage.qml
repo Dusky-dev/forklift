@@ -24,6 +24,33 @@ Item {
     readonly property bool canSelectAll: filter.count > 0 && (installedOnly || group.length > 0)
 
     signal openPackage(string name)
+    signal openAur(item: aurPackage)
+    /// Look at everything the AUR has for the query.
+    signal showAllAur
+
+    /// A search for any package also lists what only the AUR has, below the packages of the
+    /// repositories. Nothing in the AUR has their categories and groups.
+    readonly property bool searchesAur: !installedOnly && Backend.aurEnabled && query.trim().length >= 2
+        && category.length === 0 && repository.length === 0 && group.length === 0
+    readonly property bool waitsForAur: searchesAur && (aurDelay.running || Backend.aur.searching)
+    readonly property string aurError: searchesAur && !waitsForAur ? Backend.aur.error : ""
+    // installed ones are among the packages above
+    readonly property list<aurPackage> aurOnly: searchesAur && !waitsForAur
+        ? Backend.aur.results.filter(pkg => !pkg.inRepos && !pkg.installed) : []
+    readonly property int aurShown: 20
+
+    function searchAur(): void {
+        if (!installedOnly && Backend.aurEnabled)
+            Backend.aur.search(query);
+    }
+
+    onQueryChanged: if (!installedOnly && Backend.aurEnabled) aurDelay.restart()
+
+    Timer {
+        id: aurDelay
+        interval: 350
+        onTriggered: root.searchAur()
+    }
 
     // Installed packages are ticked, to tag or remove them. The others can only be installed.
     function pick(names: list<string>): void {
@@ -74,7 +101,12 @@ Item {
         property string type: ""
     }
 
-    Component.onCompleted: if (installedOnly) type = types.has(remembered.type) ? remembered.type : ""
+    Component.onCompleted: {
+        if (installedOnly)
+            type = types.has(remembered.type) ? remembered.type : "";
+        aurDelay.stop();
+        searchAur();
+    }
 
     Component.onDestruction: Backend.clearMarked()
 
@@ -167,6 +199,16 @@ Item {
             Muted {
                 anchors.verticalCenter: parent?.verticalCenter
                 text: qsTr("%n package(s)", "", filter.count)
+            },
+            PillButton {
+                visible: root.aurOnly.length > 0 && filter.count > 0
+                tone: "soft"
+                implicitHeight: 30
+                text: qsTr("%n more in the AUR", "", root.aurOnly.length)
+                onClicked: {
+                    grid.contentY = grid.footerItem.y;
+                    grid.returnToBounds();
+                }
             },
             PillButton {
                 visible: !root.installedOnly && root.query.length === 0 && root.category.length === 0 && root.group.length === 0
@@ -355,6 +397,54 @@ Item {
 
         WheelScroll {}
 
+        footer: Column {
+            id: aurSection
+
+            width: grid.width - Look.gutter
+            spacing: 8
+            bottomPadding: Look.gutter
+
+            Heading {
+                visible: root.aurOnly.length > 0
+                width: aurSection.width
+                topPadding: filter.count > 0 ? 16 : 0
+                text: qsTr("From the AUR")
+                font.pixelSize: Look.fontTitle
+            }
+
+            Muted {
+                visible: root.aurOnly.length > 0
+                width: aurSection.width
+                bottomPadding: 4
+                text: qsTr("Community packages, built on your machine. Not reviewed by CachyOS.")
+                wrapMode: Text.WordWrap
+            }
+
+            Repeater {
+                model: root.aurOnly.slice(0, root.aurShown)
+
+                AurRow {
+                    width: aurSection.width
+                    onClicked: root.openAur(modelData)
+                }
+            }
+
+            PillButton {
+                visible: root.aurOnly.length > root.aurShown
+                tone: "soft"
+                text: qsTr("Show all in the AUR")
+                onClicked: root.showAllAur()
+            }
+
+            // said here while there are other results, else in the middle of the page
+            Muted {
+                visible: root.aurError.length > 0 && filter.count > 0
+                width: aurSection.width
+                text: qsTr("The AUR could not be searched: %1").arg(root.aurError)
+                wrapMode: Text.WordWrap
+            }
+        }
+
         delegate: AppCard {
             id: card
 
@@ -387,13 +477,14 @@ Item {
 
     EmptyState {
         anchors.centerIn: grid
-        visible: filter.count === 0
-        busy: Backend.loading
+        visible: filter.count === 0 && root.aurOnly.length === 0
+        busy: Backend.loading || root.waitsForAur
         plain: true
-        title: Backend.loading ? "" : root.query.length === 0
+        title: busy ? "" : root.query.length === 0
             ? (root.type === "orphans" ? qsTr("There are no orphans to clean up.") : qsTr("No package matches these filters."))
-            : root.installedOnly ? qsTr("No installed package matches “%1”.").arg(root.query) : qsTr("Nothing found in the repositories.")
-        text: !Backend.loading && root.query.length > 0 && !root.installedOnly && Backend.aurEnabled
-            ? qsTr("Try the AUR tab for community packages.") : ""
+            : root.installedOnly ? qsTr("No installed package matches “%1”.").arg(root.query)
+            : root.searchesAur && root.aurError.length === 0 ? qsTr("Nothing found in the repositories or the AUR.")
+            : qsTr("Nothing found in the repositories.")
+        text: root.aurError.length > 0 ? qsTr("The AUR could not be searched: %1").arg(root.aurError) : ""
     }
 }
