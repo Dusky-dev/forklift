@@ -69,6 +69,7 @@ settings of its own, so both can be installed.
   | `forklift remove <name>...` | `-R` | removes, with what nothing else needs |
   | `forklift update [name]...` | `-Syu` | updates everything, or only what you name |
   | `forklift updates` | `-Qu` | lists the updates |
+  | `forklift menu` | | does all of that from a menu |
 
   A name can say where to look: `extra/gimp`, `aur/yay`, `flatpak/org.gimp.GIMP`, `python/ruff`. The
   link of a project on GitHub, Codeberg or GitLab.com works too. It is the same code as in the
@@ -76,6 +77,10 @@ settings of its own, so both can be installed.
   their files first, builds are scanned and run in the sandbox, and it all ends up in the history.
   `-y` or `--noconfirm` answers every question with its default, but does not build an
   AUR package with a dangerous finding. `forklift help` lists it all.
+
+  `forklift menu` opens a menu for the keyboard, like pacui: update, install, remove, orphans and
+  history. Its lists are searched while you type and show the details of the current entry.
+  Tab ticks several, Enter goes on and Esc goes back.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
   Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere
   the same clicks queue packages for installation.
