@@ -493,6 +493,7 @@ void Transaction::begin(Kind kind, const QStringList& targets, const QStringList
     m_success = false;
     m_failureReason.clear();
     m_scanHits.clear();
+    m_interrupted = false;
     emit lastLineChanged();
 
     if ((usesHelper() || kind == AurInstall) && !QFileInfo(helperPath()).isExecutable()) {
@@ -711,7 +712,11 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
 }
 
 void Transaction::interrupt() {
-    if (!m_inTerminal && m_process && m_process->processId() > 0) {
+    if (m_process && m_process->processId() > 0) {
+        m_interrupted = true;
+        if (m_inTerminal) {
+            return;  // the key that stops it reached everything in the foreground already
+        }
         ::kill(-static_cast<pid_t>(m_process->processId()), SIGINT);
     }
 }
@@ -766,17 +771,25 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
 }
 
 void Transaction::finish(bool success) {
-    m_following.reset();
     if (!m_partial.isEmpty()) {
         appendLog(u"\n"_s);
     }
     m_success = success;
+    if (!success && m_interrupted) {
+        m_failureReason = m_following ? tr("You stopped it. Some of it was done already.") : tr("You stopped it.");
+    }
+    m_following.reset();
     setState(Finished);
     emit finished(success);
     // the window may have been closed while the transaction kept the application alive
     if (QGuiApplication::quitOnLastWindowClosed() && std::ranges::none_of(QGuiApplication::topLevelWindows(), &QWindow::isVisible)) {
         QCoreApplication::quit();
     }
+}
+
+QString Transaction::logEnd(qsizetype lines) const {
+    const auto all = m_log.stringList();
+    return all.last(std::min(lines, all.size())).join(u'\n').trimmed();
 }
 
 void Transaction::copyLog() const {

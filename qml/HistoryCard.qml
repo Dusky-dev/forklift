@@ -53,7 +53,7 @@ AbstractButton {
             id: icon
             x: 14
             anchors.verticalCenter: content.verticalCenter
-            pkgName: root.item.kind === "package" ? root.item.name : root.item.kind + "/" + root.item.name
+            pkgName: root.item.icon
             size: 60
         }
 

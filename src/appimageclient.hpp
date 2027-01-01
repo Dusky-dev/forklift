@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "filescanner.hpp"
 #include "appimagedesktop.hpp"
 #include "appimagesource.hpp"
 #include "assetdownload.hpp"
 #include "catalog.hpp"
+#include "filescanner.hpp"
+#include "history.hpp"
 #include "releasechecker.hpp"
 
 #include <QDateTime>
@@ -274,6 +275,8 @@ class AppImageClient : public QObject {
     void importsChanged();
     /// New icons for `image://pkgicon/appimage/<id>`.
     void iconsLoaded(const IconIndex& icons);
+    /// What was done, or could not be, for the history.
+    void done(const HistoryRun& run);
 
  private:
     struct Pending;
@@ -286,6 +289,8 @@ class AppImageClient : public QObject {
     /// Writes other update options into the menu entry of an app.
     void changeTracking(const QString& id, const std::function<void(appimage::Tracking&)>& change);
     void onDownloaded(const QString& path, const QString& error);
+    /// Tells the history that `name` was not added, or not updated.
+    void fail(const QString& name, const QString& error);
     /// Adds `m_path` after a scan. The file's own extractor runs then, so not before.
     void scanAndAdd(const QString& path, std::unique_ptr<Pending> pending);
     void addScanned();

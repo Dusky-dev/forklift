@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QProcess>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -137,6 +138,7 @@ class TestClones : public QObject {
 
     void cloneAndUpdate() {
         CloneClient client;
+        QSignalSpy done(&client, &CloneClient::done);
         const auto path = cloned(client);
         const auto item = client.clones().constFirst();
         QCOMPARE(item.path, path);
@@ -155,6 +157,16 @@ class TestClones : public QObject {
         QTRY_VERIFY(idle(client) && client.updateCount() == 0);
         QCOMPARE(client.error(), QString());
         QCOMPARE(read(path + u"/a"_s), "two\n");
+
+        // the history is told about both
+        QCOMPARE(done.size(), 2);
+        const auto added   = done.at(0).at(0).value<HistoryRun>();
+        const auto updated = done.at(1).at(0).value<HistoryRun>();
+        QCOMPARE(added.added.size(), 1);
+        QCOMPARE(added.added.constFirst().page, u"example.org/owner/tool"_s);
+        QCOMPARE(updated.updated.size(), 1);
+        QCOMPARE(updated.updated.constFirst().name, path);
+        QVERIFY(!updated.failed());
 
         // another window reads the same record
         CloneClient other;
@@ -246,6 +258,7 @@ class TestClones : public QObject {
 
     void failedClone() {
         CloneClient client;
+        QSignalSpy done(&client, &CloneClient::done);
         qputenv("GIT_ALLOW_PROTOCOL", "none");  // stays off the network
         client.clone(u"https://example.org/owner/other"_s, at(u"projects"_s));
         QTRY_VERIFY(idle(client));
@@ -253,6 +266,10 @@ class TestClones : public QObject {
         QVERIFY(!client.error().isEmpty());
         QVERIFY(client.clones().isEmpty());
         QVERIFY(!QFile::exists(at(u"projects/other"_s)));
+        QCOMPARE(done.size(), 1);
+        const auto run = done.at(0).at(0).value<HistoryRun>();
+        QVERIFY(run.failed() && !run.effective());
+        QCOMPARE(run.failures.constFirst().reason, client.error());
     }
 
     void addAndRemove() {

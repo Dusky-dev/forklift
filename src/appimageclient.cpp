@@ -814,6 +814,18 @@ struct AppImageClient::Pending {
     Fetched fetched;
 };
 
+static HistoryItem historyItem(const AppImageItem& app) {
+    HistoryItem item;
+    item.kind    = u"appimage"_s;
+    item.name    = app.id;
+    item.title   = app.name;
+    item.summary = app.summary;
+    item.source  = item.kind;
+    item.version = app.version.isEmpty() ? app.release : app.version;
+    item.page    = app.source;
+    return item;
+}
+
 AppImageClient::AppImageClient(QObject* parent)
   : QObject(parent), m_cancel(std::make_shared<std::atomic_bool>(false)), m_checker(u"github"_s, u"appimage/lastUpdateCheck"_s) {
     connect(&m_checker, &ReleaseChecker::checkingChanged, this, &AppImageClient::checkingChanged);
@@ -830,11 +842,31 @@ AppImageClient::AppImageClient(QObject* parent)
     connect(&m_watcher, &QFutureWatcher<AppImageResult>::finished, this, [this] {
         const auto result = m_watcher.result();
         const auto note   = m_scan.note();
+        const auto name   = m_subject;
+        const auto before = m_apps;
         m_scan.reset();
         setBusy(false);
         setMessage(result.error, result.done.isEmpty() || note.isEmpty() ? result.done : result.done + u'\n' + note);
         m_icons.clear();  // an icon may have been replaced under the name it had
         refresh();
+        auto run = HistoryRun::now();
+        for (const auto& app : std::as_const(m_apps)) {
+            const auto old = std::ranges::find(before, app.id, &AppImageItem::id);
+            if (old == before.end()) {
+                run.added << historyItem(app);
+            } else if (old->version != app.version || old->release != app.release) {
+                auto item = historyItem(app);
+                // the file may not say its version, or the same one again
+                const bool release = old->version == app.version;
+                item.previous      = release ? old->release : old->version;
+                item.version       = release ? app.release : app.version;
+                run.updated << item;
+            }
+        }
+        emit done(run);
+        if (!result.error.isEmpty()) {
+            fail(name, result.error);
+        }
     });
 }
 
@@ -1091,12 +1123,20 @@ void AppImageClient::cancelDownload() {
 void AppImageClient::onDownloaded(const QString& path, const QString& error) {
     auto pending = std::move(m_pending);
     if (path.isEmpty()) {
+        const auto name = m_subject;
         setBusy(false);
         setMessage(error, {});
+        if (!error.isEmpty()) {  // it was not stopped by the user
+            fail(name, error);
+        }
         return;
     }
     emit busyChanged();  // not downloading any more
     scanAndAdd(path, std::move(pending));
+}
+
+void AppImageClient::fail(const QString& name, const QString& error) {
+    emit done(HistoryRun::failure(tr("Add or update %1").arg(name), error));
 }
 
 void AppImageClient::scanAndAdd(const QString& path, std::unique_ptr<Pending> pending) {
@@ -1171,12 +1211,18 @@ void AppImageClient::remove(const QString& id, const QString& path) {
     // An entry that points anywhere else (edited by hand) loses only the entry itself.
     if (ownedFile(path) && QFileInfo::exists(path) && !QFile::remove(path)) {
         setMessage(tr("Could not delete %1.").arg(path), {});
+        emit done(HistoryRun::failure(tr("Remove %1").arg(QFileInfo(path).fileName()), m_error));
         return;
+    }
+    auto run = HistoryRun::now();
+    if (const auto app = std::ranges::find(m_apps, id, &AppImageItem::id); app != m_apps.end()) {
+        run.removed << historyItem(*app);
     }
     removeMenuEntry(desktopName);
     refreshMenu();
     clearMessage();
     refresh();
+    emit done(run);
 }
 
 void AppImageClient::launch(const QString& id) {

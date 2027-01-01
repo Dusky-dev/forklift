@@ -103,6 +103,8 @@ class PythonClient : public QObject {
     bool canAdd(const QString& key, const QString& name) const;
     /// Why not, unless that is because it takes root or does not work.
     Q_INVOKABLE QString fixedReason(const QString& key) const;
+    /// Everything in there; empty until it is read in full.
+    [[nodiscard]] QList<PythonPart> parts(const QString& key) const;
     /// What is in there under that name. `name` is empty if there is none.
     Q_INVOKABLE PythonPart part(const QString& key, const QString& name) const;
 

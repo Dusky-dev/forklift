@@ -156,6 +156,27 @@ void CloneClient::setError(const QString& error) {
     }
 }
 
+HistoryItem CloneClient::historyItem(const QString& path) const {
+    const auto clones = projectrecord::read().value_or(Record()).clones;
+    const auto known  = std::ranges::find(clones, path, &Clone::path);
+    HistoryItem item;
+    item.kind    = u"clone"_s;
+    item.name    = path;
+    item.title   = QFileInfo(path).fileName();
+    item.summary = displayPath(path);
+    item.source  = item.kind;
+    item.page    = known != clones.end() ? clones::displayRemote(known->url) : QString();
+    return item;
+}
+
+void CloneClient::fail(const QString& path, const QString& error) {
+    setError(error);
+    const bool update = m_current && m_current->kind == Job::Kind::Update;
+    auto run = HistoryRun::failure((update ? tr("Update %1") : tr("Clone %1")).arg(displayPath(path)), error);
+    run.missed << historyItem(path);
+    emit done(run);
+}
+
 void CloneClient::clearError() {
     setError({});
 }
@@ -291,7 +312,11 @@ void CloneClient::git(const QString& directory, const QStringList& arguments, st
             process->deleteLater();
             m_process = nullptr;
             m_waiting.clear();
-            setError(tr("git could not be started. Is it installed?"));
+            if (const auto text = tr("git could not be started. Is it installed?"); m_current && m_current->kind >= Job::Kind::Update) {
+                fail(m_current->path, text);
+            } else {
+                setError(text);
+            }
             finish();
         }
     });
@@ -454,7 +479,7 @@ void CloneClient::clone(const QString& link, const QString& folder) {
 void CloneClient::startClone(const Job& job) {
     git({}, {u"clone"_s, u"--progress"_s, u"--no-recurse-submodules"_s, u"--"_s, job.url, job.path}, [this, job](const Answer& answer) {
         if (!answer.ok) {
-            setError(tr("%1 could not be cloned: %2").arg(clones::displayRemote(job.url), describe(answer.messages)));
+            fail(job.path, tr("%1 could not be cloned: %2").arg(clones::displayRemote(job.url), describe(answer.messages)));
             finish();
             return;
         }
@@ -463,6 +488,9 @@ void CloneClient::startClone(const Job& job) {
             record.clones.removeIf([&path](const Clone& other) { return other.path == path; });
             record.clones << Clone{.path = path, .url = job.url, .made = true};
         });
+        auto run = HistoryRun::now();
+        run.added << historyItem(path);
+        emit this->done(run);
         const auto done = [this, path] { readStatus(path, [this](bool) { finish(); }); };
         if (!QFileInfo::exists(path + u"/.gitmodules"_s)) {
             done();
@@ -501,7 +529,7 @@ void CloneClient::startUpdate(const QString& path) {
     }
     git(path, {u"fetch"_s, u"--progress"_s, u"--recurse-submodules=no"_s}, [this, path](const Answer& fetched) {
         if (!fetched.ok) {
-            setError(tr("%1 was not updated: %2").arg(displayPath(path), describe(fetched.messages)));
+            fail(path, tr("%1 was not updated: %2").arg(displayPath(path), describe(fetched.messages)));
             finish();
             return;
         }
@@ -529,19 +557,25 @@ void CloneClient::forward(const QString& path) {
         const auto has     = [&lines](QChar mark) { return std::ranges::any_of(lines, [mark](const QString& line) { return line.startsWith(mark); }); };
         const bool own     = !before.ok || has(u'+') || has(u'U');
         const bool partial = has(u'-');
+        const int behind   = m_known.value(path).state.behind;
         m_replacing        = true;
         emit activityChanged();
         // Files the project ignores count as the user's too: git would replace them without a word.
         git(path, {u"merge"_s, u"--ff-only"_s, u"--no-autostash"_s, u"--no-overwrite-ignore"_s, u"--no-stat"_s, u"@{upstream}"_s},
-            [this, path, done, own, partial](const Answer& merged) {
+            [this, path, done, own, partial, behind](const Answer& merged) {
                 if (!merged.ok) {
                     const auto files = clones::blockingFiles(merged.messages);
-                    setError(files.isEmpty() ? tr("%1 was not updated: %2").arg(displayPath(path), describe(merged.messages))
+                    fail(path, files.isEmpty() ? tr("%1 was not updated: %2").arg(displayPath(path), describe(merged.messages))
                                              : tr("%1 was not updated, because files of yours are in the way: %2. Nothing was changed.")
                                                    .arg(displayPath(path), files.size() > 3 ? files.first(3).join(u", "_s) + u" …"_s : files.join(u", "_s)));
                     done();
                     return;
                 }
+                auto run     = HistoryRun::now();
+                auto item    = historyItem(path);
+                item.version = tr("%n new commit(s)", nullptr, behind);
+                run.updated << item;
+                emit this->done(run);
                 if (!QFileInfo::exists(path + u"/.gitmodules"_s)) {
                     done();
                     return;
@@ -572,11 +606,18 @@ void CloneClient::remove(const QString& path, bool trash) {
     }
     clearError();
     // a folder the user made themselves is never deleted
-    if (trash && found->made && !found->missing && !QFile::moveToTrash(path)) {
-        setError(tr("%1 could not be moved to the trash.").arg(displayPath(path)));
-        return;
+    const bool gone = trash && found->made && !found->missing;
+    auto run        = HistoryRun::now();
+    if (gone) {
+        if (!QFile::moveToTrash(path)) {
+            setError(tr("%1 could not be moved to the trash.").arg(displayPath(path)));
+            emit done(HistoryRun::failure(tr("Remove %1").arg(displayPath(path)), m_error));
+            return;
+        }
+        run.removed << historyItem(path);
     }
     m_waiting.removeIf([&path](const Job& job) { return job.path == path; });
     m_known.remove(path);
     change([&path](Record& record) { record.clones.removeIf([&path](const Clone& clone) { return clone.path == path; }); });
+    emit done(run);  // only taken off the list, it stays what it is
 }
