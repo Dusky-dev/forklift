@@ -59,12 +59,12 @@
     <message>
         <location filename="../qml/AppCard.qml" line="138"/>
         <source>Will be removed</source>
-        <translation type="unfinished"></translation>
+        <translation>Wird entfernt</translation>
     </message>
     <message>
         <location filename="../qml/AppCard.qml" line="138"/>
         <source>Will be installed</source>
-        <translation type="unfinished"></translation>
+        <translation>Wird installiert</translation>
     </message>
 </context>
 <context>
@@ -471,12 +471,12 @@
     <message>
         <location filename="../qml/AppImageRemoveDialog.qml" line="32"/>
         <source>Only the menu entry is deleted. It points to %1, which is not a file this app added, so that file is left alone.</source>
-        <translation type="unfinished">Nur der Menüeintrag wird gelöscht. Er verweist auf %1, eine Datei, die diese App nicht hinzugefügt hat, daher bleibt diese Datei unberührt.</translation>
+        <translation>Nur der Menüeintrag wird gelöscht. Er verweist auf %1, eine Datei, die diese App nicht hinzugefügt hat, daher bleibt diese Datei unberührt.</translation>
     </message>
     <message>
         <location filename="../qml/AppImageRemoveDialog.qml" line="33"/>
         <source>The file %1 and its menu entry are deleted. Settings the app saved in your home directory are kept.</source>
-        <translation type="unfinished">Die Datei %1 und ihr Menüeintrag werden gelöscht. Einstellungen, die die App in deinem Home-Verzeichnis gespeichert hat, bleiben erhalten.</translation>
+        <translation>Die Datei %1 und ihr Menüeintrag werden gelöscht. Einstellungen, die die App in deinem Home-Verzeichnis gespeichert hat, bleiben erhalten.</translation>
     </message>
     <message>
         <location filename="../qml/AppImageRemoveDialog.qml" line="46"/>
@@ -494,12 +494,12 @@
     <message>
         <location filename="../qml/AppImageRow.qml" line="58"/>
         <source>The file is gone: %1</source>
-        <translation type="unfinished">Die Datei existiert nicht mehr: %1</translation>
+        <translation>Die Datei existiert nicht mehr: %1</translation>
     </message>
     <message>
         <location filename="../qml/AppImageRow.qml" line="59"/>
         <source>Release %1 is available from %2</source>
-        <translation type="unfinished">Release %1 ist auf %2 verfügbar</translation>
+        <translation>Release %1 ist auf %2 verfügbar</translation>
     </message>
     <message>
         <location filename="../qml/AppImageRow.qml" line="60"/>
@@ -572,7 +572,7 @@
     <message>
         <location filename="../qml/AppImageStatus.qml" line="55"/>
         <source>Downloading %1… %2 %</source>
-        <translation type="unfinished">%1 wird heruntergeladen … %2 %</translation>
+        <translation>%1 wird heruntergeladen … %2 %</translation>
     </message>
     <message>
         <location filename="../qml/AppImageStatus.qml" line="56"/>
@@ -587,7 +587,7 @@
     <message>
         <location filename="../qml/AppImageStatus.qml" line="58"/>
         <source>Looking for newer releases…</source>
-        <translation type="unfinished">Neuere Releases werden gesucht …</translation>
+        <translation>Neuere Releases werden gesucht …</translation>
     </message>
     <message>
         <location filename="../qml/AppImageStatus.qml" line="69"/>
@@ -600,7 +600,7 @@
     <message>
         <location filename="../src/assetdownload.cpp" line="86"/>
         <source>%1 could not be downloaded. Check the connection and the free space in %2.</source>
-        <translation type="unfinished">%1 konnte nicht heruntergeladen werden. Prüfe die Verbindung und den freien Speicherplatz in %2.</translation>
+        <translation>%1 konnte nicht heruntergeladen werden. Prüfe die Verbindung und den freien Speicherplatz in %2.</translation>
     </message>
     <message>
         <location filename="../src/assetdownload.cpp" line="88"/>
@@ -725,7 +725,7 @@
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="187"/>
         <source>%1 → newest commit</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 → neuester Commit</translation>
     </message>
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="188"/>
@@ -825,7 +825,7 @@
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="297"/>
         <source>An automatic check marked the points below. It only knows common tricks and cannot tell you that a package is safe, so read the changes as well.</source>
-        <translation type="unfinished"></translation>
+        <translation>Eine automatische Prüfung hat die folgenden Punkte markiert. Sie kennt nur verbreitete Tricks und kann nicht feststellen, ob ein Paket sicher ist. Lies daher auch die Änderungen.</translation>
     </message>
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="298"/>
@@ -835,7 +835,7 @@
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="300"/>
         <source>The automatic check found nothing unusual. It only knows common tricks and cannot tell you that a package is safe, so still read the changes.</source>
-        <translation type="unfinished"></translation>
+        <translation>Die automatische Prüfung hat nichts Ungewöhnliches gefunden. Sie kennt nur verbreitete Tricks und kann nicht feststellen, ob ein Paket sicher ist. Lies die Änderungen daher trotzdem.</translation>
     </message>
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="301"/>
@@ -860,7 +860,7 @@
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="357"/>
         <source>The whole script as it is now, for reference. Only the changes above are new since version %1.</source>
-        <translation type="unfinished"></translation>
+        <translation>Das vollständige Skript in seinem aktuellen Stand, zum Nachlesen. Nur die Änderungen oben sind seit Version %1 neu.</translation>
     </message>
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="358"/>
@@ -885,7 +885,7 @@
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="407"/>
         <source>I have read the changes and trust them</source>
-        <translation type="unfinished"></translation>
+        <translation>Ich habe die Änderungen gelesen und vertraue ihnen</translation>
     </message>
     <message>
         <location filename="../qml/AurDetailsPage.qml" line="408"/>
@@ -1081,7 +1081,7 @@
     <message>
         <location filename="../qml/AurRow.qml" line="28"/>
         <source>Update from %1 to the newest commit of its source</source>
-        <translation type="unfinished"></translation>
+        <translation>Von %1 auf den neuesten Commit der Quelle aktualisieren</translation>
     </message>
     <message>
         <location filename="../qml/AurRow.qml" line="29"/>
@@ -1125,7 +1125,7 @@
         <location filename="../src/backend.cpp" line="804"/>
         <location filename="../src/backend.cpp" line="811"/>
         <source>Could not start the application.</source>
-        <translation type="unfinished">Die Anwendung konnte nicht gestartet werden.</translation>
+        <translation>Die Anwendung konnte nicht gestartet werden.</translation>
     </message>
 </context>
 <context>
@@ -1133,7 +1133,7 @@
     <message>
         <location filename="../src/binaryclient.cpp" line="306"/>
         <source>Could not write to %1.</source>
-        <translation type="unfinished">In %1 konnte nicht geschrieben werden.</translation>
+        <translation>In %1 konnte nicht geschrieben werden.</translation>
     </message>
     <message>
         <location filename="../src/binaryclient.cpp" line="332"/>
@@ -1345,12 +1345,12 @@
     <message>
         <location filename="../qml/BrowsePage.qml" line="190"/>
         <source>Done</source>
-        <translation type="unfinished"></translation>
+        <translation>Fertig</translation>
     </message>
     <message>
         <location filename="../qml/BrowsePage.qml" line="190"/>
         <source>Select</source>
-        <translation type="unfinished"></translation>
+        <translation>Auswählen</translation>
     </message>
     <message>
         <location filename="../qml/BrowsePage.qml" line="251"/>
@@ -2127,7 +2127,7 @@
     <message>
         <location filename="../qml/FuseNotice.qml" line="7"/>
         <source>Many AppImages need the “fuse2” package to start, and it is not installed.</source>
-        <translation type="unfinished">Viele AppImages benötigen zum Starten das Paket „fuse2“, und es ist nicht installiert.</translation>
+        <translation>Viele AppImages benötigen zum Starten das Paket „fuse2“, und es ist nicht installiert.</translation>
     </message>
     <message>
         <location filename="../qml/FuseNotice.qml" line="12"/>
@@ -2205,7 +2205,7 @@
     <message>
         <location filename="../src/gitclient.cpp" line="332"/>
         <source>Could not write to %1.</source>
-        <translation type="unfinished">In %1 konnte nicht geschrieben werden.</translation>
+        <translation>In %1 konnte nicht geschrieben werden.</translation>
     </message>
     <message>
         <location filename="../src/projectrecord.cpp" line="42"/>
@@ -2446,7 +2446,7 @@
         <location filename="../qml/GitPage.qml" line="108"/>
         <location filename="../qml/GitPage.qml" line="111"/>
         <source>Downloading %1… %2 %</source>
-        <translation type="unfinished">%1 wird heruntergeladen … %2 %</translation>
+        <translation>%1 wird heruntergeladen … %2 %</translation>
     </message>
     <message>
         <location filename="../qml/GitPage.qml" line="121"/>
@@ -2466,7 +2466,7 @@
     <message>
         <location filename="../qml/GitPage.qml" line="246"/>
         <source>Release %1 is available from %2</source>
-        <translation type="unfinished">Release %1 ist auf %2 verfügbar</translation>
+        <translation>Release %1 ist auf %2 verfügbar</translation>
     </message>
     <message>
         <location filename="../qml/GitPage.qml" line="264"/>
@@ -2594,12 +2594,12 @@
     <message>
         <location filename="../qml/GitRecipePage.qml" line="60"/>
         <source>This script runs as administrator when the package is installed, updated or removed.</source>
-        <translation type="unfinished">Dieses Skript wird mit Administratorrechten ausgeführt, wenn das Paket installiert, aktualisiert oder entfernt wird.</translation>
+        <translation>Dieses Skript wird mit Administratorrechten ausgeführt, wenn das Paket installiert, aktualisiert oder entfernt wird.</translation>
     </message>
     <message>
         <location filename="../qml/GitRecipePage.qml" line="61"/>
         <source>This file is installed with the package and can start programs.</source>
-        <translation type="unfinished">Diese Datei wird mit dem Paket installiert und kann Programme starten.</translation>
+        <translation>Diese Datei wird mit dem Paket installiert und kann Programme starten.</translation>
     </message>
     <message>
         <location filename="../qml/GitRecipePage.qml" line="77"/>
@@ -2659,7 +2659,7 @@
     <message>
         <location filename="../qml/GitRecipePage.qml" line="164"/>
         <source>Downloads its sources from: %1</source>
-        <translation type="unfinished">Lädt seine Quellen herunter von: %1</translation>
+        <translation>Lädt seine Quellen herunter von: %1</translation>
     </message>
     <message>
         <location filename="../qml/GitRecipePage.qml" line="169"/>
@@ -2669,7 +2669,7 @@
     <message>
         <location filename="../qml/GitRecipePage.qml" line="180"/>
         <source>Changes since version %1</source>
-        <translation type="unfinished">Änderungen seit Version %1</translation>
+        <translation>Änderungen seit Version %1</translation>
     </message>
     <message>
         <location filename="../qml/GitRecipePage.qml" line="185"/>
@@ -2694,12 +2694,12 @@
     <message>
         <location filename="../qml/GitRecipePage.qml" line="243"/>
         <source>I have read the PKGBUILD and the files above, and trust them</source>
-        <translation type="unfinished">Ich habe das PKGBUILD und die obigen Dateien gelesen und vertraue ihnen</translation>
+        <translation>Ich habe das PKGBUILD und die obigen Dateien gelesen und vertraue ihnen</translation>
     </message>
     <message>
         <location filename="../qml/GitRecipePage.qml" line="243"/>
         <source>I have read the PKGBUILD and trust it</source>
-        <translation type="unfinished">Ich habe das PKGBUILD gelesen und vertraue ihm</translation>
+        <translation>Ich habe das PKGBUILD gelesen und vertraue ihm</translation>
     </message>
     <message>
         <location filename="../qml/GitRecipePage.qml" line="259"/>
@@ -3034,12 +3034,12 @@
     <message>
         <location filename="../qml/PackageRow.qml" line="105"/>
         <source>Will be removed</source>
-        <translation type="unfinished"></translation>
+        <translation>Wird entfernt</translation>
     </message>
     <message>
         <location filename="../qml/PackageRow.qml" line="105"/>
         <source>Will be installed</source>
-        <translation type="unfinished"></translation>
+        <translation>Wird installiert</translation>
     </message>
 </context>
 <context>
@@ -3229,7 +3229,7 @@
     <message>
         <location filename="../qml/ProgramRow.qml" line="57"/>
         <source>Release %1 is available from %2</source>
-        <translation type="unfinished">Release %1 ist auf %2 verfügbar</translation>
+        <translation>Release %1 ist auf %2 verfügbar</translation>
     </message>
     <message>
         <location filename="../qml/ProgramRow.qml" line="58"/>
@@ -3427,7 +3427,7 @@
     <message>
         <location filename="../qml/ProjectDialog.qml" line="230"/>
         <source>The file is saved in %1 and added to your menu. To read its name and icon the file itself is run right away, so only add projects you trust: nobody has checked this program and it is not sandboxed.</source>
-        <translation type="unfinished">Die Datei wird in %1 gespeichert und deinem Menü hinzugefügt. Um Name und Symbol zu lesen, wird die Datei sofort ausgeführt. Füge daher nur vertrauenswürdige Projekte hinzu: Niemand hat dieses Programm geprüft, und es läuft nicht in einer Sandbox.</translation>
+        <translation>Die Datei wird in %1 gespeichert und deinem Menü hinzugefügt. Um Name und Symbol zu lesen, wird die Datei sofort ausgeführt. Füge daher nur vertrauenswürdige Projekte hinzu: Niemand hat dieses Programm geprüft, und es läuft nicht in einer Sandbox.</translation>
     </message>
     <message>
         <location filename="../qml/ProjectDialog.qml" line="240"/>
@@ -4364,17 +4364,17 @@
     <message>
         <location filename="../qml/SelectToggle.qml" line="15"/>
         <source>Deselect %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Auswahl von %1 aufheben</translation>
     </message>
     <message>
         <location filename="../qml/SelectToggle.qml" line="15"/>
         <source>Select %1</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 auswählen</translation>
     </message>
     <message>
         <location filename="../qml/SelectToggle.qml" line="21"/>
         <source>Remove from selection</source>
-        <translation type="unfinished"></translation>
+        <translation>Aus der Auswahl entfernen</translation>
     </message>
     <message>
         <location filename="../qml/SelectToggle.qml" line="21"/>
@@ -4707,7 +4707,7 @@
     <message>
         <location filename="../src/sourceclient.cpp" line="204"/>
         <source>Could not write to %1.</source>
-        <translation type="unfinished">In %1 konnte nicht geschrieben werden.</translation>
+        <translation>In %1 konnte nicht geschrieben werden.</translation>
     </message>
     <message>
         <location filename="../src/sourceclient.cpp" line="258"/>
@@ -4924,9 +4924,9 @@
     <message numerus="yes">
         <location filename="../src/transaction.cpp" line="104"/>
         <source>Remove %n package(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n Paket entfernen</numerusform>
+            <numerusform>%n Pakete entfernen</numerusform>
         </translation>
     </message>
     <message>
@@ -5229,9 +5229,9 @@
     <message numerus="yes">
         <location filename="../src/transaction.cpp" line="543"/>
         <source>%1 cannot be removed: %n installed package(s) depend on them.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%1 können nicht entfernt werden: %n installiertes Paket hängt davon ab.</numerusform>
+            <numerusform>%1 können nicht entfernt werden: %n installierte Pakete hängen davon ab.</numerusform>
         </translation>
     </message>
     <message>
@@ -5280,9 +5280,9 @@
     <message numerus="yes">
         <location filename="../src/transaction.cpp" line="96"/>
         <source>Install %n package(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n Paket installieren</numerusform>
+            <numerusform>%n Pakete installieren</numerusform>
         </translation>
     </message>
     <message>

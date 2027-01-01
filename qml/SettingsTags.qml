@@ -14,7 +14,7 @@ Column {
         id: editor
     }
 
-    function add(): void {
+    function addTag(): void {
         if (store.isFree(nameField.text) && store.create(nameField.text))
             nameField.clear();
     }
@@ -104,7 +104,7 @@ Column {
             maximumLength: 40
             placeholderText: qsTr("New tag")
             Accessible.name: placeholderText
-            onAccepted: root.add()
+            onAccepted: root.addTag()
         }
 
         PillButton {
@@ -113,7 +113,7 @@ Column {
             tone: "soft"
             text: qsTr("Add")
             enabled: root.isFree(nameField.text, root.store.revision)
-            onClicked: root.add()
+            onClicked: root.addTag()
         }
     }
 }

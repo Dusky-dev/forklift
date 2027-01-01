@@ -52,13 +52,14 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
         }
         return true;
     };
-    REQUIRE(qputenv("FORKLIFT_HELPER", (root / "missing").c_str()));
+    REQUIRE(qputenv("FORKLIFT_HELPER", (root / "pkexec").c_str()));
+    REQUIRE(qunsetenv("FORKLIFT_TEST_HELPER"));
     tx.prepare(Transaction::Install, {u"app"_s}, extra);
     REQUIRE_FALSE(tx.planError().isEmpty());
     tx.toggleOptional(u"extra"_s);
     CHECK(tx.state() == Transaction::Confirm);
     tx.cancel();
-    REQUIRE(qputenv("FORKLIFT_HELPER", (root / "pkexec").c_str()));
+    REQUIRE(qputenv("FORKLIFT_TEST_HELPER", (root / "pkexec").c_str()));
     tx.prepare(Transaction::Install, {u"missing"_s});
     tx.cancel();
     tx.prepare(Transaction::Install, {u"app"_s, u"app"_s}, extra);

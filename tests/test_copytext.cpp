@@ -59,7 +59,7 @@ class TestCopyText : public QObject {
     void initTestCase() {
         QCoreApplication::setOrganizationName(u"test"_s);
         QStandardPaths::setTestModeEnabled(true);
-        qmlRegisterTypesAndRevisions<ThemeEntry, ThemeCatalog>("CachyOS.PackageInstaller", 1);
+        QVERIFY(qmlTypeId("CachyOS.PackageInstaller", 1, 0, "themeCatalog") >= 0);
     }
 
     void init() {

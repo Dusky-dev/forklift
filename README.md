@@ -307,7 +307,8 @@ sudo cmake --install build
 An uninstalled build can be run as `build/forklift`; without the installed
 helper it runs `build/forklift-helper` through pkexec's generic prompt.
 
-Run the tests with `ctest --test-dir build`.
+Run the tests with `ctest --test-dir build`, after configuring with `-DBUILD_TESTING=ON`.
+`./scripts/check build qml` builds and tests like the checks on GitHub do and runs qmllint.
 
 To translate a packaged name or hint, list its ID in
 [`i18n/theme-ids.ts`](i18n/theme-ids.ts) and run
