@@ -17,14 +17,10 @@ Column {
         font.pixelSize: Look.fontSmall
     }
 
-    PlainText {
+    CopyText {
         visible: !root.link
         width: root.width
         text: root.value
-        // between words, and inside one only when it is longer than the line
-        wrapMode: Text.Wrap
-        maximumLineCount: 3
-        elide: Text.ElideRight
     }
 
     WebLink {

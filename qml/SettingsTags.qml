@@ -26,11 +26,11 @@ Column {
 
     spacing: 10
 
-    Muted {
+    CopyText {
         visible: root.explained
         width: root.width
         text: qsTr("Tags are your own categories, such as “Work” or “Music”. The Installed page can be filtered by them.")
-        wrapMode: Text.WordWrap
+        muted: true
     }
 
     Notice {
