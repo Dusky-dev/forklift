@@ -21,6 +21,7 @@
 #include "history.hpp"
 #include "tagstore.hpp"
 #include "transaction.hpp"
+#include "updatepace.hpp"
 #include "updatenotice.hpp"
 
 #include <QFileSystemWatcher>
@@ -57,6 +58,7 @@ class Backend : public QObject {
     QML_SINGLETON
     Q_PROPERTY(PackageModel* packages READ packages CONSTANT FINAL)
     Q_PROPERTY(TagStore* tags READ tags CONSTANT FINAL)
+    Q_PROPERTY(UpdatePace* pace READ pace CONSTANT FINAL)
     Q_PROPERTY(AurClient* aur READ aur CONSTANT FINAL)
     Q_PROPERTY(Transaction* transaction READ transaction CONSTANT FINAL)
     /// Programs of the user that are a second copy of what the transaction installs or
@@ -72,7 +74,7 @@ class Backend : public QObject {
     Q_PROPERTY(int updateCount READ updateCount NOTIFY revisionChanged FINAL)
     /// Updates that upgradeAll() leaves out. Empty after a start: updates are wanted unless said otherwise.
     Q_PROPERTY(QStringList skippedUpdates READ skippedUpdates NOTIFY skippedUpdatesChanged FINAL)
-    /// AUR updates that are left unticked on the Updates page. Empty after a start, like skippedUpdates.
+    /// AUR updates that are left unticked on the Updates page. After a start only those that wait, see UpdatePace.
     Q_PROPERTY(QStringList skippedAurUpdates READ skippedAurUpdates NOTIFY skippedAurUpdatesChanged FINAL)
     /// Flatpak updates that are left unticked on the Updates page, by ref. Empty after a start.
     Q_PROPERTY(QStringList skippedFlatpakUpdates READ skippedFlatpakUpdates NOTIFY skippedFlatpakUpdatesChanged FINAL)
@@ -131,6 +133,7 @@ class Backend : public QObject {
     PackageModel* packages() { return &m_packages; }
     TagStore* tags() { return &m_tags; }
     History* history() { return &m_history; }
+    UpdatePace* pace() { return &m_pace; }
     AurClient* aur() { return &m_aur; }
     Transaction* transaction() { return &m_transaction; }
     QStringList secondCopies() const { return m_secondCopies; }
@@ -398,6 +401,11 @@ class Backend : public QObject {
     /// Stores a setting and announces it. Returns false when nothing changed.
     bool store(bool& member, bool value, const QString& key, void (Backend::*changed)());
 
+    /// When what UpdatePace names `key` was last updated, in seconds since 1970; 0 when that is not known.
+    [[nodiscard]] qint64 lastUpdate(const QString& key) const;
+    /// Unticks the updates that wait from now on, and ticks those of the AUR that are due.
+    void holdWaiting();
+
     PackageList m_list;  ///< the only copy of the package data
     QSet<QString> m_provided;  ///< the installed packages and what they provide
     PackageModel m_packages{m_list};
@@ -448,6 +456,7 @@ class Backend : public QObject {
     ProjectNotes m_notes;
     QSet<QString> m_fromProjects;  ///< packages that came from a project
     QSettings m_settings;
+    UpdatePace m_pace{m_settings, [this](const QString& key) { return lastUpdate(key); }};
     bool m_walkthroughPending{};
     QProcess m_checkUpdates;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app
@@ -456,6 +465,8 @@ class Backend : public QObject {
     QList<CuratedSection> m_curated;
     QStringList m_skippedUpdates;
     QStringList m_skippedAurUpdates;
+    QStringList m_heldAurUpdates;  ///< those that wait, unticked when they began to
+    QStringList m_heldGitUpdates;
     QStringList m_skippedFlatpakUpdates;
     QHash<QString, QString> m_newVersions;  ///< name and new version, as checkupdates last listed them
     QString m_error;

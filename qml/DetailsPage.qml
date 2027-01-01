@@ -225,6 +225,13 @@ ScrollPage {
             onClicked: root.editTags()
         }
 
+        UpdatePaceButton {
+            // holding back what the repositories have can break other programs
+            visible: Backend.git.packages.some(item => item.name === root.pkgName)
+                || (root.pkg.foreign && Backend.aur.installed.some(item => item.name === root.pkgName))
+            pkgName: root.pkgName
+        }
+
         PillButton {
             // on a package that nothing needs, the mark would only make it an orphan
             visible: root.pkg.dependency || relations.requiredBy.length > 0 || relations.optionalFor.length > 0

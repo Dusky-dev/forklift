@@ -18,7 +18,9 @@ using namespace Qt::StringLiterals;
 namespace {
 
 GitUpdate makeUpdate(const QString& kind, const QString& id, const QString& name) {
-    return {.key = kind + u':' + id, .kind = kind, .id = id, .name = name, .place = {}, .installed = {}, .release = {}, .commits = 0, .page = {}, .from = {}};
+    const auto key = kind + u':' + id;
+    const bool packaged = kind == "package"_L1 || kind == "source"_L1;
+    return {.key = key, .kind = kind, .id = id, .name = name, .place = {}, .installed = {}, .release = {}, .commits = 0, .page = {}, .from = {}, .pace = packaged ? u"pacman:"_s + id : key};
 }
 
 }  // namespace

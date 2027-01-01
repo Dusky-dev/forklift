@@ -66,6 +66,13 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     s_instance       = this;
     m_aurEnabled     = m_settings.value(u"aur/enabled"_s, false).toBool();
     connect(&m_aur, &AurClient::updatesChanged, this, [this] { skipAurUpdates(m_skippedAurUpdates); });
+    connect(&m_aur, &AurClient::updatesChanged, this, &Backend::holdWaiting);
+    connect(&m_gitUpdates, &GitUpdates::itemsChanged, this, &Backend::holdWaiting);
+    connect(&m_pace, &UpdatePace::waitingChanged, this, &Backend::holdWaiting);
+    connect(this, &Backend::revisionChanged, &m_pace, &UpdatePace::refresh);
+    connect(&m_appImages, &AppImageClient::appsChanged, &m_pace, &UpdatePace::refresh);
+    connect(&m_binaries, &BinaryClient::changed, &m_pace, &UpdatePace::refresh);
+    connect(&m_clones, &CloneClient::changed, &m_pace, &UpdatePace::refresh);
     connect(&m_flatpak, &FlatpakClient::updatesChanged, this, [this] { skipFlatpakUpdates(m_skippedFlatpakUpdates); });
     m_flatpakEnabled = m_settings.value(u"flatpak/enabled"_s, false).toBool();
     m_appImagesEnabled = m_settings.value(u"appimage/enabled"_s, false).toBool();
@@ -1745,6 +1752,58 @@ void Backend::skipAurUpdates(const QStringList& names) {
         m_skippedAurUpdates = std::move(skipped);
         emit skippedAurUpdatesChanged();
     }
+}
+
+qint64 Backend::lastUpdate(const QString& key) const {
+    const auto kind = key.section(u':', 0, 0);
+    const auto id   = key.section(u':', 1);
+    if (kind == "pacman"_L1) {
+        const auto* package = m_list.find(id);
+        return package != nullptr && package->installed() ? static_cast<qint64>(package->installDate) : 0;
+    }
+    // an update writes the file of a program anew, and git notes each time what is checked out changes
+    QString file = id;
+    if (kind == "appimage"_L1) {
+        const auto apps  = m_appImages.apps();
+        const auto found = std::ranges::find(apps, id, &AppImageItem::id);
+        file             = found != apps.end() ? found->path : QString();
+    } else if (kind == "clone"_L1) {
+        file += "/.git/logs/HEAD"_L1;
+    }
+    const QFileInfo info(file);
+    return !file.isEmpty() && info.exists() ? info.lastModified().toSecsSinceEpoch() : 0;
+}
+
+void Backend::holdWaiting() {
+    QStringList held;
+    for (const auto& update : m_aur.updates()) {
+        if (m_pace.isWaiting(TagStore::packageKey(update.name))) {
+            held << update.name;
+        }
+    }
+    // one that waited already stays as it is: the user may have ticked it by hand
+    auto skipped = m_skippedAurUpdates;
+    for (const auto& name : std::as_const(held)) {
+        if (!m_heldAurUpdates.contains(name) && !skipped.contains(name)) {
+            skipped << name;
+        }
+    }
+    skipped.removeIf([&](const QString& name) { return m_heldAurUpdates.contains(name) && !held.contains(name); });
+    m_heldAurUpdates = std::move(held);
+    skipAurUpdates(skipped);
+
+    QStringList heldGit;
+    QStringList fresh;
+    for (const auto& update : m_gitUpdates.items()) {
+        if (m_pace.isWaiting(update.pace)) {
+            heldGit << update.key;
+            if (!m_heldGitUpdates.contains(update.key)) {
+                fresh << update.key;
+            }
+        }
+    }
+    m_heldGitUpdates = std::move(heldGit);
+    m_gitUpdates.choose(fresh, false);
 }
 
 void Backend::toggleFlatpakUpdate(const QString& ref) {

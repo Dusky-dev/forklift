@@ -286,6 +286,17 @@
     </message>
 </context>
 <context>
+    <name>UpdatePaceButton</name>
+    <message numerus="yes">
+        <location filename="../qml/UpdatePaceButton.qml" line="14"/>
+        <source>Updates every %n day(s)</source>
+        <translation>
+            <numerusform>Updates every day</numerusform>
+            <numerusform>Updates every %n days</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>UpdatesPage</name>
     <message numerus="yes">
         <location filename="../qml/UpdatesPage.qml" line="39"/>

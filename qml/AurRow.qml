@@ -13,6 +13,7 @@ PackageRow {
     title: modelData.name
     summary: modelData.description
     source: "aur"
+    waitsUntil: modelData.upgradable && !modelData.heldBack ? Backend.pace.waiting["pacman:" + modelData.name] ?? "" : ""
     trailing: modelData.upgradable && modelData.heldBack ? qsTr("%1, held back").arg(modelData.installedVersion)
         // the AUR names no newer version, only its source has new commits
         : modelData.newSource ? qsTr("%1 → newest commit").arg(modelData.installedVersion)

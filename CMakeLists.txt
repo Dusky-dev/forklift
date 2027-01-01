@@ -170,6 +170,7 @@ qt_add_executable(${PROJECT_NAME}
     src/gitrun.hpp src/gitrun.cpp
     src/sourceclient.hpp src/sourceclient.cpp
     src/gitupdates.hpp src/gitupdates.cpp
+    src/updatepace.hpp src/updatepace.cpp
     src/pythonrules.hpp src/pythonrules.cpp
     src/pythonimports.hpp src/pythonimports.cpp
     src/pythonpackages.hpp src/pythonpackages.cpp
@@ -317,6 +318,9 @@ set(PI_QML_FILES
     qml/FilterBox.qml
     qml/TagPill.qml
     qml/TagDialog.qml
+    qml/UpdatePaceButton.qml
+    qml/UpdatePaceDialog.qml
+    qml/UpdatePaceField.qml
     qml/TagEditor.qml
     qml/TextInputField.qml
     qml/TextMenu.qml
@@ -555,6 +559,11 @@ if(BUILD_TESTING)
     target_include_directories(test-tagstore PRIVATE src)
     target_link_libraries(test-tagstore PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
     add_test(NAME tagstore COMMAND test-tagstore)
+
+    qt_add_executable(test-updatepace tests/test_updatepace.cpp src/updatepace.hpp src/updatepace.cpp)
+    target_include_directories(test-updatepace PRIVATE src)
+    target_link_libraries(test-updatepace PRIVATE project_options project_warnings Qt6::Test Qt6::Qml)
+    add_test(NAME updatepace COMMAND test-updatepace)
 
     qt_add_executable(test-originaldata tests/test_originaldata.cpp src/originaldata.hpp src/originaldata.cpp)
     target_include_directories(test-originaldata PRIVATE src)
