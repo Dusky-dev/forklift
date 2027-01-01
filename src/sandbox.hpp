@@ -29,6 +29,21 @@ struct Job {
 /// The ones that only print what the recipe says about itself, without network access.
 [[nodiscard]] QStringList outlineArguments(const Job& job);
 
+/// One of the calls of makepkg that paru makes for a package from the AUR.
+struct Step {
+    QStringList arguments;  ///< for makepkg
+    bool network = false;
+    bool builds  = false;   ///< it gets `out`, others an empty folder
+    QString out;            ///< for the finished packages, as /out
+    QString sources;        ///< for the downloaded sources, as /sources
+    QString keys;           ///< a file with the public keys that the sources may be signed with; or empty
+    QString userSettings;   ///< the makepkg.conf of the user; or empty
+    QString settings;       ///< the makepkg.conf that is used instead of all others; or empty
+};
+/// The ones that run `step`. What earlier steps left in the folder `work` of `job` is still there,
+/// with a copy of the recipe that the first one makes.
+[[nodiscard]] QStringList stepArguments(const Job& job, const Step& step);
+
 /// What bubblewrap itself is started with: nothing of the user's environment, which the
 /// build could read from it.
 [[nodiscard]] QProcessEnvironment environment();

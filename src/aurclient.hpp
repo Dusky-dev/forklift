@@ -206,6 +206,9 @@ class AurClient : public QObject {
     [[nodiscard]] std::expected<QStringList, QString> buildDirectories(const QStringList& names) const;
     /// An empty directory to run the build from.
     [[nodiscard]] QString buildWorkingDirectory() const;
+    /// Where the sandbox of the builds keeps its files, for as long as the checkouts live. What
+    /// was downloaded for a build that failed is there for the next try.
+    QString buildFolder() const { return m_cache.path() + QStringLiteral("/builds"); }
     /// Re-evaluates the installed state after a transaction.
     void refreshInstalled();
     /// Asks the AUR for the current versions of the installed packages that are in no repository.

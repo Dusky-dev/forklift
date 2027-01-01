@@ -1784,6 +1784,6 @@ void Backend::installManyFromAur(const QStringList& names) {
             emit notice(directories.error());
             return;
         }
-        m_transaction.prepareAur(names, *directories, m_aur.buildWorkingDirectory(), filescan::enabled() && filescan::available());
+        m_transaction.prepareAur(names, *directories, m_aur.buildWorkingDirectory(), m_aur.buildFolder(), filescan::enabled() && filescan::available());
     }
 }

@@ -14,7 +14,6 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <QTextStream>
 #include <QtEndian>
 
 #include <algorithm>
@@ -370,49 +369,18 @@ QString startObstacle(const QString& path) {
     return tr("%1 cannot start because %2 does not exist.").arg(path, interpreter);
 }
 
-int runMakepkg(const QStringList& arguments) {
-    const auto started = QDateTime::currentDateTime();
-    const auto program = QString::fromLatin1(MAKEPKG);
-    qunsetenv(MAKEPKG_VARIABLE);
-    QTextStream out(stdout);
-    QProcess makepkg;
-    makepkg.setProcessChannelMode(QProcess::ForwardedChannels);
-    makepkg.setInputChannelMode(QProcess::ForwardedInputChannel);
-    makepkg.start(program, arguments);
-    if (!makepkg.waitForFinished(-1) || makepkg.exitStatus() != QProcess::NormalExit) {
-        // paru shows what is written here, and does not know a reason itself
-        const auto obstacle = startObstacle(program);
-        QTextStream(stderr) << (obstacle.isEmpty() ? tr("%1 did not finish: %2").arg(program, makepkg.errorString()) : obstacle) << Qt::endl;
-        return 1;
+std::optional<QByteArray> installScript(const QString& package) {
+    const auto tool = u"/usr/bin/bsdtar"_s;
+    const auto list = run(tool, {u"-tf"_s, package}, UNPACK_TIMEOUT, {});
+    if (!list.ended || list.code != 0) {
+        return std::nullopt;
     }
-    // only this step of paru makes packages, the others fetch and unpack the sources
-    const bool builds = std::ranges::any_of(arguments, [](const QString& argument) {
-        return argument == "--noextract"_L1 || (argument.startsWith(u'-') && !argument.startsWith("--"_L1) && argument.contains(u'e'));
-    });
-    if (makepkg.exitCode() != 0 || !builds) {
-        return makepkg.exitCode();
+    if (!list.output.split('\n').contains(".INSTALL")) {
+        return QByteArray();
     }
-    bool found = false;
-    const auto list = run(program, {u"--packagelist"_s}, 60000, {});
-    for (const auto& line : QString::fromUtf8(list.output).split(u'\n', Qt::SkipEmptyParts)) {
-        // of a split package there are only those that were built; whole seconds, as some file systems store no more
-        if (const QFileInfo package(line); !package.isFile() || package.lastModified().toSecsSinceEpoch() < started.toSecsSinceEpoch()) {
-            continue;
-        }
-        const auto name = QFileInfo(line).fileName();
-        out << tr("Scanning %1 for malware…").arg(name) << Qt::endl;
-        const auto report = scan(line);
-        for (const auto& hit : report.hits) {
-            out << FOUND_MARK << name << ": " << hit << Qt::endl;
-        }
-        found = found || !report.hits.isEmpty();
-        if (!report.note.isEmpty()) {
-            out << report.note << Qt::endl;
-        } else if (report.hits.isEmpty()) {
-            out << tr("No known malware was found.") << Qt::endl;
-        }
-    }
-    return found ? 1 : 0;
+    const auto script = run(tool, {u"-xOf"_s, package, u".INSTALL"_s}, UNPACK_TIMEOUT, {});
+    // an empty one does nothing, but has no business being there either
+    return script.ended && script.code == 0 && !script.output.isEmpty() ? std::optional(script.output) : std::nullopt;
 }
 
 }  // namespace filescan
