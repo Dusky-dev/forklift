@@ -811,7 +811,7 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
     bool success = status == QProcess::NormalExit && exitCode == 0;
     if (m_attempts) {
         const bool looked  = m_attempts->looking();
-        const bool another = status == QProcess::NormalExit && m_attempts->next(success, m_attemptOutput);
+        const bool another = !m_interrupted && status == QProcess::NormalExit && m_attempts->next(success, m_attemptOutput);
         tellSkipped();
         if (another) {
             if (m_attempts->looking() && !looked) {
@@ -928,7 +928,8 @@ void Transaction::cancel() {
     case Confirm: setState(Idle); break;
     case Running:
         // Never interrupt pacman itself; only work done as the user can be stopped.
-        if (cancellable()) {
+        // In a terminal the key press reached pip or uv already, and is only to be noted.
+        if (cancellable() || (m_inTerminal && isPython())) {
             interrupt();
         }
         break;

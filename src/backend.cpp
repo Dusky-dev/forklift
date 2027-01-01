@@ -97,7 +97,9 @@ Backend::Backend(IconProvider* icons, Checks checks, QObject* parent)
             scanInstalled();
         }
     });
-    m_rescan.start();
+    if (m_checks == Checks::ByItself) {
+        m_rescan.start();
+    }
     m_moreScreenshots = m_settings.value(u"screenshots/more"_s, true).toBool();
     connect(&m_screenshots, &screenshots::Finder::arrived, this, [this] {
         ++m_screenshotRevision;

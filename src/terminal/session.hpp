@@ -48,6 +48,7 @@ class Session : public QObject {
         QString from;
         QString to;
         bool chosen = true;
+        QString waits = {};  ///< the day it is due, for an app that is only updated every few days
     };
     struct Removal {
         QString source;

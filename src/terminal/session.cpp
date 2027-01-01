@@ -162,7 +162,7 @@ void Session::waitFor(const std::function<bool()>& done) {
             if (transaction.state() != Transaction::Running) {
                 good = -1;
                 loop.quit();
-            } else if (transaction.cancellable()) {
+            } else if (transaction.cancellable() || transaction.isPython()) {
                 transaction.cancel();
             } else if (transaction.elevated()) {
                 m_console.warn(Text::tr("This is not interrupted, as the system could be left half done. It ends by itself."));
@@ -601,6 +601,9 @@ bool Session::runTransaction(bool agreed) {
     bool success = *m_result;
     if (!success && !transaction.failureReason().isEmpty()) {
         m_console.fail(transaction.failureReason());
+    }
+    if (!transaction.remark().isEmpty()) {
+        m_console.warn(Text::tr("The rest was done, but this was skipped:\n%1").arg(transaction.remark()));
     }
     if (!transaction.unseenText().isEmpty()) {
         m_console.print(harmless(transaction.unseenText()));
@@ -1235,7 +1238,8 @@ QList<Session::Update> Session::lookForUpdates() {
     }
     const auto newest = Text::tr("newest commit");
     for (const auto& package : aur.updates()) {
-        updates.append({u"aur"_s, package.name, package.name, u"aur"_s, package.installedVersion, package.newSource ? newest : package.version});
+        updates.append({u"aur"_s, package.name, package.name, u"aur"_s, package.installedVersion, package.newSource ? newest : package.version,
+            !m_backend.skippedAurUpdates().contains(package.name), m_backend.pace()->waiting().value(TagStore::packageKey(package.name)).toString()});
     }
     if (m_backend.flatpakEnabled()) {
         for (const auto& app : flatpak.updates()) {
@@ -1252,7 +1256,8 @@ QList<Session::Update> Session::lookForUpdates() {
             continue;  // there is nothing to replace
         }
         // as on the Updates page, these are for the user to pick
-        updates.append({u"git"_s, item.key, item.name, item.kind, item.installed, item.commits > 0 ? Text::tr("%1 new commits").arg(item.commits) : item.release, false});
+        updates.append({u"git"_s, item.key, item.name, item.kind, item.installed, item.commits > 0 ? Text::tr("%1 new commits").arg(item.commits) : item.release, false,
+            m_backend.pace()->waiting().value(item.pace).toString()});
     }
     return updates;
 }
@@ -1263,7 +1268,8 @@ void Session::printUpdates(const QList<Update>& updates, bool ticks) const {
         m_console.print((ticks ? m_console.paint(withNumber(i + 1, updates.size()), Tone::Warning) + (update.chosen ? u"[x] "_s : u"[ ] "_s) : QString())
             + m_console.paint(update.source + u'/', Tone::Accent) + m_console.paint(update.name, Tone::Bold) + u' '
             + (update.from.isEmpty() ? QString() : m_console.paint(update.from, Tone::Muted) + u" → "_s)
-            + m_console.paint(update.to.isEmpty() ? Text::tr("new version") : update.to, Tone::Good));
+            + m_console.paint(update.to.isEmpty() ? Text::tr("new version") : update.to, Tone::Good)
+            + (update.waits.isEmpty() ? QString() : u' ' + m_console.paint(Text::tr("(waits until %1)").arg(update.waits), Tone::Muted)));
     }
 }
 
