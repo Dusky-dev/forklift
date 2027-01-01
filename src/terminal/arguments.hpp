@@ -18,6 +18,7 @@ enum class Action : std::uint8_t {
     Remove,
     Update,
     Updates,  ///< only lists them
+    Menu,     ///< everything above, from lists to pick from
     Help,
     Version,
 };

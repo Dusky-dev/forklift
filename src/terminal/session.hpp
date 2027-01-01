@@ -4,6 +4,7 @@
 #include "arguments.hpp"
 #include "backend.hpp"
 #include "console.hpp"
+#include "picklist.hpp"
 
 #include <QObject>
 
@@ -62,7 +63,10 @@ class Session : public QObject {
     void waitFor(const std::function<bool()>& done);
     void waitForPackages();
 
+    /// Asks every source and waits for the answers.
     Results search(const QString& query);
+    /// What the sources know about `query` right now.
+    Results collect(const QString& query);
     void show(const Results& results, bool numbered);
     bool find(const QString& query);
     bool printSearch(const QString& query);
@@ -107,6 +111,14 @@ class Session : public QObject {
     bool reviewRecipe();
     bool pickPrograms();
 
+    /// The menu, until the user leaves it.
+    bool menu();
+    /// These return whether they left something on the screen to read.
+    bool menuInstall();
+    bool menuRemove(bool orphans);
+    bool menuHistory();
+    QStringList choose(Picker& picker);
+
     bool needSource(bool enabled, const QString& name) const;
     /// Lets the user tick and untick entries until they are content. False to cancel.
     bool pick(const std::function<void()>& show, qsizetype count, const std::function<void(int)>& toggle, const QString& question);
@@ -115,6 +127,8 @@ class Session : public QObject {
     const Console& m_console;
     std::optional<bool> m_result;  ///< of the operation that ended last
     bool m_recipeAccepted = false;
+    bool m_choosing       = false;  ///< a list has the whole terminal
+    QStringList m_held;             ///< what is to be said once it is gone
 };
 
 }  // namespace terminal

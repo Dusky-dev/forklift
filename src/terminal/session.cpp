@@ -45,6 +45,7 @@ QString helpText() {
                     "  forklift remove <name>...    removes, with what nothing else needs (-R)\n"
                     "  forklift update [name]...    updates everything, or only what you name (-Syu)\n"
                     "  forklift updates             lists the updates (-Qu)\n"
+                    "  forklift menu                does all of that from a menu\n"
                     "  forklift help | version\n"
                     "\n"
                     "  -y, --noconfirm              answers every question with its default\n"
@@ -79,6 +80,10 @@ int run(const Command& command) {
         console.print(u"Forklift "_s + QCoreApplication::applicationVersion());
         return DONE;
     }
+    if (command.action == Action::Menu && !Console::interactive()) {
+        console.fail(Text::tr("The menu needs a terminal."));
+        return WRONG_USE;
+    }
     Console::catchInterrupts();
     QGuiApplication::setQuitOnLastWindowClosed(false);
     {
@@ -95,7 +100,7 @@ int run(const Command& command) {
 }
 
 Session::Session(Backend& backend, const Console& console) : m_backend(backend), m_console(console) {
-    connect(&m_backend, &Backend::notice, this, [this](const QString& text) { m_console.warn(text); });
+    connect(&m_backend, &Backend::notice, this, [this](const QString& text) { m_choosing ? void(m_held << text) : m_console.warn(text); });
     auto* transaction = m_backend.transaction();
     connect(transaction, &Transaction::logChanged, this, [this](const QString& added) { m_console.print(harmless(added)); });
     connect(transaction, &Transaction::finished, this, [this](bool success) { m_result = success; });
@@ -103,7 +108,7 @@ Session::Session(Backend& backend, const Console& console) : m_backend(backend),
     // what is being downloaded or scanned
     const auto tell = [this](auto* client, auto signal, auto text) {
         connect(client, signal, this, [this, client, text, last = QString()]() mutable {
-            if (const auto now = text(client); now != std::exchange(last, now) && !now.isEmpty()) {
+            if (const auto now = text(client); now != std::exchange(last, now) && !now.isEmpty() && !m_choosing) {
                 m_console.status(now);
             }
         });
@@ -140,6 +145,7 @@ int Session::perform(const Command& command) {
         case Action::Remove: return remove(command.names) ? DONE : FAILED;
         case Action::Update: return update(command.names) ? DONE : FAILED;
         case Action::Updates: return listUpdates() ? DONE : FAILED;
+        case Action::Menu: return menu() ? DONE : FAILED;
         case Action::Help:
         case Action::Version: break;
         }
@@ -196,7 +202,6 @@ bool Session::needSource(bool enabled, const QString& name) const {
 // ---- searching
 
 Session::Results Session::search(const QString& query) {
-    Results results;
     auto& aur     = *m_backend.aur();
     auto& flatpak = *m_backend.flatpak();
     auto& index   = *m_backend.python()->index();
@@ -211,7 +216,18 @@ Session::Results Session::search(const QString& query) {
         index.lookUp(query);  // it only knows whole names
     }
     waitFor([&] { return !aur.searching() && !flatpak.loading() && !index.busy(); });
+    auto results = collect(query);
+    if (m_backend.aurEnabled() && !aur.error().isEmpty()) {
+        m_console.warn(aur.error());
+        results.complete = false;
+    }
+    return results;
+}
 
+Session::Results Session::collect(const QString& query) {
+    Results results;
+    auto& aur     = *m_backend.aur();
+    auto& flatpak = *m_backend.flatpak();
     const auto& list     = m_backend.packageList();
     const auto& packages = list.packages();
     for (const auto* package : TextSearch(query).find(packages, [&](const Package& each) { return list.searchKey(&each - packages.constData()); })) {
@@ -221,10 +237,6 @@ Session::Results Session::search(const QString& query) {
         }
     }
     if (m_backend.aurEnabled()) {
-        if (!aur.error().isEmpty()) {
-            m_console.warn(aur.error());
-            results.complete = false;
-        }
         for (const auto& package : aur.results()) {
             if (!package.inRepos) {
                 auto summary = package.description;
@@ -241,7 +253,7 @@ Session::Results Session::search(const QString& query) {
             results.hits.append({u"flatpak"_s, app.id, app.version, app.title + (app.summary.isEmpty() ? QString() : u": "_s + app.summary), app.installed});
         }
     }
-    if (const auto project = index.project(); askPython && !project.name.isEmpty()) {
+    if (const auto project = m_backend.python()->index()->project(); m_backend.pythonEnabled() && !query.contains(u' ') && !project.name.isEmpty()) {
         results.hits.append({u"python"_s, project.name, project.version, project.summary, false});
     }
     return results;

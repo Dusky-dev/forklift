@@ -209,6 +209,8 @@ qt_add_executable(${PROJECT_NAME}
     src/pendingchanges.hpp src/backend.hpp src/backend.cpp
     src/terminal/arguments.hpp src/terminal/arguments.cpp
     src/terminal/console.hpp src/terminal/console.cpp
+    src/terminal/picklist.hpp src/terminal/picklist.cpp
+    src/terminal/menu.cpp
     src/terminal/session.hpp src/terminal/session.cpp)
 
 add_theme_catalog(${PROJECT_NAME})
@@ -581,6 +583,12 @@ if(BUILD_TESTING)
     target_include_directories(test-arguments PRIVATE src)
     target_link_libraries(test-arguments PRIVATE project_options project_warnings Qt6::Test)
     add_test(NAME arguments COMMAND test-arguments)
+
+    qt_add_executable(test-picklist tests/test_picklist.cpp src/terminal/arguments.hpp src/terminal/arguments.cpp
+        src/terminal/console.hpp src/terminal/console.cpp src/terminal/picklist.hpp src/terminal/picklist.cpp)
+    target_include_directories(test-picklist PRIVATE src)
+    target_link_libraries(test-picklist PRIVATE project_options project_warnings Qt6::Test)
+    add_test(NAME picklist COMMAND test-picklist)
 
     qt_add_executable(test-tagstore tests/test_tagstore.cpp src/tagstore.hpp src/tagstore.cpp)
     target_include_directories(test-tagstore PRIVATE src)

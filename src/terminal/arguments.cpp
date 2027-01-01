@@ -19,7 +19,7 @@ std::optional<terminal::Action> wordAction(const QString& word) {
     using enum terminal::Action;
     static const QHash<QString, terminal::Action> words{
         {u"search"_s, Search}, {u"install"_s, Install}, {u"remove"_s, Remove}, {u"update"_s, Update},
-        {u"upgrade"_s, Update}, {u"updates"_s, Updates}, {u"help"_s, Help}, {u"version"_s, Version},
+        {u"upgrade"_s, Update}, {u"updates"_s, Updates}, {u"menu"_s, Menu}, {u"help"_s, Help}, {u"version"_s, Version},
         {u"--help"_s, Help}, {u"-h"_s, Help}, {u"--version"_s, Version}, {u"-V"_s, Version}};
     const auto found = words.constFind(word);
     return found == words.cend() ? std::nullopt : std::optional(*found);
