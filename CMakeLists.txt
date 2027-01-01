@@ -617,6 +617,8 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-clones tests/test_clones.cpp
         src/cloneclient.hpp src/cloneclient.cpp
+        src/history.hpp src/history.cpp
+        src/textsearch.hpp src/textsearch.cpp
         src/projectrecord.hpp src/projectrecord.cpp)
     target_include_directories(test-clones PRIVATE src)
     target_link_libraries(test-clones PRIVATE pi-appimage pi::pi project_options project_warnings Qt6::Test Qt6::Qml)
@@ -624,6 +626,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-gitupdates tests/test_gitupdates.cpp
         src/gitupdates.hpp src/gitupdates.cpp
+        src/history.hpp src/history.cpp
         src/appimageclient.hpp src/appimageclient.cpp
         src/binaryclient.hpp src/binaryclient.cpp
         src/cloneclient.hpp src/cloneclient.cpp

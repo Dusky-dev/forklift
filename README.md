@@ -14,7 +14,7 @@ settings of its own, so both can be installed.
 - "Required by", "Provides" and a list of files on a package's page.
 - Install and remove icons that collect pending changes, a choice of which updates to
   install, sorting and a Launch button.
-- A history of what was installed and removed, to put removed apps back.
+- A history of what was installed, updated and removed, and of what failed, to put removed apps back.
 - A Git page for projects on GitHub, Codeberg and GitLab.com: add their AppImages and
   see when there is a newer release.
 - A title bar of its own, in the colours of the theme or of the desktop.
@@ -49,12 +49,14 @@ settings of its own, so both can be installed.
 - **Out of the way**: once confirmed, an installation, removal or update runs in the bar
   at the bottom, and the app can be used meanwhile. "Show details" opens the output. A
   failure stays in the bar until it is closed.
-- **History** lists what every run of the queue installed and removed. Click one to see its
-  apps like in Browse: each removed one has a button that puts it back into the queue, and
-  one button puts back all of them. Installations are only listed, not undone. What comes
-  back is the current version: from the repositories, from the AUR after the usual review,
-  from Flatpak, or with uv for a Python app. AppImages and programs from Git projects are
-  not in it, nor is what other programs installed or removed. It is kept in
+- **History** lists what every run of the queue and of the updates did: packages, Flatpak apps,
+  Python packages and projects, AppImages, programs and clones. What failed is marked in red
+  with its output, and a filter shows all runs, the successful or the failed ones. Click one to
+  see its apps like in Browse: each removed one has a button that puts it back into the queue,
+  and one button puts back all of them. Installations and updates are only listed, not undone.
+  What comes back is the current version: from the repositories, from the AUR after the usual
+  review, from Flatpak, or with uv for a Python app; for what came from a Git project, its page
+  opens. What other programs installed or removed is not in it. It is kept in
   `~/.local/share/Forklift/forklift/history.json`.
 - **Many at once**: under Installed, Ctrl+click selects a package, Shift+click a range and
   Ctrl+A everything listed. The selection can be tagged or queued for removal. Elsewhere

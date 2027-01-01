@@ -148,6 +148,9 @@ class FlatpakClient : public QObject {
     /// Forgets everything; used when Flatpak is turned off.
     void clear();
 
+    /// Of the app or runtime `ref`, such as "org.mozilla.firefox/x86_64/stable"; empty when it is not there.
+    [[nodiscard]] QString installedVersion(const QString& ref) const;
+
     /// Arguments for `flatpak` that install the app `id` or remove the installed copy `key`;
     /// empty when there is no such app.
     [[nodiscard]] QStringList installArguments(const QString& id) const;

@@ -51,13 +51,57 @@ class HistoryTest : public QObject {
 
     void joinsTheStepsOfAQueue() {
         History history(path());
-        history.record({.time = 1, .added = {item(u"vlc"_s)}, .removed = {item(u"gimp"_s)}});
+        history.record({.time = 1, .added = {item(u"vlc"_s)}, .removed = {item(u"gimp"_s)}, .id = 7});
         // what the first step removed is back, so it was not removed
-        history.record({.time = 5, .added = {item(u"gimp"_s)}, .removed = {item(u"app"_s, true, u"flatpak"_s)}}, true);
+        history.record({.time = 5, .added = {item(u"gimp"_s)}, .removed = {item(u"app"_s, true, u"flatpak"_s)}, .id = 7});
         QCOMPARE(history.runs().size(), 1);
         QCOMPARE(names(history.runs().first().added), QStringList{u"vlc"_s});
         QCOMPARE(names(history.runs().first().removed), QStringList{u"app"_s});
         QCOMPARE(history.runs().first().time, 1);
+    }
+
+    void keepsUpdatesAndFailures() {
+        auto torch     = item(u"torch"_s);
+        torch.previous = u"2.8"_s;
+        torch.version  = u"2.9"_s;
+        History history(path());
+        history.record({.time = 3, .added = {}, .removed = {}, .actions = {u"Update"_s}, .id = 5});
+        QVERIFY(!history.runs().first().failed());
+        // something else in between does not get what the steps of the other one did
+        history.record({.time = 4, .added = {item(u"vlc"_s)}, .removed = {}});
+        history.record({.time = 9, .added = {}, .removed = {}, .updated = {torch}, .missed = {item(u"onnx"_s)},
+            .failures = {{.title = u"Update"_s, .reason = u"No"_s, .output = u"a\nb"_s}}, .actions = {u"Update"_s}, .id = 5});
+
+        const History again(path());
+        QCOMPARE(again.runs(), history.runs());
+        QCOMPARE(again.count(), 2);
+        const auto run = again.runs().last();
+        QCOMPARE(run.time, 3);
+        QCOMPARE(run.actions, QStringList{u"Update"_s});
+        QCOMPARE(run.updated.first().previous, u"2.8"_s);
+        QCOMPARE(run.failures.first().output, u"a\nb"_s);
+        QVERIFY(run.failed());
+        QVERIFY(run.effective());
+    }
+
+    void finds() {
+        History history(path());
+        history.record({.time = 1, .added = {item(u"vlc"_s)}, .removed = {}});
+        history.record({.time = 2, .added = {}, .removed = {}, .missed = {item(u"onnx"_s)}});
+        QCOMPARE(history.find({}, {}).size(), 2);
+        QCOMPARE(history.find({}, u"failed"_s).first().time, 2);
+        QCOMPARE(history.find({}, u"successful"_s).first().time, 1);
+        QCOMPARE(history.find(u"onnx"_s, {}).size(), 1);
+        QVERIFY(history.find(u"onnx"_s, u"successful"_s).isEmpty());
+    }
+
+    void sharesTheFile() {
+        History window(path());
+        History terminal(path());
+        window.record({.time = 1, .added = {item(u"vlc"_s)}, .removed = {}});
+        terminal.record({.time = 2, .added = {item(u"gimp"_s)}, .removed = {}});
+        window.record({.time = 3, .added = {item(u"krita"_s)}, .removed = {}});
+        QCOMPARE(window.count(), 3);
     }
 
     void tellsCopiesApart() {

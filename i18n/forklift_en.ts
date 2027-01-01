@@ -97,6 +97,16 @@
     </message>
 </context>
 <context>
+    <name>CloneClient</name>
+    <message numerus="yes">
+        <source>%n new commit(s)</source>
+        <translation>
+            <numerusform>%n new commit</numerusform>
+            <numerusform>%n new commits</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>FlatpakPage</name>
     <message numerus="yes">
         <location filename="../qml/FlatpakPage.qml" line="65"/>

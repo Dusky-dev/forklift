@@ -355,6 +355,11 @@ const FlatpakApp* FlatpakClient::find(const QString& id) const {
     return found == m_index.cend() ? nullptr : &m_state.apps.at(*found);
 }
 
+QString FlatpakClient::installedVersion(const QString& ref) const {
+    const auto found = std::ranges::find(m_state.installed, ref, &FlatpakInstalled::ref);
+    return found == m_state.installed.cend() ? QString() : found->version;
+}
+
 const FlatpakInstalled* FlatpakClient::findCopy(const QString& key) const {
     for (const auto& entry : m_state.installed) {
         if (entry.isApp && entry.key() == key) {

@@ -282,6 +282,11 @@ PythonPackage PythonClient::host(const QString& key) const {
     return app;
 }
 
+QList<PythonPart> PythonClient::parts(const QString& key) const {
+    const auto app = package(key);
+    return app.name.isEmpty() ? m_environments.environment(key).inside : app.inside;
+}
+
 PythonPart PythonClient::part(const QString& key, const QString& name) const {
     const auto parts = package(key).inside;
     const auto found = std::ranges::find(parts, python::normalized(name), &PythonPart::id);
