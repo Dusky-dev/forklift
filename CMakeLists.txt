@@ -177,6 +177,7 @@ qt_add_executable(${PROJECT_NAME}
     src/pythonenvironments.hpp src/pythonenvironments.cpp
     src/pythonrequirements.hpp src/pythonrequirements.cpp
     src/pythonchanges.hpp src/pythonchanges.cpp
+    src/pythoninstall.hpp src/pythoninstall.cpp
     src/pythonupdates.hpp src/pythonupdates.cpp
     src/pythonindex.hpp src/pythonindex.cpp
     src/pythonclient.hpp src/pythonclient.cpp
@@ -648,6 +649,7 @@ if(BUILD_TESTING)
         src/pythonenvironments.hpp src/pythonenvironments.cpp
         src/pythonrequirements.hpp src/pythonrequirements.cpp
         src/pythonchanges.hpp src/pythonchanges.cpp
+        src/pythoninstall.hpp src/pythoninstall.cpp
         src/pythonindex.hpp src/pythonindex.cpp)
     target_include_directories(test-python PRIVATE src)
     target_compile_definitions(test-python PRIVATE PI_VERSION="${PROJECT_VERSION}")

@@ -101,7 +101,14 @@ QString askedInsteadOf(const PythonEnvironment& environment, const QString& id, 
 /// How the package compares with those files when `newest` is out; empty for no update.
 PythonStanding standing(const PythonEnvironment& environment, const QString& id, const QString& newest);
 
-/// What the packages that stay in there ask of one another, and the project's requirements.txt of
+/// The build of a package that is not the one from PyPI: "cu134" for version "2.15.0+cu134".
+QString specialBuild(const QString& version);
+
+/// `changing`, and what nothing but these needs. What those ask for does not matter for them: uv
+/// looks at it itself, in the version that comes along.
+QStringList goingAlong(const PythonEnvironment& environment, const QStringList& changing);
+
+/// What the packages that stay in there ask of one another, that special builds stay, and the project's requirements.txt of
 /// what does not change, for a constraints file.
 QByteArray environmentConstraints(const PythonEnvironment& environment, const QStringList& changing);
 
@@ -174,6 +181,8 @@ class PythonEnvironments : public QObject {
 
     /// Asks the package index for newer versions of what is in there.
     Q_INVOKABLE void checkUpdates(const QString& key);
+    /// Remembers what an update had to leave out, until the next look for updates.
+    void setSkipped(const QList<python::Skipped>& skipped);
     /// Whether that was done.
     Q_INVOKABLE bool checked(const QString& key) const { return m_latest.contains(key); }
     /// The newest version of a package in there; empty when it has that, or when that is not known.
@@ -206,6 +215,7 @@ class PythonEnvironments : public QObject {
     QList<PythonEnvironment> m_list;
     QList<PythonEnvironment> m_saved;  ///< the last list, also while the source is off
     QHash<QString, QHash<QString, QString>> m_latest;
+    QHash<QString, QHash<QString, python::Skipped>> m_skipped;  ///< by key and name
     QString m_checking;
     int m_revision    = 0;
     bool m_everywhere = false;

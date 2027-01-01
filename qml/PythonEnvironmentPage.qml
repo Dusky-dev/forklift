@@ -159,7 +159,7 @@ ScrollPage {
     }
 
     Notice {
-        visible: root.known
+        visible: root.known && text.length > 0
         width: parent.width
         tone: root.item.working ? Notice.Info : Notice.Warning
         text: !root.item.working ? qsTr("It does not work, because it was made for Python %1, which is gone. Make it again, or delete it.").arg(root.item.python)
